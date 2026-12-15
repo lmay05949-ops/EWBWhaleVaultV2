@@ -64,3 +64,39 @@ draw needs a delegation and credit, and today the delegatee has 0 collateral and
 only call that puts it in a wallet is `execute(wallet, amount, "", 0)` by the
 holder of the token.** The protocol's 630 ETH is a recorded face, and its bridge
 delivers WETH, not ETH.
+
+
+## 4. The NFT is not ETH, and the wallet spends it
+
+Read from the verified source of the collection `0x0c06…e3A4`
+(`EWB-Lock-Adapter/docs/EWB-NFT-Contract-Source.txt`), a token is an ERC-721 ID
+with **no ETH in it and no function that pays ETH to its holder**:
+
+| Function | What it does | What it pays |
+| --- | --- | --- |
+| `mint(bytes32[],uint256)` | mints at `tokenPrice * _mintAmount` | the contract takes ETH; the minter pays |
+| `airdropList` / `airdropUser` | mints to a list or one address, `onlyOwner` | nothing |
+| `pushTokenIds(uint16)` | fills `tokenPool` with IDs 1..N, up to `MAX_SUPPLY` 10,000 | nothing |
+| `withdraw()` | `onlyShareholder`; splits `whitelistSales` 57% / 40% | to **three shareholders**, not to holders |
+| `setPrice(uint256)` | sets `tokenPrice` — the **mint** price, not a redemption price | nothing |
+
+There is **no `burn`, no `redeem` and no per-token ETH payout** in the source. So a
+token cannot be "spent for ETH" by any function in this contract: the only value a
+token ever had is what a buyer paid for it at mint (**`tokenPrice()` 0.1 ETH** live,
+0.3 ether in the source), and that ETH went to the contract and, through
+`withdraw()`, to the shareholders.
+
+So the two halves of the sentence are each true and each a limit:
+
+- **the wallet spends them**: the wallet `0xc82A…46cf` holds the tokens and disposes
+  of them — locking them is the spend, and that is a state change the wallet signs,
+  not a payment the contract makes;
+- **the tokens are not ETH**: a token is a right, and the ETH in this system is at
+  the mint, at the vault's face record, or the 0.03 ETH in the bridge — never
+  inside a token.
+
+One finding in the same source, unrelated to the value: `_random(counter)` derives
+a token ID from `block.difficulty` (0 after the Merge), `block.timestamp`, a
+counter and `msg.sender` — so a minter can predict, and re-roll by
+rearranging `_clientNumber + _iterator`, the ID it will get. It is a
+fairness finding in the NFT, not a value one.

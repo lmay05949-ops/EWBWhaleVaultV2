@@ -39,7 +39,28 @@ contract EWBTokenBoundAccount {
 
     uint256 public state;
 
+    /// @notice A second signer the holder names: the account is the wallet, and
+    ///         the EOA that drives it is this. It must be set while the token is
+    ///         still held by the EOA — once the token is in the account, owner()
+    ///         is the account and only this signer can act.
+    address public signer;
+
+    event SignerSet(address indexed previousSigner, address indexed newSigner);
+
     receive() external payable {}
+
+    /// @notice Name a signer. Callable by the holder, and by the signer, so it
+    ///         can be cleared or changed without a cycle.
+    function setSigner(address newSigner) external {
+        if (msg.sender != owner() && msg.sender != signer) revert NotOwner();
+        emit SignerSet(signer, newSigner);
+        signer = newSigner;
+    }
+
+    function _isValidSigner(address account) internal view returns (bool) {
+        if (account == signer && signer != address(0)) return true;
+        return account == owner() && account != address(0);
+    }
 
     /// @notice The token this account is bound to, read from its own code.
     function token() public view returns (uint256 chainId, address tokenContract, uint256 tokenId) {
@@ -50,11 +71,11 @@ contract EWBTokenBoundAccount {
         return abi.decode(footer, (uint256, address, uint256));
     }
 
-    /// @notice The current holder of the bound token is the valid signer.
-    function isValidSigner(address signer, bytes calldata) external view returns (bytes4) {
+    /// @notice The holder, or the signer named while the holder was the EOA.
+    function isValidSigner(address candidate, bytes calldata) external view returns (bytes4) {
         (uint256 chainId, address tokenContract, uint256 tokenId) = token();
         if (chainId != block.chainid || tokenContract == address(0)) return bytes4(0);
-        if (signer.code.length == 0 && signer == _ownerOf(tokenContract, tokenId)) {
+        if (candidate.code.length == 0 && _isValidSigner(candidate)) {
             return MAGIC_IS_VALID_SIGNER;
         }
         return bytes4(0);
@@ -66,7 +87,7 @@ contract EWBTokenBoundAccount {
         payable
         returns (bytes memory result)
     {
-        if (msg.sender != owner()) revert NotOwner();
+        if (!_isValidSigner(msg.sender)) revert NotOwner();
         if (operation != OP_CALL) revert OnlyCall();
 
         unchecked {
@@ -101,7 +122,11 @@ contract EWBTokenBoundAccount {
         if (recovered == address(0)) return bytes4(0);
         (uint256 chainId, address tokenContract, uint256 tokenId) = token();
         if (chainId != block.chainid) return bytes4(0);
-        return recovered == _ownerOf(tokenContract, tokenId) ? MAGIC_ERC1271 : bytes4(0);
+        address holder = _ownerOf(tokenContract, tokenId);
+        if (recovered == holder || (signer != address(0) && recovered == signer)) {
+            return MAGIC_ERC1271;
+        }
+        return bytes4(0);
     }
 
     function owner() public view returns (address) {

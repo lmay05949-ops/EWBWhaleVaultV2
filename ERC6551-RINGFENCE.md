@@ -82,3 +82,28 @@ Three rules keep the ETH sourced from the lock tokens and nowhere else:
 
 No WETH, no `withdraw`, no `approve` and no USDC path exists in this contract:
 0.03 ETH sits in the V2 bridge, not here, and the fence never reads it.
+
+
+## 6. The account is the wallet, and the order that avoids a cycle
+
+The ERC-6551 account **is the wallet**: it holds the token and spends it. One
+consequence has to be handled before the token moves in — the standard's own
+ownership cycle (EIP-6551, "Ownership Cycles"): a token transferred into its own
+token-bound account makes both the token and everything in the account unreachable.
+
+So the order is fixed, and it is three steps:
+
+1. **Create the account** while the token is still held by the EOA — `owner()` is
+   the EOA at this moment.
+2. **Set the signer**, as the EOA: `setSigner(EOA)` on the account, allowed
+   because `msg.sender == owner()` is true while the token is with the EOA. This is
+   the step the standard's "granting signing permissions to other non-holder
+   accounts" allows.
+3. **Transfer the token into the account.** `owner()` is now the account itself,
+   and the signer named in step 2 is the one that can still call `execute` and
+   `isValidSigner`. Without step 2, nobody could: `owner()` would be the account
+   and `signer` zero.
+
+`setSigner` is callable by the holder or the current signer, so it can be changed
+or cleared afterwards. `isValidSigner` answers the magic value for the signer, and
+`isValidSignature` accepts a signature by either the holder or the signer.
