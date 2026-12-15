@@ -92,9 +92,10 @@ contract EWBRingFence6551 {
         emit ETHReceived(msg.sender, msg.value);
     }
 
-    /// @notice Return one lock's ETH to the holder of its token, once.
-    ///         ETH only: no WETH is withdrawn here, and no USDC is held at all.
-    function withdrawLock(address tokenContract, uint256 tokenId, address to) external {
+    /// @notice Return one lock's ETH to the holder, once: the wallet that holds
+    ///         the token receives ETH equal to the lock's value, and it cannot be
+    ///         sent anywhere else. ETH only: no WETH, and no USDC is held here.
+    function withdrawLock(address tokenContract, uint256 tokenId) external {
         RingLock storage r = _locks[tokenContract][tokenId];
         if (r.lockedAt == 0) revert NotLocked(tokenContract, tokenId);
         if (r.released) revert AlreadyReleased();
@@ -110,13 +111,14 @@ contract EWBRingFence6551 {
         lockedFaceETH -= amount;
         --lockCount;
 
+        // The lock's value, in ETH, to the holder's wallet — msg.sender only.
         bool ok;
         assembly {
-            ok := call(gas(), to, amount, 0, 0, 0, 0)
+            ok := call(gas(), caller(), amount, 0, 0, 0, 0)
         }
         if (!ok) revert TransferFailed();
 
-        emit LockedReturned(tokenContract, tokenId, to, amount);
+        emit LockedReturned(tokenContract, tokenId, msg.sender, amount);
     }
 
     /// @notice The ETH this fence may hold: the locked face, never more.
