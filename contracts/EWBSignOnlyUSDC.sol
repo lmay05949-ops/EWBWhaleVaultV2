@@ -13,14 +13,15 @@ pragma solidity ^0.8.19;
 ///      - its `name()` is "Aave Ethereum Variable Debt USDC" and `version` "1";
 ///      - the type is `DelegationWithSig(address delegatee,uint256 value,
 ///        uint256 nonce,uint256 deadline)`, the typehash the token declares;
-///      - the value is 5,000 USDC (5000000000), below the 10,000 USDC cap.
+///      - the value is 10,000 USDC (10000000000), the cap itself: one base unit
+///        more (10000000001) reverts, so the cap is a ceiling, not an average.
 ///      The nonce is never stored here: it is read from the token's
 ///      `nonces(delegator)` by the caller, because a stored one goes stale and a
 ///      zero signs a different message.
 contract EWBSignOnlyUSDC {
     address public constant DEBT_TOKEN = 0x72E95b8931767C79bA4eE721354d6E99a61D004;
     address public constant DELEGATEE = 0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D;
-    uint256 public constant VALUE = 5000000000; // 5,000 USDC, 6 decimals
+    uint256 public constant VALUE = 10000000000; // 10,000 USDC, 6 decimals — the cap
 
     bytes32 public constant DOMAIN_TYPEHASH = keccak256(
         "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
