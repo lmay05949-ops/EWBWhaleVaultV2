@@ -62,3 +62,23 @@ forge test            # no test file yet, and no lib is needed: both contracts
 Neither contract imports OpenZeppelin or forge-std; both are self-contained, so they
 compile without `lib/`. Deploying them is the owner's — the ring-fence is a new
 contract beside Vault 2, and Vault 2 itself is not modified.
+
+
+## 5. ETH only, from the lock tokens only
+
+The fence's asset is **ETH, not WETH, and no USDC** — it holds no token at all.
+Three rules keep the ETH sourced from the lock tokens and nowhere else:
+
+- `receive()` accepts ETH only while `address(this).balance + msg.value <=
+  lockedFaceETH`; anything above the locked face reverts `NotLockBacked`, so ETH
+  from outside the locks cannot enter.
+- `withdrawLock(tokenContract, tokenId, to)` returns **one** lock's `faceETH` in
+  ETH — to the holder of the bound token only (`msg.sender == ownerOf`), once, and
+  not while a lien is seized. It reverts `NotLockBacked` if the fence's ETH is
+  short, and the transfer is one type-2 `CALL`.
+- `backedETH()` is `min(balance, lockedFaceETH)`, and `unbackedETH()` is what is
+  held above the locked face — 0 while the rule holds. So the ETH the fence can
+  spend is exactly the ETH its lock tokens back.
+
+No WETH, no `withdraw`, no `approve` and no USDC path exists in this contract:
+0.03 ETH sits in the V2 bridge, not here, and the fence never reads it.

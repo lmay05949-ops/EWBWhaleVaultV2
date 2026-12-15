@@ -76,6 +76,68 @@ contract EWBRingFence6551 {
     );
     event Released(address indexed tokenContract, uint256 indexed tokenId);
     event Seized(address indexed tokenContract, uint256 indexed tokenId, uint256 faceETH);
+    event LockedReturned(
+        address indexed tokenContract,
+        uint256 indexed tokenId,
+        address to,
+        uint256 amountETH
+    );
+    event ETHReceived(address indexed from, uint256 amountETH);
+
+    /// @notice ETH enters the fence only up to the locked face: the lock tokens
+    ///         are the only source, and ETH from anywhere else reverts.
+    receive() external payable {
+        uint256 balance = address(this).balance + msg.value;
+        if (balance > lockedFaceETH) revert NotLockBacked(balance, lockedFaceETH);
+        emit ETHReceived(msg.sender, msg.value);
+    }
+
+    /// @notice Return one lock's ETH to the holder of its token, once.
+    ///         ETH only: no WETH is withdrawn here, and no USDC is held at all.
+    function withdrawLock(address tokenContract, uint256 tokenId, address to) external {
+        RingLock storage r = _locks[tokenContract][tokenId];
+        if (r.lockedAt == 0) revert NotLocked(tokenContract, tokenId);
+        if (r.released) revert AlreadyReleased();
+        if (r.seized) revert LienIsSeized();
+        if (msg.sender != _ownerOf(tokenContract, tokenId)) revert NotOwner();
+
+        uint256 amount = r.faceETH;
+        if (address(this).balance < amount) {
+            revert NotLockBacked(address(this).balance, lockedFaceETH);
+        }
+
+        r.released = true;
+        lockedFaceETH -= amount;
+        --lockCount;
+
+        bool ok;
+        assembly {
+            ok := call(gas(), to, amount, 0, 0, 0, 0)
+        }
+        if (!ok) revert TransferFailed();
+
+        emit LockedReturned(tokenContract, tokenId, to, amount);
+    }
+
+    /// @notice The ETH this fence may hold: the locked face, never more.
+    function backedETH() external view returns (uint256) {
+        uint256 balance = address(this).balance;
+        return balance < lockedFaceETH ? balance : lockedFaceETH;
+    }
+
+    /// @notice ETH held above the locked face: 0 while the rule holds.
+    function unbackedETH() external view returns (uint256) {
+        return address(this).balance > lockedFaceETH
+            ? address(this).balance - lockedFaceETH
+            : 0;
+    }
+
+    function _ownerOf(address tokenContract, uint256 tokenId) private view returns (address) {
+        (bool ok, bytes memory result) =
+            tokenContract.staticcall(abi.encodeWithSelector(0x6352211e, tokenId));
+        if (!ok || result.length < 32) return address(0);
+        return abi.decode(result, (address));
+    }
 
     error NotOwner();
     error AlreadyLocked(address tokenContract, uint256 tokenId);
@@ -88,6 +150,8 @@ contract EWBRingFence6551 {
     error AlreadySeized();
     error LienIsSeized();
     error AlreadyReleased();
+    error NotLockBacked(uint256 balance, uint256 lockedFace);
+    error TransferFailed();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
