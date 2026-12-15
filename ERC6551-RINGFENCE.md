@@ -1,0 +1,64 @@
+# ERC-6551 accounts and the 630 ETH ring-fence around Vault 2
+
+Two contracts were created in `contracts/`, and neither has been compiled, tested
+or deployed from here: there is no shell on this device.
+
+| File | What it is |
+| --- | --- |
+| `contracts/EWBTokenBoundAccount.sol` | an ERC-6551 account: `token()`, `state()`, `isValidSigner()`, `execute()`, ERC-1271, receive |
+| `contracts/EWBRingFence6551.sol` | the ring-fence: `lock`, `release`, `seize`, and the 630 ETH cap |
+
+## 1. What the standard fixes, and what is taken from it
+
+From EIP-6551 itself:
+
+- **the registry is canonical** at
+  `0x000000006551c19487814612e58FE06813775758`, deployed through Nick's Factory
+  at `0x4e59b44847b379578588920cA78FbF26c0B4956C`. This project **calls** it and
+  does not deploy a second one.
+- **the account footer is constant**: salt at `0x2d`, chainId `0x4d`, tokenContract
+  `0x6d`, tokenId `0x8d`, appended to the ERC-1167 proxy. `token()` copies it back
+  with `extcodecopy(address(), …, 0x4d, 0x60)` — the standard's own read.
+- **the interface ids**: ERC-165 `0x01ffc9a7`, `IERC6551Account` `0x6faff5f1`,
+  `IERC6551Executable` `0x51945447`, the `isValidSigner` magic `0x523e3260`, and
+  ERC-1271 `0x1626ba7e`.
+- **the holder is the signer**: `owner()` is `IERC721(tokenContract).ownerOf(tokenId)`,
+  and only when `chainId == block.chainid`.
+
+## 2. What the ring-fence records
+
+- **the account per token** comes from the registry's `createAccount`, and the fence
+  reads the account's own `token()` back: a mismatch reverts `NotBound`.
+- **the 630 ETH ring-fence** is a cap on the sum of face locked across every
+  token: `lockedFaceETH + faceETH <= 630 ether`, or `AboveRingFence`.
+- **Vault 2 is a constant**, `0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08`. This
+  contract does **not read or change it**: a tie to the vault's own state needs a
+  read of its `lockCount()` and its tier set, and that is not in this contract.
+- **a seizure is a flag**, as on `EWBLendPool.seize`: only the owner, only past
+  `expiresAt`, once, and it moves no token and takes no custody.
+- **release** reverts while the lien is seized, and a released lock cannot be seized.
+
+## 3. The two tokens, and the exclusion they reverse
+
+The two token IDs are **constructor of the call, not a constant**: `lock(tokenContract,
+tokenId, …)` takes them as arguments, so nothing in this repository writes `636` or
+`640` down.
+
+That matters because `EWB-Lock-Adapter` has held that pair as **excluded** — its
+`creditline-reads`, `fork-check` and `audit-build` scripts refuse to read or record
+lock IDs 636 and 640, and `docs/EWB-Refusal-636-640.md` records why. Locking them
+here is the owner's decision to lift that exclusion, and it is recorded as a change
+of decision, not as a silent one. Until the owner says so, the contract is written
+so that **any** two tokens can be passed in, and 636/640 is only the example.
+
+## 4. To make it run
+
+```sh
+forge build
+forge test            # no test file yet, and no lib is needed: both contracts
+                       # use no import
+```
+
+Neither contract imports OpenZeppelin or forge-std; both are self-contained, so they
+compile without `lib/`. Deploying them is the owner's — the ring-fence is a new
+contract beside Vault 2, and Vault 2 itself is not modified.
