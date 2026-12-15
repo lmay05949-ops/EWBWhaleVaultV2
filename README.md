@@ -73,3 +73,48 @@ which cannot be guessed from an ABI.
 
 Nothing here is signed, deployed, or verified. What this repository records is the
 interface, the addresses, and what remains unproven.
+
+
+## 6. The deployment, read 2026-12-14 (Blockscout, read-only)
+
+| Read | Value |
+| --- | --- |
+| deployment transaction | `0x776af335bc7ffedc3892af2300fb14c78eb141790969314db0a07e07f90dc0bd` |
+| creator | `0x77a974007F5cC9fBae2ef9BF8574BefCEA902ecC` |
+| creation status | success |
+| `is_verified` | **false** |
+| `implementations` / `proxy_type` | **[]** / **null** |
+| balance | 0, at block `26604433` |
+
+Two things the bytecode itself answers:
+
+- **The constructor argument is the EWB oracle.** The creation bytecode ends
+  `…006000000000000000000000005a82a37899219f58cbd21d7f1873554eb5a21bee`, which
+  decodes to `0x5A82A37899219f58cBd21D7F1873554eb5A21bEe` — the floor oracle, and
+  that is the `constructor(address _oracle)` this ABI names. The creation code also
+  embeds `0xc82a59594560a3010f336ebe2e9cc4794dcd46cf` (the Ballet wallet).
+- **The compiler, read from the CBOR metadata tail:** solc **0.8.19** (`0x000813`),
+  metadata hash `0x4d6e9ed0409c7798d0ee2c78eb3a9eec0b2e324dfdb9da3cf34109a6dd5987f7`.
+  The same metadata hash is what `docs/EWB-Vault2-Etherscan-Verification.md` in
+  `EWB-Lock-Adapter` records from the published bytecode.
+
+## 7. The upgradeability question, settled against the code
+
+**Not a proxy, as deployed.** Three reads agree:
+
+- Blockscout: `implementations: []`, `proxy_type: null`;
+- the dispatcher has **no `implementation()` selector** — `0x5c60da1b` does not
+  appear anywhere in the runtime code;
+- the reads that do answer are the vault's own: `oracle()` `0x7dc0d1d0`, `owner()`
+  `0x8da5cb5b`, `paused()` `0x5c975abb`, `pause()` `0x8456cb59`, `unpause()`
+  `0x3f4ba83a`, `getLock(uint256)` `0xd68f4dd1`, `setTokenTiers` `0x4cbc311e`,
+  `lockTiers` `0x9828e118`, `lockMintingRights` `0xe87d55fa`,
+  `unlockMintingRights` `0xd56d0faa`.
+
+So the ABI in the conversation that names `implementation()` and
+`setImplementation()` is **not this contract's** — the deployed EWBWhaleVaultV2 has no
+upgrade path and calls itself the oracle's owner. One caveat, stated not hidden:
+`"proxy_type": null` on Blockscout is Blockscout's own inference, and the selector
+absence is the harder fact.
+
+See `VERIFICATION.md` for what this means for an Etherscan verification.
