@@ -36,6 +36,7 @@ target's own code.
 | Etherscan verification | **not claimed** — it needs the exact compiler and metadata, and no match exists yet |
 | the 630 ETH face | **an ETH-denominated recorded face value** supported by locked minting rights, not ETH deposited or held, and not cash collateral, ETH reserves or funds available to Circle — `MINTING-RIGHTS-FACE.md` |
 | risk split | Part A, minting-rights control and USDC credit, in four release-blocking tiers with fixes, acceptance criteria and the recommended release sequence, kept apart from Part B, the separate ERC-6551 ETH ring-fence — `IMPACT-ASSESSMENT-MINTING-RIGHTS-VS-RINGFENCE.md` |
+| ecosystem bytecode audit | every repository: no compiled bytecode is held; the deployed bytecodes are recorded by address; no pre-2021 grant, valuation or bail-out is on record, and nothing is battle tested — `ECOSYSTEM-BYTECODE-AUDIT.md` |
 
 ## 4. Two findings against the reconstruction as it stands
 
