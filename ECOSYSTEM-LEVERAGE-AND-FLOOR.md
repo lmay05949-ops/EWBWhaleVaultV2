@@ -17,8 +17,17 @@ is priced from **the floor** of the token's tier — not from ETH held.
 
 So the leverage is the gap between the floor-priced face and the debt Aave would
 carry against it: at 3,000 bps on the face, and at the 1.5 health floor,
-**105.84 ETH of debt against a 630 ETH recorded face**. It is a maximum, not a
-balance.
+**105.84 ETH of debt against a 630 ETH recorded face**. That is a **design
+maximum**, not a balance and not borrowing authority.
+
+**Not established as usable credit.** The 189 WETH line is not operational credit
+and the delegatee `0x2E4C…2738D` cannot draw it today: all six recorded
+`borrowAllowance` rows read 0, collateral reads 0 on the three EWB accounts, and
+the deployed `EWBMintingRightsVault.borrowUSDC` passes
+`onBehalfOf = address(this)`, not a delegator — so no delegation is consulted on
+that path. Resolve the `onBehalfOf` mismatch and take the three readings in
+`ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md` before authorising any borrowing
+allowance.
 
 ## 2. The floor that backs it
 
@@ -84,5 +93,11 @@ The Part A items in `IMPACT-ASSESSMENT-MINTING-RIGHTS-VS-RINGFENCE.md` — Tier 
 (unlock debt guard, 636/640 exclusion, non-zero 1.5 floor, face floor) and Tier
 3 (oracle heartbeat, LTV ladder, expiry) first — then the deployed credit
 route, the USDC terms, collateral on the borrowing account, a delegation from
-that account, and Circle's on-chain authorisation and settlement model. Release
-remains blocked; this explanation signs, approves, supplies or borrows nothing.
+that account, and Circle's on-chain authorisation and settlement model.
+
+And first, the `onBehalfOf` mismatch: the deployed `borrowUSDC` draws for itself
+(`onBehalfOf = address(this)`), so a delegatee drawing against a delegator needs
+`Pool.borrow(USDC, amount, 2, 0, delegator)` sent by the delegatee, with the
+delegator's collateral behind it — `ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md` gives
+the three readings to take first. Release remains blocked; this explanation
+signs, approves, supplies or borrows nothing.

@@ -68,6 +68,17 @@ reads 1.324975, and no EWB account carries collateral or debt.
 So the system is debt-backed by design, with no debt open and therefore
 unencumbered; what it is not yet is deployed.
 
+**Not established as usable credit.** The 30% line (189 WETH on the 630 ETH
+recorded face) is a designed maximum: the verified EWB borrowing allowance is 0 in
+all six recorded rows, the debt drawn is 0, and the external delegatee position
+is unknown. The deployed `EWBMintingRightsVault.borrowUSDC` passes
+`onBehalfOf = address(this)`, not a delegator, so a delegation to
+`0x2E4C…2738D` is never consulted on that path; a delegated draw needs
+`borrow(USDC, amount, 2, 0, delegator)` sent by the delegatee with the
+delegator's collateral behind it. Resolve that mismatch and take the three
+readings in `ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md` before authorising any
+borrowing allowance.
+
 ## 4. What the design still needs before a debt is drawn
 
 1. A deployed, non-upgradeable debt contract with the terms fixed at it:
@@ -76,7 +87,11 @@ unencumbered; what it is not yet is deployed.
    prototype `EWBLendPool` charges no interest and its term is the human's,
    `MAX_TERM` 365 days; it is not deployed.
 2. Collateral on the account that carries the debt, and a credit delegation from
-   that account — neither exists on any EWB account.
+   that account — neither exists on any EWB account. The `onBehalfOf` account is
+   the one that matters: the deployed `borrowUSDC` names itself, so the draw has
+   to be `borrow(USDC, amount, 2, 0, delegator)` sent by the delegatee, with the
+   delegator's collateral behind it and its `approveDelegation` on the USDC
+   variable debt token `0x72E9…D004` (`ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md`).
 3. A live credit route: a bridge whose `whaleVault()` is the vault and whose
    `onLock` is `onlyWhaleVault`, replacing `0x6EF4…9D41`, and a verified
    source for both ends.
