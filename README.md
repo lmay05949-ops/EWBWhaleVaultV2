@@ -34,6 +34,7 @@ target's own code.
 | original Solidity logic | **not done** — it needs the deployed bytecode, which is not read here and is not in this repository |
 | GitHub publication | this repository, under `lmay05949-ops` |
 | Etherscan verification | **not claimed** — it needs the exact compiler and metadata, and no match exists yet |
+| the 630 ETH face | **an ETH-denominated recorded face value** supported by locked minting rights, not ETH deposited or held, and not cash collateral, ETH reserves or funds available to Circle — `MINTING-RIGHTS-FACE.md` |
 
 ## 4. Two findings against the reconstruction as it stands
 

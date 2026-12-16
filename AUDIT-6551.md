@@ -96,15 +96,35 @@ current state either.
   - atomic settlement and accounting updates, including the treatment of any
     surplus ETH;
   - a safe process for oracle failure, repayment, release, and disputed or
-    expired liens.
+    expired liens;
+  - an independently defined and verified credit bridge, valuation,
+    authorisation and settlement mechanism.
 
-## The collateral and the obligation are different assets
+Nothing in either contract, or in `abi/EWBWhaleVault.json`, establishes that
+Circle has received ETH, that USDC has been issued, or that the recorded face
+value is immediately borrowable. The ABI represents the minting-rights lock
+architecture and the recorded collateral valuation; actual ETH backing, deployed
+operation, Circle authorisation and available borrowing capacity are separate
+verification requirements. `MINTING-RIGHTS-FACE.md` holds the whole record.
+
+## The recorded face, the collateral and the obligation
+
+The 630 ETH is an **ETH-denominated recorded face value** — not a claim that 630
+ETH has been deposited or is held. The underlying collateral architecture starts
+with NFT minting rights: tiers are assigned to token IDs, ETH and USD face values
+are calculated by the vault's configured valuation mechanism, and a lock records
+its token IDs, face values, timestamp, expiry, active status and purpose through
+`lockMintingRights`. The recorded ETH face is therefore distinct from ETH
+actually deposited into a contract.
+
+The separate ERC-6551 ring-fence is intended to govern ETH associated with its
+own locks. Its recorded 630 ETH face must **not** be represented as cash
+collateral, ETH reserves or funds available to Circle.
 
 The collateral is **ETH**; the lender's obligation is **denominated in USDC**.
-The contracts must not assume a 1:1 relationship between ETH and USDC. The
-recoverable ETH amount must be determined by an explicitly defined and
-appropriately protected valuation mechanism, not by treating a USDC figure as an
-ETH figure.
+The contracts must not assume a 1:1 relationship between ETH and USDC. Any
+recoverable amount must be determined by an explicitly defined and appropriately
+protected valuation mechanism, not by treating a USDC figure as an ETH figure.
 
 ## Low findings
 

@@ -44,6 +44,13 @@ tested on a fork, and no figure is invented.
   `withdrawLock` unreachable (H-3), forced ETH can be misallocated to a
   withdrawing holder (H-4), and Circle's lender entitlement is not represented
   (M-4); they are findings, not fixes, and release remains blocked.
-- The 630 ETH is a **recorded face**, not ETH held: the V2 address holds 0 ETH and
-  0 locks, and no WETH or USDC is in the ring-fence.
+- The 630 ETH is a **recorded face**, not ETH held: it is an ETH-denominated
+  recorded value supported by locked minting rights (tiers, face values and
+  `lockMintingRights` records), distinct from ETH actually deposited; the V2
+  address holds 0 ETH and 0 locks, and the face must not be represented as cash
+  collateral, ETH reserves or funds available to Circle.
+- See `MINTING-RIGHTS-FACE.md`: the ABI represents the minting-rights lock
+  architecture and recorded valuation, while actual ETH backing, deployed
+  operation, Circle authorisation and borrowing capacity are separate
+  verification requirements.
 - Nothing here signs, sends, approves or transfers anything.
