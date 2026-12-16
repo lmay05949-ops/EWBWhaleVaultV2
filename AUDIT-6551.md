@@ -1,19 +1,33 @@
 # Audit of the two ERC-6551 contracts
 
 Read-only, against `contracts/EWBRingFence6551.sol` and
-`contracts/EWBTokenBoundAccount.sol` as committed. No code was deployed or called.
-Four of the findings below can strand ETH; they are the ones to settle first.
+`contracts/EWBTokenBoundAccount.sol` as committed. No code was deployed or
+called, and no build, test, fuzz run or formal verification was performed.
+
+The intended lender is **Circle, in its capacity as the USDC lender**. This audit
+does not describe the lender as unknown or unspecified. Naming Circle as the lender
+does not itself create an on-chain recovery path: neither contract records a
+Circle-authorised recipient address, a lender entitlement, a USDC debt amount or a
+settlement mechanism.
+
+**Release remains blocked.** H-1 through H-4 must be resolved before deployment,
+and Circle's identity as lender must be reflected in a verifiable on-chain
+authorisation and settlement model, not merely in documentation.
 
 ## Blocking findings
 
-**H-1 — `seize` freezes a lock's ETH with no way out.** `seize` sets
-`lienSeized = true`, and after that `withdrawLock` reverts `LienIsSeized` and
-`release` reverts `LienIsSeized` too. There is no function a lender can call to
-take the ETH, and no function the holder can call to clear the lien. A seizure is
-a veto, not a recovery: it stops the holder and pays nobody.
+**H-1 — `seize` freezes a lock's ETH without a Circle recovery path.** `seize`
+sets `lienSeized = true`. After that, `withdrawLock` reverts `LienIsSeized` and
+`release` reverts `LienIsSeized` too. No function transfers the seized ETH to
+Circle or to another configured recovery recipient, and no function restores the
+holder's withdrawal rights. The seizure mechanism therefore blocks the holder
+without settling the lender's claim: it is a veto, not a recovery.
 
-- Fix: either a lender-side function that sends the seized `faceETH` to the lender
-  (and clears the lien), or let the seized state expire.
+- Required fix: implement an explicitly authorised seizure-and-settlement path that
+  transfers the recoverable ETH to a verified, configured Circle-authorised
+  recipient, with corresponding atomic accounting updates. Alternatively,
+  implement a defined expiry and recovery process. A Circle address must not be
+  assumed authorised without independent verification.
 
 **H-2 — `release` strands the ETH.** `release` sets `r.released = true` and
 reduces `lockedFaceETH -= r.faceETH`, but it sends nothing. The ETH stays in the
@@ -32,16 +46,18 @@ lock's ETH is stuck, with no owner path back.
 - Fix: read the holder once, at `lock`, and store it; or treat an unreadable
   `ownerOf` as a revert rather than a zero.
 
-**H-4 — forced ETH breaks the only rule and is paid to the next holder.** The
-invariant `balance <= lockedFaceETH` holds for `receive()`, but any contract can
-`selfdestruct` ETH into the fence without calling it. That ETH is not the lock
-tokens' ETH, yet `withdrawLock` spends `min(amount, balance)` and pays it to
-whoever withdraws next — and after that `receive()` reverts `NotLockBacked` for
-everyone.
+**H-4 — forced ETH can be misallocated to a withdrawing holder.** ETH forced
+into the fence outside `receive()` — `selfdestruct`, a block reward or a coinbase
+payment — is not attributable to a particular lock. The invariant
+`balance <= lockedFaceETH` holds only for `receive()`. Yet `withdrawLock` can
+spend the contract's raw balance: it pays the lock's `faceETH` out of
+`address(this).balance`, and can therefore pay that unaccounted ETH to the next
+withdrawing holder. After that, `receive()` reverts `NotLockBacked` for everyone.
 
-- Fix: track ETH by accounting (`receivedETH += msg.value`) and pay out only what
-  `receive()` recorded, never `address(this).balance`; do not revert `receive()`
-  on excess, record it as `unbackedETH()` instead.
+- Required fix: track accounted ETH separately from the raw contract balance. Pay
+  only ETH recorded as backing the relevant lock. Forced or otherwise
+  unaccounted ETH must not become withdrawable collateral, and must not be treated
+  as Circle's recoverable amount.
 
 ## Medium findings
 
@@ -63,8 +79,32 @@ owner can do it, but a typo is permanent (`AlreadyLocked`).
 that is deliberate (a lock ID is spent once, as on `EWBLendPool`), it should say
 so; if not, it is a bug.
 
-**M-4 — no lender receives anything.** Nothing in the contract records a lender
-address, and no function pays one. H-1 has no fix inside the current state either.
+**M-4 — Circle's lender entitlement is not represented in the contracts.**
+Circle is the intended USDC lender, but neither contract records a lender identity,
+a Circle-authorised recipient address, a USDC debt balance, or the relationship
+between the outstanding debt and the recoverable ETH. Naming Circle in
+documentation is not an on-chain entitlement: nothing in either contract gives
+Circle a claim, and no function pays Circle anything, so H-1 has no fix inside the
+current state either.
+
+- Required fix: define and implement:
+  - the verified Circle-authorised recipient address;
+  - the USDC debt amount and outstanding balance;
+  - the ETH collateral valuation and the applicable conversion or oracle rules;
+  - the conditions and authorisation required to seize collateral;
+  - the maximum ETH recoverable against the outstanding USDC obligation;
+  - atomic settlement and accounting updates, including the treatment of any
+    surplus ETH;
+  - a safe process for oracle failure, repayment, release, and disputed or
+    expired liens.
+
+## The collateral and the obligation are different assets
+
+The collateral is **ETH**; the lender's obligation is **denominated in USDC**.
+The contracts must not assume a 1:1 relationship between ETH and USDC. The
+recoverable ETH amount must be determined by an explicitly defined and
+appropriately protected valuation mechanism, not by treating a USDC figure as an
+ETH figure.
 
 ## Low findings
 
@@ -83,7 +123,8 @@ address, and no function pays one. H-1 has no fix inside the current state eithe
 
 ## What the audit does not claim
 
-It is a reading of two files, not a formal verification or a fuzz run: there is no
-shell here, so neither `forge build` nor a test was run. It does not cover
-`src/EWBWhaleVaultV2Reconstructed.sol` (a labelled reconstruction, not a claim
-about the deployed code).
+It is a static source review of the two named files, not a formal verification or
+a fuzz run: there is no shell here, so neither `forge build` nor a test was run.
+It does not cover `src/EWBWhaleVaultV2Reconstructed.sol` (a labelled
+reconstruction, not a claim about the deployed code). No deployment is
+recommended or authorised by this document.

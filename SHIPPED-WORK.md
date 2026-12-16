@@ -38,10 +38,12 @@ tested on a fork, and no figure is invented.
 
 - These contracts are **not deployed** and **not Etherscan-verified**: `VERIFICATION.md`
   gives the conditions for a verification, and none is met yet.
-- `AUDIT-6551.md` records the findings against the two ERC-6551 contracts
-  (seize freezes ETH with no way out, release leaves ETH stranded, a zero owner
-  makes `withdrawLock` unreachable, forced ETH breaks the proved balance, and
-  more); they are findings, not fixes.
+- `AUDIT-6551.md` records the findings against the two ERC-6551 contracts, with
+  Circle as the intended USDC lender: seizure freezes a lock's ETH without a
+  Circle recovery path (H-1), release strands ETH (H-2), a zero owner makes
+  `withdrawLock` unreachable (H-3), forced ETH can be misallocated to a
+  withdrawing holder (H-4), and Circle's lender entitlement is not represented
+  (M-4); they are findings, not fixes, and release remains blocked.
 - The 630 ETH is a **recorded face**, not ETH held: the V2 address holds 0 ETH and
   0 locks, and no WETH or USDC is in the ring-fence.
 - Nothing here signs, sends, approves or transfers anything.
