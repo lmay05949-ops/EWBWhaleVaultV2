@@ -38,6 +38,7 @@ target's own code.
 | risk split | Part A, minting-rights control and USDC credit, in four release-blocking tiers with fixes, acceptance criteria and the recommended release sequence, kept apart from Part B, the separate ERC-6551 ETH ring-fence — `IMPACT-ASSESSMENT-MINTING-RIGHTS-VS-RINGFENCE.md` |
 | ecosystem bytecode audit | every repository: no compiled bytecode is held; the deployed bytecodes are recorded by address; no pre-2021 grant, valuation or bail-out is on record, and nothing is battle tested — `ECOSYSTEM-BYTECODE-AUDIT.md` |
 | the whole system | debt-backed by design, with no debt open yet: unencumbered is zero debt, not an absent protocol. The debt contract is the protocol's own `EWBLendPool`, a prototype not yet deployed; the only debt in the record is Aave's own, on no EWB account — `WHOLE-SYSTEM-END-TO-END.md` |
+| leverage and the floor | leverage is the credit line drawn against the floor-priced recorded face, not ETH held: 630 ETH face at 3,000 bps gives 189 WETH of credit, capped by the 1.5 floor at 105.84 ETH of debt; there is no floor trader in the record — `ECOSYSTEM-LEVERAGE-AND-FLOOR.md` |
 
 ## 4. Two findings against the reconstruction as it stands
 
