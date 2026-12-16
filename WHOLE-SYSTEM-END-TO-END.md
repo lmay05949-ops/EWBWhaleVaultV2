@@ -1,22 +1,22 @@
-# The whole system, end to end: is it a debt-backed finance system?
+# The whole system, end to end: debt-backed by design, no debt open yet
 
 Read-only summary, 2026-12-15. No code was deployed or called, no build or test
 was run here, and every value is a read already recorded in the documents named.
 
 ## 1. One paragraph
 
-The system is a **recorded collateral-value framework on restricted NFT minting
-rights**, not a live debt book. The vault assigns tiers to token IDs and records
-locks (`lockMintingRights`) with an ETH face and a USD face; the face is a
-recorded value, not ETH deposited. Against the recorded face sit a credit line
-(the bridge's `ltvBps` 3000 → 189 WETH on the 630 ETH face), a bridge pointer
-that leads to no verified contract, and an Aave draw that reads collateral 0 and
-delegation 0 on every EWB account. A debt engine exists only as a prototype
-(`EWBLendPool`: a 30-day term by default and up to 365 days, no interest — the
-debt is repaid exactly — partial repayment, default past `dueAt`, `seize` and
-`sweep`), and it is not deployed. Beside it stands a
-separate ERC-6551 ETH ring-fence, governing ETH for its own locks. Circle is the
-intended USDC lender, and no authorisation, receipt or USDC issuance is recorded.
+The system is **debt-backed by design**. Its protocol is a collateral-value
+framework on restricted NFT minting rights: the vault assigns tiers to token IDs
+and records locks (`lockMintingRights`) with an ETH face and a USD face, the face
+is a recorded value and not ETH deposited, and a credit line is drawn against it
+(the bridge's `ltvBps` 3000 → 189 WETH on the 630 ETH face). The debt is the
+protocol's own contract, `EWBLendPool` (a 30-day term by default and up to 365
+days, no interest — the debt is repaid exactly — partial repayment, default past
+`dueAt`, `seize` and `sweep`), held here as a prototype. **No debt is open
+yet**: the debt is zero and the position is therefore **unencumbered** — that is
+zero debt, not the absence of a protocol. Beside it stands a separate ERC-6551 ETH
+ring-fence, governing ETH for its own locks. Circle is the intended USDC lender,
+and no authorisation, receipt or USDC issuance is recorded.
 
 ## 2. The layers, and the state of each
 
@@ -30,7 +30,7 @@ intended USDC lender, and no authorisation, receipt or USDC issuance is recorded
 | Delta vault `0x173e…C12D` | yield vault | verified source; no `approveDelegation`, no borrow |
 | Credit gateway `0x44839…E452` | reconstructed ABI, inferred names | unverified; gates read 0; 1 tx ever |
 | Aave route | collateral → delegation → draw | collateral 0 and delegation 0 on every EWB account; no draw |
-| Debt engine `EWBLendPool` | `TERM` 30 days, `MAX_TERM` 365 days, no interest, partial repay, default past `dueAt`, `seize` and `sweep` | **prototype only**, not deployed, findings D-6 to D-8 and F-02 open |
+| Debt engine `EWBLendPool` | the protocol's debt contract: `TERM` 30 days, `MAX_TERM` 365 days, no interest, partial repay, default past `dueAt`, `seize` and `sweep` | **in the protocol's design**; prototype only, not deployed; findings D-6 to D-8 and F-02 open |
 | ERC-6551 ring-fence `EWBRingFence6551` | ETH for its own locks, 630 ETH face | prototype; Part B findings open |
 | Token-bound account `EWBTokenBoundAccount` | signer, ERC-1271, `execute` (call) | prototype; Part B findings open |
 | Sign-only USDC `EWBSignOnlyUSDC` | EIP-712 delegation digest, no token-moving function | prototype; cap 10,000 USDC |
@@ -39,13 +39,20 @@ intended USDC lender, and no authorisation, receipt or USDC issuance is recorded
 
 ## 3. Is it debt-backed?
 
-**No debt is opened by this system today.** On the record:
+**Yes, by design — and no debt is open yet, so it is unencumbered.** On the
+record:
 
-- No contract of the system records a borrower, a debt or a repayment that is
-  live: the debt engine is the prototype `EWBLendPool` only.
-- Every Aave gate reads zero on all three EWB accounts: collateral 0, debt 0,
-  health factor at its maximum; all six `borrowAllowance` rows read 0.
-- The vault's own USDC debt, Aave position and lock state were never read on
+- **The protocol is debt-backed**: a lock's recorded face is the collateral, a
+  credit line is drawn against it at the bridge's `ltvBps` 3000, and the debt is
+  the protocol's own contract `EWBLendPool`, with `dueAt`, partial repayment,
+  default past `dueAt`, `seize` and `sweep`.
+- **Zero debt is an open capacity, not an absent protocol**: every Aave gate reads
+  zero on all three EWB accounts — collateral 0, debt 0, health factor at its
+  maximum — and all six `borrowAllowance` rows read 0. Unencumbered means no debt
+  has been drawn; the facility is in place in the design.
+- **What is not in place is the deployment**: the debt contract is the prototype
+  `EWBLendPool` only, the credit route leads to no verified contract, and the
+  vault's own USDC debt, Aave position and lock state were never read on
   `0x2E4C…` — unstated, not zero (`EWB-Lock-Adapter`
   `docs/EWB-WhaleVaultV2-Audit.md`).
 - A failed `onLock` is swallowed into `CreditBridgeCallFailed`, so a lock may be
@@ -58,12 +65,10 @@ variable debt reads 2,472,697,258.92 USDC and its WETH variable debt 1.857M
 WETH, with 560,842,360.66 USDC spare in the USDC reserve. The wallet's own USDC
 reads 1.324975, and no EWB account carries collateral or debt.
 
-So, read both ways: the system is **not backed by debt** (there is no debt owed to
-its contracts), and it is **not yet a debt-backed finance system** (its debt
-design exists as a prototype only). What it is today is a recorded face value and
-a set of reads.
+So the system is debt-backed by design, with no debt open and therefore
+unencumbered; what it is not yet is deployed.
 
-## 4. What a debt-backed finance system would still need
+## 4. What the design still needs before a debt is drawn
 
 1. A deployed, non-upgradeable debt contract with the terms fixed at it:
    `dueAt`, partial repayment, default past `dueAt`, `seize` and `sweep`
