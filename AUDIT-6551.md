@@ -4,6 +4,13 @@ Read-only, against `contracts/EWBRingFence6551.sol` and
 `contracts/EWBTokenBoundAccount.sol` as committed. No code was deployed or
 called, and no build, test, fuzz run or formal verification was performed.
 
+The primary collateral mechanism is restricted NFT minting rights supporting a
+proposed USDC credit facility, not deposited ETH. The risks are kept apart in
+`IMPACT-ASSESSMENT-MINTING-RIGHTS-VS-RINGFENCE.md`: Part A is minting-rights
+control and USDC credit, and the findings below are Part B, confined to the
+separate ERC-6551 ETH ring-fence — not Circle's recovery and not the USDC credit
+facility.
+
 The intended lender is **Circle, in its capacity as the USDC lender**. This audit
 does not describe the lender as unknown or unspecified. Naming Circle as the lender
 does not itself create an on-chain recovery path: neither contract records a
