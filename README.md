@@ -40,6 +40,7 @@ target's own code.
 | the whole system | debt-backed by design, with no debt open yet: unencumbered is zero debt, not an absent protocol. The debt contract is the protocol's own `EWBLendPool`, a prototype not yet deployed; the only debt in the record is Aave's own, on no EWB account — `WHOLE-SYSTEM-END-TO-END.md` |
 | leverage and the floor | leverage is the credit line drawn against the floor-priced recorded face, not ETH held: 630 ETH face at 3,000 bps gives 189 WETH of credit, capped by the 1.5 floor at 105.84 ETH of debt; there is no floor trader in the record — `ECOSYSTEM-LEVERAGE-AND-FLOOR.md` |
 | the `onBehalfOf` mismatch | the 30% line is a designed maximum, not established usable credit: all six `borrowAllowance` rows read 0, the deployed `borrowUSDC` passes `onBehalfOf = address(this)`, and a delegated draw needs `borrow(USDC, amount, 2, 0, delegator)` sent by the delegatee; resolve the mismatch and take the three readings before authorising any allowance — `ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md` |
+| who owns the debt | the delegator owns the Aave debt (`onBehalfOf`) and supplies the collateral; the delegatee executes `borrow` and receives the USDC; the prototype `EWBDrawdownVault.borrowUSDCFor` has that separation but is undeployed, `onlyOwner`, and has no repayment leg for the delegator's debt — `DELEGATED-BORROW-ARCHITECTURE.md` |
 
 ## 4. Two findings against the reconstruction as it stands
 
