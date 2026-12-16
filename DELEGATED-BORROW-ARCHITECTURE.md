@@ -80,3 +80,34 @@ What it lacks:
   function's `onBehalfOf` (`ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md`).
 - **No borrowing allowance should be authorised before the `onBehalfOf` mismatch
   is resolved.** Release remains blocked.
+
+
+## 5. Review confirmation and release gate
+
+Review confirmation, 2026-12-16:
+
+- The account roles above are distinct: the delegator supplies collateral and owns
+  the Aave debt; the delegatee executes the draw and receives the USDC; the
+  repayment payer and EWB default treatment must be specified in deployed code
+  and the governing agreement.
+- The repository prototype demonstrates part of the intended separation, but is
+  not production-ready: it is undeployed, `onlyOwner` prevents the intended
+  delegatee flow, the vault receives the USDC, and its `repayUSDC` function
+  repays only the vault's own debt.
+- The 30% figure remains a design limit, not available or confirmed borrowable
+  credit. A zero allowance in recorded rows is not proof about unqueried
+  delegator/delegatee pairs; the external delegatee's Aave position remains
+  unknown unless read on chain.
+- The three read-only checks remain outstanding:
+  1. Compare the configured USDC variable debt token with
+     `Pool.getReserveData(USDC).variableDebtTokenAddress`.
+  2. Read `borrowAllowance(delegator, delegatee)` for the actual intended pair.
+  3. Inspect the deployed borrowing path and confirm its `onBehalfOf` argument.
+- No delegation approval or borrowing should be authorised until the
+  `onBehalfOf` mismatch is resolved and the three checks are recorded.
+  **Release remains blocked.**
+
+No contract change, deployment, transaction, or on-chain read is represented
+by this review confirmation. The implementation decision follows only after
+the read-only checks; any deployed implementation must pass the fork-test
+acceptance criteria in §3.
