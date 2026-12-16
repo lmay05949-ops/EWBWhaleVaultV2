@@ -12,7 +12,7 @@ USDC credit facility** — not deposited ETH. The 630 ETH is an ETH-denominated
 recorded face value supported by those locked minting rights, distinct from ETH
 actually deposited (`MINTING-RIGHTS-FACE.md`).
 
-So two families of risk are separated here:
+Two families of risk are separated here:
 
 - **Part A — minting-rights control and USDC credit**: risks that affect the
   restricted rights, the vault's lock records, the credit route and any Circle
@@ -23,29 +23,97 @@ So two families of risk are separated here:
   Circle, and nothing in Part B is Circle's recovery.
 
 A fix in Part B does not unlock Part A, and a Part B issue must not be read as a
-risk to the USDC credit facility. Release remains blocked while any Part A
-blocking item stands.
+risk to the USDC credit facility. Release remains blocked while any Part A tier
+stands.
 
-## 2. Part A — minting-rights control and USDC credit risks
+## 2. Part A, in four release-blocking tiers
+
+Ordered from irreversible solvency and custody flaws down to parameter and routing
+mismatches. Fix in this order.
+
+| Tier | Release order | Items |
+| --- | --- | --- |
+| 1 — Critical: solvency, custody and on-chain guardrails | fix first | A-1, A-2, A-3, A-4 |
+| 2 — High: missing credit terms and broken execution path | fix second | A-5, A-6, A-7 |
+| 3 — Medium: pricing, LTV and lock lifecycle accounting | fix third | A-8, A-9, A-10 |
+| 4 — Low / structural: state alignment and tier consistency | fix last before sign-off | A-11, A-12 |
+
+## 3. Tier 1 — Critical: solvency, custody and on-chain guardrails
 
 | # | Risk | What the record says | Recommended fix | Acceptance criteria |
 | --- | --- | --- | --- | --- |
-| A-1 | **Unlocking frees the rights while the credit stands** | Deployed `EWBWhaleVault` `0x7048…` `unlockMintingRights` does not read the bridge's `deployedForLock`; `onUnlock` is in an empty `catch {}`; nothing is handed back (`EWB-Deployed-Vault-Source-Findings.md` R-1, HIGH) | Refuse the unlock while the bridge records credit for that lock, and make the WETH return one transaction with the release | A lock with credit outstanding refuses `unlockMintingRights`; after full repayment the unlock succeeds and the bridge reads 0 for that lock in the same transaction |
-| A-2 | **A face can be restated to 1 wei while credit stands** | `revalueLock` checks only `active` and `newFaceETH > 0`; no bridge read, no LTV, no floor; owner can restate 630 ETH to 1 wei (R-2, HIGH) | Refuse a face below `deployedForLock(lockId) / ltvBps`, and emit the old and new face | A revalue below the credit's required face reverts; at or above it passes; `LockRevalued` carries old and new |
-| A-3 | **Tier numbering disagrees between the deployed vault and the prototype** | Deployed ids are STANDARD 3, RARE 2, EPIC 0, SUPER RARE 1; the prototype uses 1–4; `setTokenTiers` validates no tier range and prices out-of-range as STANDARD (R-3, MEDIUM) | One tier table, validated on write, and the prototype changed to the deployed numbering (or the reverse) before any script runs | `setTokenTiers` rejects an out-of-range tier; a standard token booked by any project script reads STANDARD (id 3), never SUPER RARE |
-| A-4 | **A lock can be created with no expiry at all** | `expiresAt == 0` is accepted in the deployed vault and means never expired; the prototype rejects it (R-4, MEDIUM) | An expiry is mandatory, and a loan is only drawn against a lock that outlives its term | `lockMintingRights` with `expiresAt == 0` reverts; a lock shorter than the loan term is refused for that draw |
-| A-5 | **The delta vault can be set to zero, and the tier ladder is one-way** | `setDeltaVault` has no zero check; `lockTiers` is irreversible; `getLockFaceValueUSD` requires an active lock while the ETH getter does not (R-5, LOW) | Zero check on `setDeltaVault`; document the one-way ladder; make both face getters agree | `setDeltaVault(0)` reverts; one reader calling both face getters gets the same lock's answer |
-| A-6 | **The credit route is dead at both ends** | `EWBWhaleVault.creditBridge()` reads `0x6EF4…9D41` (Sourcify 404, no source, no ABI); the verified bridge `0xb414…BA57` returns `whaleVault()` `0x2E4C…2738D`, not the whale vault; `setCreditBridge` has no `whaleVault()` round-trip (R-6, and `EWB-WhaleVaultV2-Audit.md`) | Bind a bridge only if its `whaleVault()` is the vault and its `onLock` is `onlyWhaleVault`; a new bridge whose constructor argument is the vault | A candidate with no readable `whaleVault()` is refused `BridgeNotReadable`; one whose `whaleVault()` differs is refused; only a matching bridge binds |
-| A-7 | **The draw reverts before credit is reached** | `EWBMintingRightsVault.borrowUSDC` passes `onBehalfOf = address(this)` and gates `TokenNotLocked` against `whaleVault()` (whose `lockCount()` reads 0); both EWB accounts read collateral 0 on Aave; all six `borrowAllowance` rows read 0 (`EWB-Lock-Adapter` `docs/EWB-Aave-Funnel-Four-Gates.md`) | Collateral on the account named as `onBehalfOf`, then a delegation from that account, then the draw; nothing drawn without both | On a fork, a draw with collateral on the borrowing account and a delegation opens USDC debt; with either missing it reverts at Aave's own check |
-| A-8 | **The vault's 1.5 health floor does not guard the draw** | `MIN_HEALTH_FACTOR` 1.5e18 is checked before and after the Pool call, but with zero collateral the health factor is at its maximum, so the floor passes against a position that does not exist (`EWB-Lock-Adapter` `docs/EWB-Delegatee-Gates-Setup.md` gate 3) | Treat the floor as a veto only when a position exists, and rely on A-7's collateral gate for the rest | A draw with collateral 0 is refused before the Pool call; with collateral in place the 1.5 floor is enforced after the call |
-| A-9 | **No USDC credit terms, repayment or default is enforced at the deployed vault** | No deployed function records a USDC debt, a term, a repay or a default; the 12-month term, interest and default rules exist only in the repository prototype `EWBLendPool` (`docs/EWB-Repayment-Terms.md`) | The terms exist at the contract that carries the debt, with partial repayment and interest before principal | A draw books a due date; a partial repayment reduces interest first; a default is only flagged past the due date with something owed |
-| A-10 | **The LTV ladder does not rise with rarity** | `LTV_SUPER_RARE` 2500 bps sits below `LTV_EPIC` 3000 bps, and both credit bridges report `ltvBps()` 3000 (`EWB-WhaleVaultV2-Audit.md`, `abi/README.md`) | One ladder, decided and recorded, with the prototype and the deployed contracts agreeing | The ladder assigned to each tier matches at every contract a script reads |
-| A-11 | **The oracle the face is priced from can be stale or unset** | `getTWAPFloorExternal()` reverts `Pool not set` (`ewbPool()` is the zero address); the manual floor can go stale (`Manual floor price is stale`); the oracle `0x5A82…` reads `getFloorPriceETH()` unavailable today | A fresh, answered floor with a defined maximum age before any face is read; a read that fails is `unavailable`, never a zero | A lock or revalue against a stale or unanswered floor reverts; an oracle failure leaves the last good face untouched and is reported |
-| A-12 | **Tokens 636 and 640 are excluded by this project, not by the deployed code** | The exclusion (`FROZEN_TOKEN_1/2`, `FrozenLock`, `FrozenToken`) is in this branch's scripts and contracts only; the deployed contracts enforce no such exclusion (`EWB-Lock-Adapter` `docs/EWB-636-640-Ownership-And-Eligibility.md`, F-08) | Enforce the exclusion in the deployed contracts, or state plainly that it is a project rule and fence the two IDs in every script | A lock, revalue or unlock on 636 or 640 reverts at the contract it is called on; the pair cannot enter any script or payload |
+| A-1 | **Unlock frees the rights while credit stands** | Deployed `EWBWhaleVault` `0x7048…` `unlockMintingRights` does not read the bridge's `deployedForLock`; `onUnlock` is in an empty `catch {}`; nothing is handed back (`EWB-Source-Findings.md` R-1, HIGH) | Enforce a hard on-chain credit-zero check before an unlock call succeeds, and make the WETH return one transaction with the release | A lock with USDC credit outstanding refuses `unlockMintingRights`; after full repayment the unlock succeeds and the bridge reads 0 for that lock in the same transaction |
+| A-2 | **Tokens 636 and 640 are excluded only in scripts, not in the deployed code** | `FROZEN_TOKEN_1/2`, `FrozenLock` and `FrozenToken` exist only in this branch's contracts and scripts; the deployed contracts enforce no such exclusion (`EWB-636-640-Ownership-And-Eligibility.md`, F-08) | Register the exclusion as an immutable in the deployed validation logic — non-proxy, immutable — so 636 and 640 cannot be called directly either | A lock, revalue or unlock on 636 or 640 reverts at the contract it is called on; the pair cannot enter any script, payload or dashboard row |
+| A-3 | **The 1.5 floor passes against no position** | `MIN_HEALTH_FACTOR` 1.5e18 is checked before and after the Pool call, but with zero collateral the health factor is at its maximum, so the floor passes against a position that does not exist (`EWB-Delegatee-Gates-Setup.md` gate 3) | Require active, non-zero position state before the floor is evaluated, or passed | A draw with collateral 0 is refused before the Pool call; with collateral in place the 1.5 floor is enforced after the call |
+| A-4 | **The face can be restated to 1 wei** | `revalueLock` checks only `active` and `newFaceETH > 0`; no bridge read, no LTV, no floor; the owner can restate a 630 ETH face to 1 wei (R-2, HIGH) | Enforce a strict minimum face and prohibit any downward restatement while a lock or credit record is active; at minimum refuse below `deployedForLock / ltvBps` | A revalue below the credit's required face, or any downward restatement while credit is open, reverts; `LockRevalued` carries the old and the new face |
 
-## 3. Part B — the separate ERC-6551 ETH ring-fence only
+## 4. Tier 2 — High: missing credit terms and broken execution path
 
-These findings are in `contracts/EWBRingFence6551.sol` and `contracts/EWBTokenBoundAccount.sol`
+| # | Risk | What the record says | Recommended fix | Acceptance criteria |
+| --- | --- | --- | --- | --- |
+| A-5 | **No USDC terms or default at the deployed vault** | No deployed function records a USDC debt, a term, a repay or a default; the 12-month term, interest and default rules exist only in the repository prototype `EWBLendPool` (`EWB-Repayment-Terms.md`) | Define the exact USDC credit terms, the cap and the default state transitions in the non-upgradeable vault and bridge layer | A draw books a due date; partial repayment pays interest first; default is only flagged past the due date with something owed. The cap in this project is **10,000 USDC** (`EWBSignOnlyUSDC.VALUE = 10000000000`, one base unit more reverts); the earlier fork-verified delegation was **5,000 USDC**; 855.162 USDC is an older quote, not the cap, and must not be used |
+| A-6 | **The credit route is dead at both ends** | `EWBWhaleVault.creditBridge()` reads `0x6EF4…9D41`, a live contract with code but no verified source or ABI (Sourcify 404); the verified bridge `0xb414…BA57` is absent from its runtime code, and returns `whaleVault()` `0x2E4C…2738D`, not the whale vault; `setCreditBridge` has no `whaleVault()` round-trip | Re-point and wire the credit route at verified, live Mainnet addresses on both ends: a bridge whose `whaleVault()` is the vault and whose `onLock` is `onlyWhaleVault`, bound only after that check | A candidate with no readable `whaleVault()` is refused `BridgeNotReadable`; one whose `whaleVault()` differs is refused `BridgeNotPointingHere`; only a matching bridge binds, and a fork run shows `onLock` reaching the vault |
+| A-7 | **The draw reverts before credit is reached** | `EWBMintingRightsVault.borrowUSDC` passes `onBehalfOf = address(this)` and gates `TokenNotLocked` against `whaleVault()` (whose `lockCount()` reads 0 on the verified record); both EWB accounts read collateral 0 on Aave; all six `borrowAllowance` rows read 0 (`EWB-Aave-Funnel-Four-Gates.md`) | Wire the draw path to read valid lock-derived collateral and an active delegatee allowance before attempting drawdown: collateral on the account named as `onBehalfOf`, then a delegation from that account, then the draw | On a fork, a draw with collateral on the borrowing account and a delegation opens USDC debt; with either missing it reverts at Aave's own check |
+
+## 5. Tier 3 — Medium: pricing, LTV and lock lifecycle accounting
+
+| # | Risk | What the record says | Recommended fix | Acceptance criteria |
+| --- | --- | --- | --- | --- |
+| A-8 | **The oracle can be stale or unset** | `getTWAPFloorExternal()` reverts `Pool not set` (`ewbPool()` is the zero address); the manual floor can go stale (`Manual floor price is stale`); the oracle `0x5A82…` reads `getFloorPriceETH()` unavailable today | Bind a verified, non-stale oracle with a strict freshness heartbeat, and a read that fails stays `unavailable`, never a zero | A lock or revalue against a stale or unanswered floor reverts; an oracle failure leaves the last good face untouched and is reported |
+| A-9 | **The LTV ladder does not rise with rarity** | `LTV_SUPER_RARE` 2500 bps sits below `LTV_EPIC` 3000 bps, and both credit bridges report `ltvBps()` 3000 (`EWB-WhaleVaultV2-Audit.md`, `abi/README.md`) | Align the ladder with the verified oracle valuation and the target delegatee cap; one ladder, decided and recorded, agreeing at every contract | The ladder assigned to each tier matches at every contract a script reads |
+| A-10 | **A lock can be created with no expiry** | `expiresAt == 0` is accepted in the deployed vault and means never expired; the prototype rejects it (R-4, MEDIUM) | Require an explicit, non-zero expiry on lock creation and validation, and a loan is drawn only against a lock that outlives its term | `lockMintingRights` with `expiresAt == 0` reverts; a lock shorter than the loan term is refused for that draw |
+
+## 6. Tier 4 — Low / structural: state alignment and tier consistency
+
+| # | Risk | What the record says | Recommended fix | Acceptance criteria |
+| --- | --- | --- | --- | --- |
+| A-11 | **The delta vault can be set to zero, and the tier ladder is one-way** | `setDeltaVault` has no zero check; `lockTiers` is irreversible; `getLockFaceValueUSD` requires an active lock while the ETH getter does not (R-5, LOW) | Zero check on `setDeltaVault`; align delta-vault accounting with the intended state transitions, or remove dead one-way ladder paths; make both face getters agree | `setDeltaVault(0)` reverts; one reader calling both face getters gets the same lock's answer |
+| A-12 | **The tier numbering disagrees between the deployed vault and the prototype** | Deployed ids are STANDARD 3, RARE 2, EPIC 0, SUPER RARE 1; the prototype uses 1–4; `setTokenTiers` validates no tier range and prices out-of-range as STANDARD (R-3, MEDIUM) | Standardise the tier enum on the deployed numbering across the vault, adapter and read-only dashboard interfaces, with the write validated | `setTokenTiers` rejects an out-of-range tier; a standard token booked by any project script reads STANDARD (id 3), never SUPER RARE |
+
+## 7. Recommended release sequence
+
+1. **Tier 1 and Tier 3 invariants in the immutable Solidity contracts**: the
+   unlock debt guard, the 636/640 on-chain exclusion, a non-zero 1.5 floor, the
+   face floor, the expiry, the oracle heartbeat, the LTV ladder and the tier ids —
+   verified by pinned Mainnet fork tests.
+2. **Wire Tier 2 and Tier 4**: the live credit route replacing `0x6EF4…`, the
+   USDC terms and default rules, the non-zero delegation and collateral path, and
+   the delta-vault and tier alignment.
+3. **Final gate**: re-run the Etherscan source and selector verification, and
+   simulate one approve and drawdown cycle on a Mainnet fork before signing via
+   the Ballet wallet.
+
+Nothing in this sequence has been run here: the fork suites record 0 executed
+(`MAINNET_RPC_URL` and `FORK_BLOCK_NUMBER` are not set), Etherscan verification
+is not claimed, and Actions is refusing to start jobs on the account (billing). The
+Ballet wallet is `0xc82A…46cf` and signing is the owner's, in their own wallet:
+this assessment signs, approves, supplies or borrows nothing.
+
+## 8. Does Circle require minting-rights backing, or is it liquidity?
+
+The repository does not answer this, and nothing here should be read as Circle's
+requirement. What can be said from the record:
+
+- Circle's identity as the **intended** USDC lender is the project owner's
+  statement; no Circle document, authorisation or agreement is in the repository.
+- The supplied ABI does not establish that Circle has authorised anything, has
+  received ETH, that USDC has been issued, or that the recorded face value is
+  immediately borrowable. Circle authorisation remains a separate verification
+  requirement, and a Circle address must not be assumed authorised without
+  independent verification.
+- The contracts hold **no USDC liquidity** to lend against: the wallet's USDC
+  balance reads 1.324975, and no EWB account holds collateral or USDC. USDC
+  liquidity would be Aave's own reserve (the earlier read shows spare USDC there),
+  not this fence and not the recorded 630 ETH face.
+- So the recorded mechanism is **minting-rights backing for a proposed USDC credit
+  facility**, not "liquidity against liquidity". Whether Circle would require
+  minting-rights collateral, cash liquidity, or something else is a commercial
+  question for Circle, outside this repository, and must be decided with Circle
+  before any deployment.
+
+## 9. Part B — the separate ERC-6551 ETH ring-fence only
+
+Findings in `contracts/EWBRingFence6551.sol` and `contracts/EWBTokenBoundAccount.sol`
 as committed (`AUDIT-6551.md`). They concern only the ETH recorded against that
 fence's own locks. They are not Circle's recovery and not the USDC credit facility.
 
@@ -60,12 +128,12 @@ fence's own locks. They are not Circle's recovery and not the USDC credit facili
 | B-M-3 | A released lock can never be locked again | State it as deliberate, or allow a fresh lock | The intended behaviour is tested and documented |
 | B-L-1 to B-L-4 | Unused ERC-165 answer; `execute` to self with wrapping `state`; a contract holder accepted without ERC-1271; a directly deployed implementation reads zeros | Small, listed in `AUDIT-6551.md` | Each has its own test before release |
 
-## 4. What this assessment does not claim
+## 10. What this assessment does not claim
 
-- It does not establish that the face value is borrowable, that Circle has
-  received ETH, or that USDC has been issued. Actual ETH backing, deployed
-  operation, Circle authorisation and available borrowing capacity remain separate
-  verification requirements.
+- It does not establish Circle's requirement, that the face value is borrowable,
+  that Circle has received ETH, or that USDC has been issued. Actual ETH backing,
+  deployed operation, Circle authorisation and available borrowing capacity remain
+  separate verification requirements.
 - It does not run `forge build`, a test, a fuzz run or a formal verification; no
   shell is available here.
 - It does not approve a deployment. Release remains blocked.
