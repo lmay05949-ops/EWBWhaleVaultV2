@@ -44,9 +44,12 @@ contract EWBTokenBoundAccountTest {
         nft = new MockBoundNFT();
         nft.setOwner(vm.addr(HOLDER_KEY));
 
-        bytes memory prefix = new bytes(0x4d);
+        EWBTokenBoundAccount implementation = new EWBTokenBoundAccount();
         bytes memory code = abi.encodePacked(
-            prefix,
+            hex"363d3d373d3d3d363d73",
+            bytes20(address(implementation)),
+            hex"5af43d82803e903d91602b57fd5bf3",
+            bytes32(0),
             bytes32(uint256(1)),
             bytes32(uint256(uint160(address(nft)))),
             bytes32(TOKEN_ID)

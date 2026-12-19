@@ -234,6 +234,7 @@ contract EWBDrawdownDelegateeForkTest {
 
         (address account, address holder) = _setupAccountWithWeth(10 ether);
         EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
+        delegatee.setBorrowCap(20_000e6);
         _approveDelegation(account, holder, address(delegatee), type(uint256).max);
 
         (, , uint256 availableBorrowsBase, , ,) = delegatee.position(account);
