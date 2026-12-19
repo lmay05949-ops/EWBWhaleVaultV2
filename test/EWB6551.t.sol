@@ -14,6 +14,7 @@ interface Vm {
     function envOr(string calldata name, string calldata defaultValue)
         external
         returns (string memory);
+    function envOr(string calldata name, uint256 defaultValue) external returns (uint256);
     function createSelectFork(string calldata urlOrAlias) external returns (uint256);
     function createSelectFork(string calldata urlOrAlias, uint256 blockNumber)
         external
@@ -253,7 +254,9 @@ contract EWB6551Test {
     function testForkWithdrawReachesERC6551Account() public {
         string memory rpc = vm.envOr("FORK_RPC_URL", string(""));
         if (bytes(rpc).length == 0) return;
-        vm.createSelectFork(rpc);
+        uint256 forkBlock = vm.envOr("FORK_BLOCK_NUMBER", uint256(0));
+        if (forkBlock > 0) vm.createSelectFork(rpc, forkBlock);
+        else vm.createSelectFork(rpc);
 
         address nftContract = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
         address holder = IERC721Owner(nftContract).ownerOf(636);

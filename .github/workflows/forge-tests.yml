@@ -12,7 +12,11 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
       - name: Build
         run: forge build
+      - name: Resolve fork block
+        run: |
+          BN=$(cast block-number --rpc-url https://ethereum-rpc.publicnode.com)
+          echo "FORK_BLOCK_NUMBER=$((BN - 10))" >> "$GITHUB_ENV"
       - name: Test
         run: forge test -vvv
         env:
-          FORK_RPC_URL: https://rpc.nodeflare.app/eth/public
+          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
