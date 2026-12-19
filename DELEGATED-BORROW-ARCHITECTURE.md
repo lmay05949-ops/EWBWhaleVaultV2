@@ -81,9 +81,10 @@ What it lacks:
   earlier self-borrow draft (the account borrowing for itself with no delegation)
   is withdrawn.
 - **Nothing is deployed.** No repository contract implements the delegated draw
-  except the undeployed prototype `EWBDrawdownVault.borrowUSDCFor`, which has the
-  right shape but no Mainnet address, is `onlyOwner`, and has no repayment leg
-  for the delegator's debt.
+  except two source prototypes: `EWBDrawdownDelegatee` (in this repository,
+  `borrowFor`/`repayFor`, fork-tested but undeployed) and `EWBDrawdownVault` in
+  `EWB-Lock-Adapter` (undeployed, `onlyOwner`, and no repayment leg for the
+  delegator's debt).
 - Three read-only checks are now recorded in `ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md`
   §5 (block `26666285`): the reserve's variable debt token address is confirmed
   as `0x72e95b8931767c79ba4eee721354d6e99a61d004`; all six recorded

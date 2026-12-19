@@ -23,11 +23,14 @@ with no delegation — is **not** the selected route and is not relied on.
 
 The deployed `EWBMintingRightsVault.borrowUSDC` at `0x2E4C…2738D` is also **not**
 this delegatee: its verified source passes `onBehalfOf = address(this)` (its own
-account), so a delegation held by it is never consulted. The prototype
-`contracts/EWBDrawdownVault.sol` has the delegated shape
-(`borrowUSDCFor(address onBehalfOf, uint256 amountUSDC)`, caller = the vault), but
-it is **not deployed**: it is the intended delegatee shape, not an address on
-chain. No new deployment is claimed or authorised here.
+account), so a delegation held by it is never consulted. The source prototype
+`contracts/EWBDrawdownDelegatee.sol` now implements the delegatee shape
+(`borrowFor` reads `borrowAllowance`, collateral and the 1.5 floor, then calls
+`Pool.borrow(USDC, amount, 2, 0, onBehalfOf)`; `repayFor` repays the delegator's
+debt from the delegatee's USDC), and `test/EWBDrawdownDelegatee.t.sol` exercises
+it on a Mainnet fork — borrow, repayment, zero allowance, no collateral and the
+health floor. It is **source only, not deployed**: no new deployment is claimed
+or authorised here. `EWBDrawdownVault` in `EWB-Lock-Adapter` remains undeployed.
 
 ## 1. The accounts, fixed
 
