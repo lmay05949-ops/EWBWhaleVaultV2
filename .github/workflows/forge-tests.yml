@@ -12,6 +12,12 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
       - name: Build
         run: forge build
+      - name: Bytecode hashes
+        run: |
+          for c in contracts/EWBTokenBoundAccount.sol:EWBTokenBoundAccount contracts/EWBDrawdownDelegatee.sol:EWBDrawdownDelegatee contracts/EWBRingFence6551.sol:EWBRingFence6551; do
+            echo -n "$c "
+            forge inspect "$c" bytecode | tr -d '\n' | sha256sum | awk '{print $1}'
+          done
       - name: Resolve fork block
         run: |
           BN=$(cast block-number --rpc-url https://ethereum-rpc.publicnode.com)
