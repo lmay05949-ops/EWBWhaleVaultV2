@@ -84,23 +84,56 @@ calldata is sent to that address; it reverts `TokenIdAlreadyLocked` for both.
 | `0x7B9f…` `lockMintingRights([636], …, expiry)` | reverts `TokenIdAlreadyLocked(636)` (`0xe8fc6b11…027c`) |
 | `0x7B9f…` `lockMintingRights([640], …, expiry)` | reverts `TokenIdAlreadyLocked(640)` (`0xe8fc6b11…0280`) |
 
-## 4. Amounts and face
+## 4. Amounts and face — resolved by reads (block 26666930–26666934)
 
 The contract takes no amount. For a lock to record 22 ETH against one token,
-that token's tier floor must be 22 ETH, i.e. the `TIER_FLOOR_SUPER_RARE` tier
-(22 ETH); then `calculateFaceValue([636])` would read 22 ETH and the lock would
-record that face. Today:
+that token's tier floor must be 22 ETH. `tokenTiers(tokenId)` returns
+`(uint8 tier, bool assigned)`:
 
-- verified vault: 636 and 640 hold tier **0** (unassigned) and `tiersLocked` is
-  **true** — no tier can be assigned now; 315 ETH is unreachable there (tier 0
-  reverts before the floor lookup), and 22 ETH cannot be assigned either.
-- clone: 636 and 640 hold tier 0, which `calculateFaceValue` reads as **315 ETH
-  each** (630 ETH for the pair, the recorded lock face); `tiersLocked` is false,
-  so tiers can still be set there — but the tokens are already `tokenIdLocked`
-  on lock 2, so a fresh lock reverts until lock 2 is unlocked.
+| Read | Verified `0x7048…` | Clone `0x7B9f…` |
+| --- | --- | --- |
+| `tokenTiers(636)` | tier 0, **assigned false** | tier 0, assigned true |
+| `tokenTiers(640)` | tier 0, **assigned false** | tier 0, assigned true |
+| `tokenTiers(1)` | tier 8, assigned true | tier 0, assigned true |
+| `tiersLocked()` | **true (frozen)** | false |
 
-There is no 22 ETH figure on either contract today; any lock now would record a
-tier floor, not 22 ETH, unless the tier is 22 ETH at the time of locking.
+The tier floor for a tier value (verified source's `_getTierFloorWei`, matched by
+`calculateFaceValue` on the clone):
+
+| Tier value | Verified `0x7048…` | Clone `0x7B9f…` |
+| --- | --- | --- |
+| 0 | 315 ETH (EPIC) | 315 ETH (EPIC) |
+| 1 | **22 ETH (SUPER RARE)** | 10 ETH (RARE) |
+| 2 | 10 ETH (RARE) | **22 ETH (SUPER RARE)** |
+| 3 (or any other) | 1 ETH (STANDARD) | 1 ETH (STANDARD) |
+
+- Verified vault: 636 and 640 are **unassigned** (assigned false) and
+  `tiersLocked` is true — no tier can be assigned now; `calculateFaceValue` and
+  `lockMintingRights` both revert `TierNotAssigned`. Its 22 ETH tier is value 1,
+  which cannot be set on 636 or 640.
+- Clone: both tokens are tier 0 (assigned) → `calculateFaceValue` reads 315 ETH
+  each (the recorded 630 ETH pair). Its 22 ETH tier is value 2; `tiersLocked` is
+  false, so tiers can still be set there — but both tokens are `tokenIdLocked`
+  on lock 2, so a fresh lock reverts `TokenIdAlreadyLocked` until lock 2 is
+  unlocked.
+- The `"MEV: price deviation >5%"` revert: the vault checks the batch's average
+  floor against the oracle floor within `SNAPSHOT_MAX_DEV_BPS` (500, ±5%).
+  Token 1's floor is 1 ETH (tier 8 → the "other" branch) against an oracle
+  floor of **4.29 ETH** — 76.7% > 5% → revert. A batch averaging 22 ETH would
+  need the oracle floor within 5% of 22 ETH (`setManualFloor`, owner-only;
+  oracle owner `0xc82A…`), or it reverts the same way.
+- Oracle at block 26666930: useManualFloor true; manualFloorETH 4.29 ETH;
+  manualFloorSetAt 1797585323 (age 1.49 days < max age 7 days);
+  MANUAL_FLOOR_MAX_DEVIATION_BPS 500; chainlinkMaxAge 3600; ETH/USD feed
+  `0x5f4ec3df9cbd43714fe2740f5e3616155c5b8419` answers 1,542.83690567 USD,
+  updated 1797710699 (2,916 s before the block timestamp — fresh against
+  3,600 s); `ewbPool()` **0** → `getTWAPFloorExternal()` reverts "Pool not set";
+  `pendingPool` `0x86cafd03d427681ce9b6854392bdb13d7290897f` queued at
+  1796644355, timelock 172,800 s already elapsed (1,069,260 s), so
+  `executePool()` is the owner's to call.
+
+No 22 ETH figure is recorded on either contract today; a lock records the tier
+floor, not an amount.
 
 ## 5. Withdrawal controls (the terms the owner is agreeing to)
 
