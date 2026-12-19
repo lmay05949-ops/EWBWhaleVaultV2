@@ -1,6 +1,11 @@
 # Proposed 48 ETH lock — go-live assessment (read-only)
 
-2026-12-19. A read-only verification of the proposed 48 ETH lock in the EWB
+2026-12-19. **Superseded in part:** the owner's plan is now two separate locks
+of 22 ETH each (44 ETH total), one against token 636 and one against token 640;
+the prepared transactions and the reads that block them are in
+`44-ETH-TWO-LOCK-PLAN.md`. The readings below stay as recorded.
+
+A read-only verification of the proposed 48 ETH lock in the EWB
 structure for the Aave borrowing-readiness assessment. **No 48 ETH is counted as
 Aave collateral here**: nothing is signed, approved, sent, borrowed, wrapped,
 supplied or moved. Every read is from `https://ethereum-rpc.publicnode.com` at

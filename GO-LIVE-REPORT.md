@@ -111,6 +111,11 @@ produced by the owner's wallet before signing. No transaction has been sent.
 
 `48-ETH-LOCK-ASSESSMENT.md` records the read-only verification of the proposed
 48 ETH lock, and is not counted as Aave collateral until the supply is verified.
+The owner's plan is now two separate locks of 22 ETH each (44 ETH total), one
+against token 636 and one against token 640: `44-ETH-TWO-LOCK-PLAN.md` holds the
+prepared calldata, the terms and the reads that block both at block 26666904
+(`TierNotAssigned` on the verified vault, `TokenIdAlreadyLocked` on the clone,
+and `"MEV: price deviation >5%"` from the oracle on a tiered token).
 At block `26666736` the ERC-6551 implementation and both predicted accounts
 (`0x58Ab…EbeF`, `0xcd4f…DC0A`) have no code and 0 ETH; the owner wallet holds
 0.000193 ETH and every EWB contract 0 ETH except V2's credit bridge at 0.03 ETH.
