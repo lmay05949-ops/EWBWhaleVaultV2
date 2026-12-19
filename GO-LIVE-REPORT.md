@@ -5,6 +5,14 @@ optimizer 200, `evm_version = "cancun"`, `viaIR = false`. Nothing is deployed,
 signed, approved, borrowed or broadcast. This is the package for review; it does
 not authorise production actions.
 
+## 0. Current deployment status (unsigned)
+
+See `DEPLOYMENT-STATUS.md`: source and tests are confirmed, the deployment
+wallet was read at block `26666685` (nonce 685, 0.000193226908279146 ETH), and
+predicted addresses are recorded for review only. No transaction has been
+signed or sent; implementation, accounts and delegatee addresses are not yet
+deployed. Deployment awaits the owner's wallet signatures.
+
 ## 1. Build and bytecode
 
 | Contract | Constructor | Bytecode SHA-256 (of `forge inspect … bytecode` hex) |

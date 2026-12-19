@@ -2,6 +2,25 @@
   "schema": "ewb-aave-deploy-payload/v1",
   "status": "NOT DEPLOYED — NOT AUTHORISED",
   "createdAt": "2026-12-19",
+  "deploymentStatus": {
+    "state": "UNSIGNED — AWAITING OWNER SIGNATURE",
+    "report": "DEPLOYMENT-STATUS.md",
+    "liveReadBlock": 26666685,
+    "deploymentWalletNonce": 685,
+    "deploymentWalletEth": "0.000193226908279146",
+    "gasPriceGwei": 0.052144004,
+    "implementationHasCode": false,
+    "ownerOf636": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "ownerOf640": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "predicted": {
+      "note": "Predictions from the current nonce only; not deployed addresses.",
+      "EWBTokenBoundAccount": "0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC",
+      "account636": "0x58Ab7d66c4d560570EB03C7eC252192CD91bEbeF",
+      "account640": "0xcd4f5D9879Cbc9ad4F7350Cc81BFE42b6033DC0A",
+      "EWBDrawdownDelegatee": null,
+      "EWBDrawdownDelegateeNote": "Depends on the nonce consumed by account creation; not fixed until those transactions exist."
+    }
+  },
   "sourceCommit": "72b22fc",
   "testedCommit": "72b22fc",
   "deploymentWallet": {
