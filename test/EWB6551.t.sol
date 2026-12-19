@@ -84,7 +84,6 @@ contract MockRegistry {
 contract EWB6551Test {
     Vm private constant vm = Vm(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
 
-    address private constant OWNER = address(0xA11CE);
     address private constant HOLDER = address(0xB0B);
     address private constant FORCED = address(0xF0FCED);
     address private constant OTHER = address(0x0BAD);
@@ -101,7 +100,7 @@ contract EWB6551Test {
         account.setToken(1, address(nft), 1);
         MockRegistry registry = new MockRegistry(address(account));
         vm.etch(0x000000006551c19487814612e58FE06813775758, address(registry).code);
-        fence = new EWBRingFence6551(address(0x1234), OWNER, bytes32(0));
+        fence = new EWBRingFence6551(address(0x1234), address(this), bytes32(0));
     }
 
     function _lock(uint256 tokenId, uint128 face, uint64 expiresAt) private returns (address) {
