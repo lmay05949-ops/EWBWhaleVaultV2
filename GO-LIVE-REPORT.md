@@ -106,3 +106,17 @@ private key or seed phrase is shared with the developer.
 
 Gas estimates, transaction calldata and signed transaction review are to be
 produced by the owner's wallet before signing. No transaction has been sent.
+
+## 6. Proposed 48 ETH lock — not on chain (read-only)
+
+`48-ETH-LOCK-ASSESSMENT.md` records the read-only verification of the proposed
+48 ETH lock, and is not counted as Aave collateral until the supply is verified.
+At block `26666736` the ERC-6551 implementation and both predicted accounts
+(`0x58Ab…EbeF`, `0xcd4f…DC0A`) have no code and 0 ETH; the owner wallet holds
+0.000193 ETH and every EWB contract 0 ETH except V2's credit bridge at 0.03 ETH.
+Actual Aave collateral, borrowing capacity and health factor read 0, 0 and ∞.
+If 48 ETH were wrapped and supplied at the block 26666744 reads (WETH
+$1,541.68647856, LTV 8100 bps, threshold 8400 bps) the projection is $74,000.95
+collateral, $59,940.77 borrowing capacity and health factor ~12.43 after a
+5,000 USDC draw — a projection, not a state. The 48 ETH is not locked in the
+ERC-6551 accounts and no EWB address read holds it.
