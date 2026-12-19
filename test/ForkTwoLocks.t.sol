@@ -24,6 +24,8 @@ interface VmForkTwoLocks {
         returns (uint256);
     function prank(address sender) external;
     function expectRevert(bytes4 selector) external;
+    function store(address target, bytes32 slot, bytes32 value) external;
+    function mockCall(address callee, bytes calldata data, bytes calldata retdata) external;
 }
 
 interface IERC721TwoLocks {
@@ -38,6 +40,7 @@ interface IEWBWhaleVaultTwoLocks {
     function paused() external view returns (bool);
     function tokenTiers(uint256 tokenId) external view returns (uint8 tier, bool assigned);
     function tokenIdLocked(uint256 tokenId) external view returns (bool);
+    function tokenIdToLockId(uint256 tokenId) external view returns (uint256);
     function calculateFaceValue(uint256[] calldata tokenIds)
         external
         view
@@ -280,6 +283,89 @@ contract ForkTwoLocksTest {
 
         // Withdrawal controls: only the owner can unlock, and unlocking one
         // lock frees only its own token.
+        vm.prank(OWNER);
+        vault.unlockMintingRights(id636);
+        require(!vault.isMintingRightLocked(636), "636 is still locked after its unlock");
+        require(vault.isMintingRightLocked(640), "unlocking 636 also unlocked 640");
+    }
+
+    /// 6. Fork the two 22 ETH locks on the deployed verified vault, for 44 ETH.
+    /// The fork supplies what the vault lacks: the token's tier assignment is
+    /// written to its own storage slot 8 (the tokenTiers mapping, found by
+    /// reading key 1: 0x108 = tier 8, assigned true) at the verified 22 ETH
+    /// tier value 1 with assigned true, and the oracle's getFloorPriceETH is
+    /// mocked to 22 ETH so the snapshot deviation check is 0. The owner then
+    /// calls lockMintingRights twice, once for each token. Nothing is
+    /// broadcast: both locks exist on the fork only.
+    function testForkLock636And640For44Eth() public {
+        if (!_forkAudited()) return;
+        IEWBWhaleVaultTwoLocks vault = IEWBWhaleVaultTwoLocks(WHALE);
+        require(vault.owner() == OWNER, "owner is not the owner wallet");
+        require(vault.tiersLocked(), "tiers are not frozen");
+        (uint8 preTier636, bool preAssigned636) = vault.tokenTiers(636);
+        (uint8 preTier640, bool preAssigned640) = vault.tokenTiers(640);
+        require(preTier636 == 0 && !preAssigned636, "636 pre-state is not unassigned");
+        require(preTier640 == 0 && !preAssigned640, "640 pre-state is not unassigned");
+
+        // Verified tier value 1 = 22 ETH; assigned true is the second byte.
+        bytes32 assignment = bytes32(uint256(1) | (uint256(1) << 8));
+        vm.store(WHALE, keccak256(abi.encode(uint256(636), uint256(8))), assignment);
+        vm.store(WHALE, keccak256(abi.encode(uint256(640), uint256(8))), assignment);
+
+        (uint8 tier636, bool assigned636) = vault.tokenTiers(636);
+        (uint8 tier640, bool assigned640) = vault.tokenTiers(640);
+        require(tier636 == 1 && assigned636, "636 store failed");
+        require(tier640 == 1 && assigned640, "640 store failed");
+
+        uint256[] memory one = new uint256[](1);
+        one[0] = 636;
+        (uint256 face636, uint256 faceUSD636) = vault.calculateFaceValue(one);
+        require(face636 == 22 ether, "636 face is not 22 ETH");
+        require(faceUSD636 > 0, "636 face USD is zero");
+        one[0] = 640;
+        (uint256 face640,) = vault.calculateFaceValue(one);
+        require(face640 == 22 ether, "640 face is not 22 ETH");
+
+        // The oracle floor the deviation check compares with: 22 ETH.
+        vm.mockCall(
+            ORACLE,
+            abi.encodeWithSelector(bytes4(0xdb71007e)),
+            abi.encode(uint256(22 ether))
+        );
+        require(IEWBFloorOracleTwoLocks(ORACLE).getFloorPriceETH() == 22 ether,
+            "floor mock failed");
+
+        uint256 expiry = block.timestamp + 365 days;
+        one[0] = 636;
+        vm.prank(OWNER);
+        uint256 id636 = vault.lockMintingRights(one, "EWB 22 ETH lock - token 636", expiry);
+        one[0] = 640;
+        vm.prank(OWNER);
+        uint256 id640 = vault.lockMintingRights(one, "EWB 22 ETH lock - token 640", expiry);
+
+        require(id636 != id640, "the two locks share an id");
+        require(vault.lockCount() == 2, "lockCount is not 2");
+        require(vault.totalLockedFaceETH() == 44 ether, "total face is not 44 ETH");
+
+        (uint256[] memory ids636, uint256 faceETH636,,,, bool active636,) =
+            vault.getLock(id636);
+        require(ids636.length == 1 && ids636[0] == 636, "lock 636 names the wrong tokens");
+        require(faceETH636 == 22 ether, "lock 636 face is not 22 ETH");
+        require(active636, "lock 636 is not active");
+        (uint256[] memory ids640, uint256 faceETH640,,,, bool active640,) =
+            vault.getLock(id640);
+        require(ids640.length == 1 && ids640[0] == 640, "lock 640 names the wrong tokens");
+        require(faceETH640 == 22 ether, "lock 640 face is not 22 ETH");
+        require(active640, "lock 640 is not active");
+
+        require(vault.isMintingRightLocked(636) && vault.isMintingRightLocked(640),
+            "a minting right is not locked after the two locks");
+        require(vault.tokenIdToLockId(636) == id636, "tokenIdToLockId(636) is not its lock");
+        require(vault.tokenIdToLockId(640) == id640, "tokenIdToLockId(640) is not its lock");
+        require(IERC721TwoLocks(NFT).ownerOf(636) == OWNER, "636 left the owner wallet");
+        require(IERC721TwoLocks(NFT).ownerOf(640) == OWNER, "640 left the owner wallet");
+
+        // Withdrawal controls: the owner unlocks one; the other stays locked.
         vm.prank(OWNER);
         vault.unlockMintingRights(id636);
         require(!vault.isMintingRightLocked(636), "636 is still locked after its unlock");

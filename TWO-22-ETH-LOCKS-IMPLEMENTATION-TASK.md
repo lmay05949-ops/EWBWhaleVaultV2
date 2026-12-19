@@ -166,10 +166,17 @@ not deposited ETH.
 
 The fork suite for this task is `test/ForkTwoLocks.t.sol` (read-only; it runs
 when `FORK_RPC_URL` is set, and returns when it is empty): it asserts the
-state reads and reverts in §2.1–2.5 at the pinned block, and a fifth test
+state reads and reverts in §2.1–2.5 at the pinned block, a fifth test
 (`testForkTwo22EthLocksOnThePreparedVault`) forks the two locks as the owner
 once the chosen vault is prepared — set `TWO_LOCK_VAULT` and the post-preparation
-`FORK_BLOCK_NUMBER`.
+`FORK_BLOCK_NUMBER` — and a sixth, `testForkLock636And640For44Eth`, **forks the
+two 22 ETH locks (44 ETH) on the deployed verified vault**: it writes the
+verified 22 ETH tier (value 1, assigned true) to the `tokenTiers` mapping at
+slot 8 (found by reading key 1: `0x0108`) and mocks `getFloorPriceETH` at
+22 ETH, then the owner's two `lockMintingRights` calls must return two lock
+IDs with 22 ETH each, lockCount 2, totalLockedFaceETH 44 ETH and the NFT still
+in the owner wallet. Run at block 26666934; nothing is broadcast. Tests 1–4 and
+6 return when `FORK_BLOCK_NUMBER` names another block.
 
 - [ ] Fork test on the chosen vault at one pinned block: set the 22 ETH tier for
       636 and 640 (or confirm it) → `lockMintingRights([636], purpose, expiry)`

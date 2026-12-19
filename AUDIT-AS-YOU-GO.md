@@ -36,6 +36,8 @@ shell) and is to be run with `forge test` when `FORK_RPC_URL` is set.
 | A-13 | 26666930 | Chainlink ETH/USD feed `0x5f4ec3df9cbd43714fe2740f5e3616155c5b8419` (via `ETH_USD_FEED()`) | `latestRoundData()` answer 154,283,690,567 (1,542.83690567 USD); updated 1797710699 → 2,916 s before the block timestamp; fresh against `chainlinkMaxAge` 3600 s |
 | A-14 | 26666904 | Owner wallet | nonce 685; 0.000193 ETH; 1.324975 USDC; 0 WETH; 0 aEthWETH; `getUserAccountData` collateral/debt/available 0, health ∞ |
 | A-15 | 26666744 | Aave WETH price at the earlier block | 1,541.68647856 USD (the 48 ETH projection in `48-ETH-LOCK-ASSESSMENT.md` used it: $74,000.95 collateral, $59,940.77 capacity); at block 26666930 the price read 1,542.83690567 USD |
+| A-16 | 26666990 | Verified vault storage layout, read with `eth_getStorageAt` | slot 0 = 1; slot 1 = `0x5a82…1bee` shifted by 8 bits (the oracle in a packed slot with a zero bool); slots 2 and 3 = `0x6ef4…9d41` (the credit bridge and delta vault); slot 6 = 1; others 0. The `tokenTiers` mapping is at **slot 8**: `eth_getStorageAt(keccak256(abi.encode(uint256(1), 8)))` reads `0x0108` = tier 8 in the low byte, assigned true in the next byte — the packing seen through `tokenTiers(1)` = (8, true) |
+| A-17 | 26666990 | Token 636 and 640 at the `tokenTiers` slot 8 | both storage slots read 0 (tier 0, assigned false) — the same as `tokenTiers(636)` / `(640)` |
 
 ## Findings recorded while reading
 
@@ -71,13 +73,28 @@ shell) and is to be run with `forge test` when `FORK_RPC_URL` is set.
    lockCount +2, totalLockedFaceETH +44 ETH, `isMintingRightLocked` true, and
    that unlocking one lock frees only its own token. It returns (passes) while
    the vault is not yet prepared.
+6. `testForkLock636And640For44Eth` — **the fork that locks them for 44 ETH** on
+   the deployed verified vault: writes the verified 22 ETH tier (value 1,
+   assigned true) into the `tokenTiers` mapping at slot 8 for 636 and 640,
+   mocks `getFloorPriceETH` at 22 ETH (the deviation check), then calls
+   `lockMintingRights` twice as the owner; asserts two distinct lock IDs,
+   22 ETH each, lockCount 2, totalLockedFaceETH 44 ETH, `tokenIdToLockId`
+   636/640 = their own locks, `isMintingRightLocked` true, the NFTs stay in
+   the owner wallet, and unlocking 636 leaves 640 locked. Run at block
+   26666934; nothing is broadcast — both locks exist on the fork only.
 
 Run: `FORK_RPC_URL=https://… FORK_BLOCK_NUMBER=26666934 forge test --match-contract ForkTwoLocksTest -vv`
 
-Tests 1–4 assert the snapshot at block 26666934 and return (pass) when
+Tests 1–4 and 6 assert the snapshot at block 26666934 and return (pass) when
 `FORK_BLOCK_NUMBER` names another block — the repository's CI sets it to the
 latest block, so they do not fail after the owner's preparation. Test 5 is
 state-driven and runs at any block.
+
+**Fork as you go, as of this commit**: tests 6 and 5 have not been executed
+here (no shell). Test 6 is the 44 ETH fork: the two write points are a
+`vm.store` to slot 8 and a `vm.mockCall` of `getFloorPriceETH` — both are the
+fork's own state and neither is a claim that the deployed vault already has the
+tiers, or that the oracle floor is 22 ETH.
 
 ## What the reads do not resolve (owner's)
 
