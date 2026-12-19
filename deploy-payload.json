@@ -2,16 +2,22 @@
   "schema": "ewb-aave-deploy-payload/v1",
   "status": "NOT DEPLOYED — NOT AUTHORISED",
   "createdAt": "2026-12-19",
-  "sourceCommit": "3f5c244",
-  "testedCommit": "3f5c244",
+  "sourceCommit": "72b22fc",
+  "testedCommit": "72b22fc",
+  "deploymentWallet": {
+    "value": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "confirmed": true,
+    "note": "Deployment wallet for both contracts per the handover; owner signs individually; no broadcast here."
+  },
   "tests": {
     "workflow": "Forge tests",
-    "jobId": 155917229449,
-    "forgeTest": "22 passed, 0 failed, 0 skipped",
+    "jobId": 155922967252,
+    "forgeTest": "27 passed, 0 failed, 0 skipped",
+    "forkBlock": 26666644,
     "suites": {
       "EWBTokenBoundAccountTest": "6/6",
-      "EWB6551Test": "10/10 (includes Mainnet-fork test)",
-      "EWBDrawdownDelegateeForkTest": "6/6 (includes Mainnet-fork tests)"
+      "EWB6551Test": "11/11 (includes both accounts 636/640 binding and Mainnet-fork withdrawal tests)",
+      "EWBDrawdownDelegateeForkTest": "10/10 (includes full borrow/forward/repay cycle, reserve, partial repayment, only-owner, emergency cap)"
     }
   },
   "compiler": {
@@ -64,10 +70,12 @@
           "note": "Same wallet as owner_ (confirmed by the owner's answer). forwardUSDC pays this address only."
         }
       ],
-      "bytecodeSha256": "7fda9090912862aa32f351fe8f380bea21dfa34e505012fac9dd370456fd1c0c",
+      "bytecodeSha256": "f8800e8ed9122efbb3401636c8fda520cb7998b8a6a2f8090541547b84f6bf40",
       "defaults": {
         "borrowCap": "10000000000",
-        "borrowCapDisplay": "10,000 USDC"
+        "borrowCapDisplay": "10,000 USDC",
+        "repaymentReserve": "0",
+        "repaymentReservePolicy": "Default 0: borrowed USDC may be forwarded to the recipient; repayment must then be funded separately. Owner may set a reserve to keep USDC at the delegatee."
       },
       "note": "Deploy after the implementation and after owner_ and recipient_ are approved. No USDC is forwarded by deployment; forwardUSDC is a separate owner call."
     },
@@ -80,7 +88,7 @@
       "constructorArgs": [
         { "name": "accountImplementation_", "value": null, "required": true, "note": "The deployed EWBTokenBoundAccount address from order 1." },
         { "name": "owner_", "value": null, "required": true, "note": "Must be explicitly chosen; only the owner can lock, release, seize, settle a seizure or set the seizure recipient." },
-        { "name": "salt_", "value": "0x0000000000000000000000000000000000000000000000000000000000000000", "required": true, "note": "Proposed default zero; must be recorded before use." }
+        { "name": "salt_", "value": "0x0000000000000000000000000000000000000000000000000000000000000000", "required": true, "confirmed": true, "note": "Agreed zero salt for accounts 636 and 640; record before use." }
       ],
       "bytecodeSha256": "dfcf42a6ae454402b6f3c4e57f1d9ba01b09b50db460e6ccadf578f5766f0964",
       "note": "Optional ETH ring-fence path only; not required for Aave USDC borrow/repay."
@@ -93,17 +101,24 @@
   },
   "repaymentPolicy": {
     "interest": "Aave variable debt interest accrues separately and is an operating cost, not part of the principal reserve.",
-    "principalReserve": "totalOutstanding tracks borrowed principal; forwardUSDC can pay out only USDC above totalOutstanding.",
-    "actualDebtAtRepayment": "repayFor reads the Aave variable debt balanceOf(onBehalfOf) at repayment time and caps the repayment at it; pass the actual debt (including accrued interest) to clear the debt fully, and fund the delegatee with USDC covering that amount.",
+    "principalReserve": "repaymentReserve defaults to 0, so borrowed principal can be forwarded to the recipient; totalOutstanding tracks principal for accounting. forwardUSDC can pay out only USDC above repaymentReserve.",
+    "currentPolicy": "Forward borrowed principal to the recipient and fund repayment separately: at repayment, read the actual Aave debt balanceOf(onBehalfOf) including accrued interest and fund the delegatee with that USDC before repayFor.",
+    "reserveOption": "If the owner prefers to keep principal at the delegatee, setRepaymentReserve(amount) keeps that much USDC before forwarding; forwarding above it then requires separate repayment funding.",
+    "actualDebtAtRepayment": "repayFor reads the Aave variable debt balanceOf(onBehalfOf) at repayment time and caps the repayment at it; pass an amount up to the actual debt to clear it, and fund the delegatee with USDC covering that amount.",
     "shortfall": "If the delegatee's USDC does not cover the actual debt, repayFor reverts InsufficientUSDC; partial repayment leaves residual debt and residual outstanding principal until repaid."
   },
+  "emergencyResponse": {
+    "stopNewBorrows": "Owner calls setBorrowCap(1), making totalOutstanding + amount > cap for any new borrow; existing outstanding remains until repaid.",
+    "recipient": "Owner can change the recipient with setRecipient (non-zero, owner-only).",
+    "repayment": "Owner funds the delegatee with the actual Aave debt (including interest) and calls repayFor to reduce the debt.",
+    "delegation": "The token-bound account holder can revoke the delegation via execute(USDC_DEBT, 0, approveDelegation(delegatee, 0), 0).",
+    "note": "There is no pause function on the delegatee; emergency stop is the cap plus revocation and repayment. This procedure is documented; no live emergency action has been tested beyond the cap test."
+  },
   "unresolved": [
-    "ERC-6551 implementation deployment wallet selection",
-    "EWBDrawdownDelegatee deployment wallet selection",
-    "Account salt confirmation (proposed zero)",
-    "Repayment funding source for principal plus accrued interest",
+    "Repayment funding source for principal plus accrued interest (policy: separate funding; source to be confirmed)",
     "Final borrowing amount and limit confirmation (proposed 5,000 USDC draw; 10,000 USDC cap)",
-    "Optional ETH ring-fence inclusion decision"
+    "Optional ETH ring-fence inclusion decision",
+    "Independent review and explicit production approvals (deployment, collateral/delegation transactions, initial drawdown)"
   ],
   "sequence": [
     "Confirm source commit 3f5c244 and bytecode hashes against the reviewed source",
