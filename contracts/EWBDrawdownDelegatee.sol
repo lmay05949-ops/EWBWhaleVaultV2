@@ -163,9 +163,7 @@ contract EWBDrawdownDelegatee {
 
         uint256 debt = IDelegateeDebtToken(USDC_DEBT).balanceOf(onBehalfOf);
         if (debt == 0) revert NothingOwed();
-        if (amountUSDC > debt) {
-            revert RepayExceedsDebt(amountUSDC, debt);
-        }
+        if (amountUSDC > debt) amountUSDC = debt;
 
         uint256 balance = IDelegateeToken(USDC).balanceOf(address(this));
         if (balance < amountUSDC) revert InsufficientUSDC(balance, amountUSDC);
@@ -174,8 +172,13 @@ contract EWBDrawdownDelegatee {
         uint256 repaid =
             IDelegateePool(POOL).repay(USDC, amountUSDC, 2, onBehalfOf);
 
-        uint256 tracked = outstanding[onBehalfOf];
-        outstanding[onBehalfOf] = repaid >= tracked ? 0 : tracked - repaid;
+        uint256 remaining = IDelegateeDebtToken(USDC_DEBT).balanceOf(onBehalfOf);
+        if (remaining == 0) {
+            outstanding[onBehalfOf] = 0;
+        } else {
+            uint256 tracked = outstanding[onBehalfOf];
+            outstanding[onBehalfOf] = repaid >= tracked ? 0 : tracked - repaid;
+        }
         emit Repaid(onBehalfOf, amountUSDC, repaid);
     }
 
