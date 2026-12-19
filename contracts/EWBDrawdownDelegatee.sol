@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+/// @title EWBDrawdownDelegatee
+/// @notice The delegatee leg of the one selected Aave route: the delegator
+///         (the ERC-6551 token-bound account) holds the WETH collateral and is
+///         `onBehalfOf`; this contract calls `Pool.borrow`, receives the USDC,
+///         and can repay the delegator's debt from that USDC.
+///
+/// @dev Source prototype only: no Mainnet address, not deployed, nothing signed
+///      here. It is the shape `DELEGATED-BORROW-ARCHITECTURE.md` requires:
+///      - `borrowFor` requires `borrowAllowance(onBehalfOf, this) >= amount`,
+///        collateral on `onBehalfOf`, and checks the health factor before and
+///        after the Pool call against MIN_HEALTH_FACTOR (1.5e18);
+///      - the Pool pays `msg.sender`, so the USDC lands in this contract;
+///      - `repayFor` repays the delegator's variable debt from this contract's
+///        USDC balance, approving the Pool for the amount repaid only.
+interface IDelegateePool {
+    function borrow(
+        address asset,
+        uint256 amount,
+        uint256 interestRateMode,
+        uint16 referralCode,
+        address onBehalfOf
+    ) external;
+
+    function repay(
+        address asset,
+        uint256 amount,
+        uint256 interestRateMode,
+        address onBehalfOf
+    ) external returns (uint256);
+
+    function getUserAccountData(address user)
+        external
+        view
+        returns (
+            uint256 totalCollateralBase,
+            uint256 totalDebtBase,
+            uint256 availableBorrowsBase,
+            uint256 currentLiquidationThreshold,
+            uint256 ltv,
+            uint256 healthFactor
+        );
+}
+
+interface IDelegateeToken {
+    function balanceOf(address account) external view returns (uint256);
+    function approve(address spender, uint256 amount) external returns (bool);
+}
+
+interface IDelegateeDebtToken {
+    function borrowAllowance(address fromUser, address toUser)
+        external
+        view
+        returns (uint256);
+
+    function balanceOf(address account) external view returns (uint256);
+}
+
+contract EWBDrawdownDelegatee {
+    address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
+    address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
+    address public constant USDC_DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
+
+    uint256 public constant MIN_HEALTH_FACTOR = 1.5e18;
+
+    address public immutable owner;
+
+    /// @notice USDC principal borrowed for each delegator and not yet repaid.
+    mapping(address => uint256) public outstanding;
+
+    uint256 private _status = 1;
+
+    event Borrowed(
+        address indexed onBehalfOf,
+        uint256 amountUSDC,
+        uint256 healthFactorBefore,
+        uint256 healthFactorAfter
+    );
+    event Repaid(address indexed onBehalfOf, uint256 amountRepaid, uint256 usdcRepaid);
+
+    error NotOwner();
+    error ZeroAddress();
+    error ZeroAmount();
+    error NoCollateral();
+    error DelegationMissing(address onBehalfOf, uint256 allowance, uint256 required);
+    error HealthFactorTooLow(uint256 healthFactor);
+    error NothingOwed();
+    error RepayExceedsDebt(uint256 amount, uint256 debt);
+    error InsufficientUSDC(uint256 balance, uint256 required);
+    error ApproveFailed();
+    error Reentrant();
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert NotOwner();
+        _;
+    }
+
+    modifier nonReentrant() {
+        if (_status == 2) revert Reentrant();
+        _status = 2;
+        _;
+        _status = 1;
+    }
+
+    constructor(address owner_) {
+        if (owner_ == address(0)) revert ZeroAddress();
+        owner = owner_;
+    }
+
+    /// @notice Borrow USDC on behalf of the collateral-owning delegator. The
+    ///         USDC lands in this contract because the Pool pays msg.sender.
+    function borrowFor(address onBehalfOf, uint256 amountUSDC)
+        external
+        onlyOwner
+        nonReentrant
+    {
+        if (onBehalfOf == address(0)) revert ZeroAddress();
+        if (amountUSDC == 0) revert ZeroAmount();
+
+        uint256 allowance =
+            IDelegateeDebtToken(USDC_DEBT).borrowAllowance(onBehalfOf, address(this));
+        if (allowance < amountUSDC) {
+            revert DelegationMissing(onBehalfOf, allowance, amountUSDC);
+        }
+
+        (
+            uint256 collateralBase,
+            ,
+            ,
+            ,
+            ,
+            uint256 healthFactorBefore
+        ) = IDelegateePool(POOL).getUserAccountData(onBehalfOf);
+        if (collateralBase == 0) revert NoCollateral();
+        if (healthFactorBefore < MIN_HEALTH_FACTOR) {
+            revert HealthFactorTooLow(healthFactorBefore);
+        }
+
+        IDelegateePool(POOL).borrow(USDC, amountUSDC, 2, 0, onBehalfOf);
+
+        (, , , , , uint256 healthFactorAfter) =
+            IDelegateePool(POOL).getUserAccountData(onBehalfOf);
+        if (healthFactorAfter < MIN_HEALTH_FACTOR) {
+            revert HealthFactorTooLow(healthFactorAfter);
+        }
+
+        outstanding[onBehalfOf] += amountUSDC;
+        emit Borrowed(onBehalfOf, amountUSDC, healthFactorBefore, healthFactorAfter);
+    }
+
+    /// @notice Repay the delegator's USDC variable debt from this contract's
+    ///         USDC balance. The amount is capped at the debt Aave reports, so an
+    ///         oversized repayment cannot pull more than is owed.
+    function repayFor(address onBehalfOf, uint256 amountUSDC)
+        external
+        onlyOwner
+        nonReentrant
+    {
+        if (onBehalfOf == address(0)) revert ZeroAddress();
+        if (amountUSDC == 0) revert ZeroAmount();
+
+        uint256 debt = IDelegateeDebtToken(USDC_DEBT).balanceOf(onBehalfOf);
+        if (debt == 0) revert NothingOwed();
+        if (amountUSDC > debt) {
+            revert RepayExceedsDebt(amountUSDC, debt);
+        }
+
+        uint256 balance = IDelegateeToken(USDC).balanceOf(address(this));
+        if (balance < amountUSDC) revert InsufficientUSDC(balance, amountUSDC);
+        if (!IDelegateeToken(USDC).approve(POOL, amountUSDC)) revert ApproveFailed();
+
+        uint256 repaid =
+            IDelegateePool(POOL).repay(USDC, amountUSDC, 2, onBehalfOf);
+
+        uint256 tracked = outstanding[onBehalfOf];
+        outstanding[onBehalfOf] = repaid >= tracked ? 0 : tracked - repaid;
+        emit Repaid(onBehalfOf, amountUSDC, repaid);
+    }
+
+    function position(address user)
+        external
+        view
+        returns (
+            uint256 collateralBase,
+            uint256 debtBase,
+            uint256 availableBorrowsBase,
+            uint256 liquidationThreshold,
+            uint256 ltv,
+            uint256 healthFactor
+        )
+    {
+        return IDelegateePool(POOL).getUserAccountData(user);
+    }
+
+    function healthFactor(address user) external view returns (uint256) {
+        (, , , , , uint256 hf) = IDelegateePool(POOL).getUserAccountData(user);
+        return hf;
+    }
+}

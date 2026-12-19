@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+import "../contracts/EWBDrawdownDelegatee.sol";
+import "../contracts/EWBTokenBoundAccount.sol";
+
+interface VmFork {
+    function prank(address sender) external;
+    function deal(address who, uint256 balance) external;
+    function expectRevert(bytes4 selector) external;
+    function envOr(string calldata name, string calldata defaultValue)
+        external
+        returns (string memory);
+    function createSelectFork(string calldata urlOrAlias) external returns (uint256);
+}
+
+interface IRegistry6551 {
+    function createAccount(
+        address implementation,
+        bytes32 salt,
+        uint256 chainId,
+        address tokenContract,
+        uint256 tokenId
+    ) external returns (address account);
+}
+
+interface IERC721Owner6551 {
+    function ownerOf(uint256 tokenId) external view returns (address);
+}
+
+interface IWeth6551 {
+    function deposit() external payable;
+}
+
+interface IERC20Like6551 {
+    function balanceOf(address account) external view returns (uint256);
+    function approve(address spender, uint256 amount) external returns (bool);
+}
+
+interface IAavePool6551 {
+    function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)
+        external;
+}
+
+interface IDebtToken6551 {
+    function approveDelegation(address delegatee, uint256 amount) external;
+    function balanceOf(address account) external view returns (uint256);
+}
+
+// Read-only Mainnet-fork proof of the full funnel:
+// ERC-6551 account collateral -> delegation -> delegatee borrow -> USDC receipt
+// -> repayment of the delegator's debt; plus negative cases. Runs only when
+// FORK_RPC_URL is set; no deployment and no real transaction.
+contract EWBDrawdownDelegateeForkTest {
+    VmFork private constant vm = VmFork(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
+
+    address private constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
+    address private constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
+    address private constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
+    address private constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
+    address private constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
+    address private constant USDC_DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
+    uint256 private constant TOKEN_ID = 636;
+
+    function _fork() private {
+        string memory rpc = vm.envOr("FORK_RPC_URL", string(""));
+        if (bytes(rpc).length == 0) return;
+        vm.createSelectFork(rpc);
+    }
+
+    function _setupAccountWithWeth(uint256 ethAmount)
+        private
+        returns (address account, address holder)
+    {
+        EWBTokenBoundAccount implementation = new EWBTokenBoundAccount();
+        account = IRegistry6551(REGISTRY).createAccount(
+            address(implementation), bytes32(0), 1, NFT, TOKEN_ID
+        );
+        holder = IERC721Owner6551(NFT).ownerOf(TOKEN_ID);
+        require(holder != address(0), "token 636 has no holder on the fork");
+        require(account.code.length != 0, "account has no code on the fork");
+
+        vm.deal(account, ethAmount + 1 ether);
+
+        vm.prank(holder);
+        EWBTokenBoundAccount(payable(account)).execute(
+            WETH,
+            ethAmount,
+            abi.encodeWithSelector(IWeth6551.deposit.selector),
+            0
+        );
+        vm.prank(holder);
+        EWBTokenBoundAccount(payable(account)).execute(
+            WETH,
+            0,
+            abi.encodeWithSelector(IERC20Like6551.approve.selector, POOL, ethAmount),
+            0
+        );
+        vm.prank(holder);
+        EWBTokenBoundAccount(payable(account)).execute(
+            POOL,
+            0,
+            abi.encodeWithSelector(
+                IAavePool6551.supply.selector, WETH, ethAmount, account, uint16(0)
+            ),
+            0
+        );
+    }
+
+    function _approveDelegation(
+        address account,
+        address holder,
+        address delegatee,
+        uint256 amount
+    ) private {
+        vm.prank(holder);
+        EWBTokenBoundAccount(payable(account)).execute(
+            USDC_DEBT,
+            0,
+            abi.encodeWithSelector(
+                IDebtToken6551.approveDelegation.selector, delegatee, amount
+            ),
+            0
+        );
+    }
+
+    function testForkDelegateeBorrowAndRepay() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        (address account, address holder) = _setupAccountWithWeth(10 ether);
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this));
+        _approveDelegation(account, holder, address(delegatee), 5_000e6);
+
+        require(IDebtToken6551(USDC_DEBT).balanceOf(account) == 0, "debt before is not zero");
+        delegatee.borrowFor(account, 100e6);
+
+        require(
+            IERC20Like6551(USDC).balanceOf(address(delegatee)) == 100e6,
+            "delegatee did not receive the USDC"
+        );
+        require(
+            IDebtToken6551(USDC_DEBT).balanceOf(account) == 100e6,
+            "debt was not booked on the delegator"
+        );
+        require(delegatee.outstanding(account) == 100e6, "outstanding not tracked");
+
+        delegatee.repayFor(account, 100e6);
+
+        require(
+            IDebtToken6551(USDC_DEBT).balanceOf(account) == 0,
+            "delegator debt was not repaid"
+        );
+        require(delegatee.outstanding(account) == 0, "outstanding not cleared");
+        require(
+            IERC20Like6551(USDC).balanceOf(address(delegatee)) == 0,
+            "delegatee USDC not spent on repayment"
+        );
+    }
+
+    function testForkDelegateeBorrowRevertsWithoutAllowance() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        (address account,) = _setupAccountWithWeth(10 ether);
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this));
+
+        vm.expectRevert(EWBDrawdownDelegatee.DelegationMissing.selector);
+        delegatee.borrowFor(account, 100e6);
+        require(IDebtToken6551(USDC_DEBT).balanceOf(account) == 0, "debt booked without allowance");
+    }
+
+    function testForkDelegateeBorrowRevertsWithoutCollateral() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        address other = address(0xBEEF);
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this));
+
+        vm.prank(other);
+        IDebtToken6551(USDC_DEBT).approveDelegation(address(delegatee), 100e6);
+
+        vm.expectRevert(EWBDrawdownDelegatee.NoCollateral.selector);
+        delegatee.borrowFor(other, 100e6);
+        require(IDebtToken6551(USDC_DEBT).balanceOf(other) == 0, "debt booked with no collateral");
+    }
+
+    function testForkDelegateeBorrowRevertsBelowHealthFloor() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        (address account, address holder) = _setupAccountWithWeth(10 ether);
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this));
+        _approveDelegation(account, holder, address(delegatee), type(uint256).max);
+
+        (, , uint256 availableBorrowsBase, , ,) = delegatee.position(account);
+        uint256 maxUsdc = availableBorrowsBase / 1e2;
+        require(maxUsdc > 0, "no available borrows on the fork");
+        uint256 amount = (maxUsdc * 80) / 100;
+        require(amount > 0, "amount is zero");
+
+        vm.expectRevert(EWBDrawdownDelegatee.HealthFactorTooLow.selector);
+        delegatee.borrowFor(account, amount);
+        require(IDebtToken6551(USDC_DEBT).balanceOf(account) == 0, "debt booked below health floor");
+    }
+}
