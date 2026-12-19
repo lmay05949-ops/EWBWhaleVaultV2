@@ -248,6 +248,14 @@ contract EWB6551Test {
         _fund(1 ether);
     }
 
+    function _fork() private {
+        string memory rpc = vm.envOr("FORK_RPC_URL", string(""));
+        if (bytes(rpc).length == 0) return;
+        uint256 forkBlock = vm.envOr("FORK_BLOCK_NUMBER", uint256(0));
+        if (forkBlock > 0) vm.createSelectFork(rpc, forkBlock);
+        else vm.createSelectFork(rpc);
+    }
+
     function testForkBothAccountsBind636And640() public {
         _fork();
         if (block.chainid == 1) {
