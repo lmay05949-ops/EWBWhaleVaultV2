@@ -50,7 +50,7 @@ contract EWBTokenBoundAccountTest {
             bytes20(address(implementation)),
             hex"5af43d82803e903d91602b57fd5bf3",
             bytes32(0),
-            bytes32(uint256(1)),
+            bytes32(uint256(block.chainid)),
             bytes32(uint256(uint160(address(nft)))),
             bytes32(TOKEN_ID)
         );
@@ -60,7 +60,7 @@ contract EWBTokenBoundAccountTest {
 
     function testTokenReadsFooter() public {
         (uint256 chainId, address tokenContract, uint256 tokenId) = account.token();
-        require(chainId == 1, "wrong chain");
+        require(chainId == block.chainid, "wrong chain");
         require(tokenContract == address(nft), "wrong token contract");
         require(tokenId == TOKEN_ID, "wrong token id");
     }

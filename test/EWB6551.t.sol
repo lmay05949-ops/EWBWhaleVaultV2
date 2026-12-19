@@ -15,6 +15,10 @@ interface Vm {
         external
         returns (string memory);
     function createSelectFork(string calldata urlOrAlias) external returns (uint256);
+    function createSelectFork(string calldata urlOrAlias, uint256 blockNumber)
+        external
+        returns (uint256);
+    function getBlockNumber() external returns (uint256);
 }
 
 interface IERC721Owner {
