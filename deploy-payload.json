@@ -1,0 +1,121 @@
+{
+  "schema": "ewb-aave-deploy-payload/v1",
+  "status": "NOT DEPLOYED — NOT AUTHORISED",
+  "createdAt": "2026-12-19",
+  "sourceCommit": "3f5c244",
+  "testedCommit": "3f5c244",
+  "tests": {
+    "workflow": "Forge tests",
+    "jobId": 155917229449,
+    "forgeTest": "22 passed, 0 failed, 0 skipped",
+    "suites": {
+      "EWBTokenBoundAccountTest": "6/6",
+      "EWB6551Test": "10/10 (includes Mainnet-fork test)",
+      "EWBDrawdownDelegateeForkTest": "6/6 (includes Mainnet-fork tests)"
+    }
+  },
+  "compiler": {
+    "solc": "0.8.19",
+    "optimizer": true,
+    "optimizerRuns": 200,
+    "evmVersion": "cancun",
+    "viaIR": false
+  },
+  "chain": {
+    "name": "Ethereum Mainnet",
+    "chainId": 1
+  },
+  "constants": {
+    "registry": "0x000000006551c19487814612e58FE06813775758",
+    "nft": "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4",
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "usdcVariableDebtToken": "0x72E95b8931767C79bA4EeE721354d6E99a61D004"
+  },
+  "contracts": [
+    {
+      "order": 1,
+      "name": "EWBTokenBoundAccount",
+      "file": "contracts/EWBTokenBoundAccount.sol",
+      "constructorSignature": "constructor()",
+      "constructorArgs": [],
+      "bytecodeSha256": "7f45c44db412e50bcfdb129fd72e87e848706d267a687d112bb26b05cb302ac6",
+      "note": "Deploy first; no constructor arguments. Its address is the registry implementation for accounts 636 and 640 and the ring-fence accountImplementation."
+    },
+    {
+      "order": 2,
+      "name": "EWBDrawdownDelegatee",
+      "file": "contracts/EWBDrawdownDelegatee.sol",
+      "constructorSignature": "constructor(address owner_, address recipient_)",
+      "constructorArgs": [
+        {
+          "name": "owner_",
+          "value": null,
+          "required": true,
+          "note": "Must be explicitly chosen and approved. Only this address can call borrowFor, repayFor, forwardUSDC, setRecipient, setBorrowCap. It is not automatically the recipient wallet."
+        },
+        {
+          "name": "recipient_",
+          "value": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+          "required": true,
+          "confirmed": false,
+          "note": "Proposed recipient wallet; must be explicitly confirmed and is separate from owner_. forwardUSDC pays this address only."
+        }
+      ],
+      "bytecodeSha256": "7fda9090912862aa32f351fe8f380bea21dfa34e505012fac9dd370456fd1c0c",
+      "defaults": {
+        "borrowCap": "10000000000",
+        "borrowCapDisplay": "10,000 USDC"
+      },
+      "note": "Deploy after the implementation and after owner_ and recipient_ are approved. No USDC is forwarded by deployment; forwardUSDC is a separate owner call."
+    },
+    {
+      "order": 3,
+      "name": "EWBRingFence6551",
+      "file": "contracts/EWBRingFence6551.sol",
+      "optional": true,
+      "constructorSignature": "constructor(address accountImplementation_, address owner_, bytes32 salt_)",
+      "constructorArgs": [
+        { "name": "accountImplementation_", "value": null, "required": true, "note": "The deployed EWBTokenBoundAccount address from order 1." },
+        { "name": "owner_", "value": null, "required": true, "note": "Must be explicitly chosen; only the owner can lock, release, seize, settle a seizure or set the seizure recipient." },
+        { "name": "salt_", "value": "0x0000000000000000000000000000000000000000000000000000000000000000", "required": true, "note": "Proposed default zero; must be recorded before use." }
+      ],
+      "bytecodeSha256": "dfcf42a6ae454402b6f3c4e57f1d9ba01b09b50db460e6ccadf578f5766f0964",
+      "note": "Optional ETH ring-fence path only; not required for Aave USDC borrow/repay."
+    }
+  ],
+  "constructorCalldata": {
+    "EWBTokenBoundAccount": "0x (no arguments)",
+    "EWBDrawdownDelegatee": "cast abi-encode \"constructor(address,address)\" <OWNER> <RECIPIENT>",
+    "EWBRingFence6551": "cast abi-encode \"constructor(address,address,bytes32)\" <IMPLEMENTATION> <OWNER> <SALT>"
+  },
+  "unresolved": [
+    "EWBDrawdownDelegatee owner_ — missing; must be explicitly approved",
+    "Recipient wallet confirmation (proposed 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)",
+    "ERC-6551 implementation deployment wallet selection",
+    "EWBDrawdownDelegatee deployment wallet selection",
+    "Account salt confirmation (proposed zero)",
+    "Repayment funding source policy acceptance",
+    "Final borrowing amount and limit confirmation (proposed 5,000 USDC draw; 10,000 USDC cap)",
+    "Optional ETH ring-fence inclusion decision"
+  ],
+  "sequence": [
+    "Confirm source commit 3f5c244 and bytecode hashes against the reviewed source",
+    "Deploy EWBTokenBoundAccount (no constructor arguments); record address, tx hash, bytecode hash, verified source",
+    "Derive accounts for token IDs 636 and 640 with the registry, implementation, salt, chain 1, NFT; record both addresses",
+    "Create accounts through the registry; verify token() binding and ownerOf",
+    "Deploy EWBDrawdownDelegatee(owner_, recipient_); record address, tx hash and verified source",
+    "Holder authorises WETH supply and approveDelegation(delegatee, amount) from the token-bound account",
+    "Small controlled borrow/forward/repay test only after separate authorisation; record every transaction",
+    "Optional EWBRingFence6551 deployment if the ETH path is in scope"
+  ],
+  "authorisation": {
+    "deployAuthorised": false,
+    "drawdownAuthorised": false,
+    "transactionAuthorised": false,
+    "signedBy": null,
+    "walletAction": "none",
+    "note": "Payload prepared for review only. No deployment or transaction has been signed or broadcast from this chat."
+  }
+}
