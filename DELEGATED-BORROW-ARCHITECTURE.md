@@ -94,3 +94,39 @@ What it lacks:
   is resolved.** The ERC-6551 account also has no implementation address yet
   (`ERC6551-PREPARE.md` step 0), so its address cannot be derived. Release
   remains blocked.
+
+## 5. Review confirmation and release gate
+
+Review confirmation, 2026-12-16; the three read-only checks were taken on
+2026-12-19 at block `26666285` (`ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md` §5):
+
+- The account roles above are distinct: the delegator supplies collateral and owns
+  the Aave debt; the delegatee executes the draw and receives the USDC; the
+  repayment payer and EWB default treatment must be specified in deployed code
+  and the governing agreement.
+- The repository prototype demonstrates part of the intended separation, but is
+  not production-ready: it is undeployed, `onlyOwner` prevents the intended
+  delegatee flow, the vault receives the USDC, and its `repayUSDC` function
+  repays only the vault's own debt.
+- The 30% figure remains a design limit, not available or confirmed borrowable
+  credit. A zero allowance in recorded rows is not proof about unqueried
+  delegator/delegatee pairs; the external delegatee's Aave position remains
+  unknown unless read on chain.
+- The three read-only checks:
+  1. **Recorded.** `Pool.getReserveData(USDC).variableDebtTokenAddress` is
+     `0x72e95b8931767c79ba4eee721354d6e99a61d004`, the address recorded for
+     the USDC variable debt token (the earlier 39-hex rendering was a typo).
+  2. **Recorded for the six existing pairs, all 0.** The ERC-6551
+     account/delegatee pair cannot be read until an implementation is deployed
+     and the account exists.
+  3. **Recorded.** The deployed `EWBMintingRightsVault.borrowUSDC` passes
+     `onBehalfOf = address(this)`; the selected delegated call is
+     `Pool.borrow(USDC, amount, 2, 0, account)` sent by the delegatee, and the
+     delegatee shape (`EWBDrawdownVault.borrowUSDCFor`) is not deployed.
+- No delegation approval or borrowing should be authorised until the
+  `onBehalfOf` mismatch is resolved by a deployed delegatee path and the
+  account/delegatee allowance is read. **Release remains blocked.**
+
+No contract deployment, transaction, or on-chain write is represented by this
+review confirmation. Any deployed implementation must pass the fork-test
+acceptance criteria in §3 and the fork test in `test/EWB6551.t.sol`.
