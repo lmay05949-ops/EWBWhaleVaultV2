@@ -149,8 +149,9 @@ contract EWBDrawdownDelegateeForkTest {
 
         delegatee.repayFor(account, 100e6);
 
+        // Aave leaves a few wei of rounding dust after an exact repayment.
         require(
-            IDebtToken6551(USDC_DEBT).balanceOf(account) <= 1,
+            IDebtToken6551(USDC_DEBT).balanceOf(account) <= 10,
             "delegator debt was not repaid"
         );
         require(delegatee.outstanding(account) == 0, "outstanding not cleared");
