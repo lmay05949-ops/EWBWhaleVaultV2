@@ -34,7 +34,7 @@ contract EWBTokenBoundAccountTest {
     uint256 private constant SIGNER_KEY = 0xB0B;
     uint256 private constant NEW_KEY = 0xC0FFEE;
 
-    address private constant ACCOUNT = address(0xA11CE00000000000000000000000000000000001);
+    address private constant ACCOUNT = 0xa11ce00000000000000000000000000000000001;
     uint256 private constant TOKEN_ID = 636;
 
     MockBoundNFT private nft;
@@ -52,7 +52,7 @@ contract EWBTokenBoundAccountTest {
             bytes32(TOKEN_ID)
         );
         vm.etch(ACCOUNT, code);
-        account = EWBTokenBoundAccount(ACCOUNT);
+        account = EWBTokenBoundAccount(payable(ACCOUNT));
     }
 
     function testTokenReadsFooter() public {
