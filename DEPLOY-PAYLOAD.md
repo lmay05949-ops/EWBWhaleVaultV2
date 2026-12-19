@@ -10,14 +10,21 @@ broadcast. `deploy-payload.json` is the machine-readable copy.
   prepared payload names placeholders as `null`; no address is guessed.
 - **No deployment or drawdown is authorised by this file.** Transaction
   authorisation remains NOT GRANTED.
-- **Recipient ≠ owner.** `owner_` only controls `borrowFor`, `repayFor`,
-  `forwardUSDC`, `setRecipient` and `setBorrowCap`; `recipient_` is the only
-  address `forwardUSDC` pays. The proposed recipient `0xc82A…46cf` is not
-  automatically the owner.
+- **Owner and recipient confirmed as the same wallet:** both
+  `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`. The roles remain distinct in
+  the contract: `owner_` alone controls `borrowFor`, `repayFor`, `forwardUSDC`,
+  `setRecipient` and `setBorrowCap`; `recipient_` is the only address
+  `forwardUSDC` pays. The contract cannot distinguish them by address, so the
+  separation is a role constraint, not an address constraint.
 - **Repayment and forwarding are coupled.** `forwardUSDC` can pay out only USDC
-  above `totalOutstanding`, so borrowed USDC is reserved for repayment; moving
-  the borrowed USDC to the recipient requires separate repayment funding to reach
-  the delegatee first.
+  above `totalOutstanding`, so borrowed principal is reserved for repayment.
+  Aave interest accrues separately and is an operating cost: at repayment,
+  `repayFor` reads the actual variable debt (`balanceOf(onBehalfOf)`, including
+  interest) and caps the repayment at it, so the delegatee must be funded with
+  USDC covering the actual debt (principal plus interest) to clear it; a shortfall
+  reverts `InsufficientUSDC`, and a partial repayment leaves residual debt and
+  residual outstanding principal. Interest is not part of the `totalOutstanding`
+  forwarding reserve and must be funded separately.
 - **No broadcast is performed from this chat.** The owner signs and sends from
   their own wallet after approval.
 
@@ -64,15 +71,15 @@ cast abi-encode "constructor(address,address,bytes32)" <IMPLEMENTATION> <OWNER> 
 
 ## Unresolved inputs — required before deployment
 
-1. **`EWBDrawdownDelegatee` `owner_`** — missing; must be explicitly approved.
-   This is the address allowed to call `borrowFor`, `repayFor`, `forwardUSDC`,
-   `setRecipient` and `setBorrowCap`.
-2. **Recipient confirmation** — proposed `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`;
-   must be confirmed as authorised and is separate from `owner_`.
+1. **`EWBDrawdownDelegatee` `owner_`** — **confirmed**:
+   `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`.
+2. **Recipient** — **confirmed**: `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`
+   (same wallet as `owner_`; roles remain distinct).
 3. **Deployment wallet** for `EWBTokenBoundAccount` and for `EWBDrawdownDelegatee`.
 4. **Account salt** — proposed zero; must be recorded before use.
-5. **Repayment funding source** — `forwardUSDC` reserves `totalOutstanding`;
-   USDC for repayment must be funded into the delegatee separately.
+5. **Repayment funding source** — `forwardUSDC` reserves `totalOutstanding`
+   (principal); USDC for repayment must be funded separately and must cover the
+   actual Aave debt including accrued interest at repayment time.
 6. **Borrow amount / limits** — proposed 5,000 USDC draw and 10,000 USDC cap.
 7. **Optional ETH ring-fence** — include `EWBRingFence6551` only if that path is
    in scope; choose and record a verified `seizureRecipient` (no Circle address
@@ -90,7 +97,8 @@ cast abi-encode "constructor(address,address,bytes32)" <IMPLEMENTATION> <OWNER> 
 5. Holder authorises the account's WETH supply and
    `approveDelegation(delegatee, amount)` on the USDC variable debt token.
 6. Run a small controlled borrow/forward/repay cycle only after separate
-   authorisation; record every transaction.
+   authorisation; record every transaction; at repayment read the actual Aave
+   debt including accrued interest and fund that amount.
 7. Optionally deploy `EWBRingFence6551` and set a verified seizure recipient.
 
 Steps 2–7 have not been run. No wallet, signature, approval, borrow or transfer

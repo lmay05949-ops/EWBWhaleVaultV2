@@ -51,16 +51,17 @@
       "constructorArgs": [
         {
           "name": "owner_",
-          "value": null,
+          "value": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
           "required": true,
-          "note": "Must be explicitly chosen and approved. Only this address can call borrowFor, repayFor, forwardUSDC, setRecipient, setBorrowCap. It is not automatically the recipient wallet."
+          "confirmed": true,
+          "note": "Confirmed by the owner (answer: Yes). Only this address can call borrowFor, repayFor, forwardUSDC, setRecipient and setBorrowCap. It is the same wallet as the proposed recipient; owner and recipient remain distinct roles."
         },
         {
           "name": "recipient_",
           "value": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
           "required": true,
-          "confirmed": false,
-          "note": "Proposed recipient wallet; must be explicitly confirmed and is separate from owner_. forwardUSDC pays this address only."
+          "confirmed": true,
+          "note": "Same wallet as owner_ (confirmed by the owner's answer). forwardUSDC pays this address only."
         }
       ],
       "bytecodeSha256": "7fda9090912862aa32f351fe8f380bea21dfa34e505012fac9dd370456fd1c0c",
@@ -90,13 +91,17 @@
     "EWBDrawdownDelegatee": "cast abi-encode \"constructor(address,address)\" <OWNER> <RECIPIENT>",
     "EWBRingFence6551": "cast abi-encode \"constructor(address,address,bytes32)\" <IMPLEMENTATION> <OWNER> <SALT>"
   },
+  "repaymentPolicy": {
+    "interest": "Aave variable debt interest accrues separately and is an operating cost, not part of the principal reserve.",
+    "principalReserve": "totalOutstanding tracks borrowed principal; forwardUSDC can pay out only USDC above totalOutstanding.",
+    "actualDebtAtRepayment": "repayFor reads the Aave variable debt balanceOf(onBehalfOf) at repayment time and caps the repayment at it; pass the actual debt (including accrued interest) to clear the debt fully, and fund the delegatee with USDC covering that amount.",
+    "shortfall": "If the delegatee's USDC does not cover the actual debt, repayFor reverts InsufficientUSDC; partial repayment leaves residual debt and residual outstanding principal until repaid."
+  },
   "unresolved": [
-    "EWBDrawdownDelegatee owner_ — missing; must be explicitly approved",
-    "Recipient wallet confirmation (proposed 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)",
     "ERC-6551 implementation deployment wallet selection",
     "EWBDrawdownDelegatee deployment wallet selection",
     "Account salt confirmation (proposed zero)",
-    "Repayment funding source policy acceptance",
+    "Repayment funding source for principal plus accrued interest",
     "Final borrowing amount and limit confirmation (proposed 5,000 USDC draw; 10,000 USDC cap)",
     "Optional ETH ring-fence inclusion decision"
   ],
@@ -107,7 +112,7 @@
     "Create accounts through the registry; verify token() binding and ownerOf",
     "Deploy EWBDrawdownDelegatee(owner_, recipient_); record address, tx hash and verified source",
     "Holder authorises WETH supply and approveDelegation(delegatee, amount) from the token-bound account",
-    "Small controlled borrow/forward/repay test only after separate authorisation; record every transaction",
+    "Small controlled borrow/forward/repay test only after separate authorisation; record every transaction; at repayment read the actual Aave debt including accrued interest and fund that amount",
     "Optional EWBRingFence6551 deployment if the ETH path is in scope"
   ],
   "authorisation": {
