@@ -248,6 +248,39 @@ contract EWB6551Test {
         _fund(1 ether);
     }
 
+    function testForkBothAccountsBind636And640() public {
+        _fork();
+        if (block.chainid == 1) {
+            address nftContract = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
+            IERC6551Registry registry =
+                IERC6551Registry(0x000000006551c19487814612e58FE06813775758);
+            EWBTokenBoundAccount implementation = new EWBTokenBoundAccount();
+
+            uint256[2] memory ids = [uint256(636), uint256(640)];
+            for (uint256 i = 0; i < ids.length; i++) {
+                uint256 id = ids[i];
+                address derived = registry.account(
+                    address(implementation), bytes32(0), 1, nftContract, id
+                );
+                address created = registry.createAccount(
+                    address(implementation), bytes32(0), 1, nftContract, id
+                );
+                require(created == derived, "created account differs from derived");
+                (uint256 chainId, address tokenContract, uint256 tokenId) =
+                    IERC6551Token(created).token();
+                require(chainId == 1, "wrong chain binding");
+                require(tokenContract == nftContract, "wrong token contract binding");
+                require(tokenId == id, "wrong token id binding");
+                address holder = IERC721Owner(nftContract).ownerOf(id);
+                require(holder != address(0), "token has no holder on the fork");
+                require(
+                    EWBTokenBoundAccount(payable(created)).owner() == holder,
+                    "account owner is not the current holder"
+                );
+            }
+        }
+    }
+
     // Read-only Mainnet-fork proof: with the real registry and the real EWB NFT,
     // a withdrawal reaches the ERC-6551 account, not the holder. Set
     // FORK_RPC_URL to run it; it is skipped when the variable is empty.

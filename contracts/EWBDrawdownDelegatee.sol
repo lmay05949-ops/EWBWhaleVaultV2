@@ -72,15 +72,20 @@ contract EWBDrawdownDelegatee {
     ///         only by the owner; forwarding pays this address and nothing else.
     address public recipient;
 
+    /// @notice USDC amount kept at the delegatee before forwarding. Default 0:
+    ///         borrowed principal may be forwarded to the recipient, and
+    ///         repayment is funded separately. The owner may raise it to keep
+    ///         a reserve at the delegatee instead.
+    uint256 public repaymentReserve;
+
     /// @notice Project-wide USDC cap on outstanding principal (10,000 USDC).
     uint256 public borrowCap = 10_000e6;
 
     /// @notice USDC principal borrowed for each delegator and not yet repaid.
     mapping(address => uint256) public outstanding;
 
-    /// @notice Sum of outstanding principal across delegators. Forwarding can
-    ///         spend only USDC above this reserve, so borrowed funds are not
-    ///         forwarded away from repayment.
+    /// @notice Sum of outstanding principal across delegators (accounting only;
+    ///         forwarding is bounded by repaymentReserve).
     uint256 public totalOutstanding;
 
     uint256 private _status = 1;
@@ -95,6 +100,7 @@ contract EWBDrawdownDelegatee {
     event Forwarded(address indexed to, uint256 amountUSDC);
     event RecipientSet(address indexed previousRecipient, address indexed newRecipient);
     event BorrowCapSet(uint256 previousCap, uint256 newCap);
+    event RepaymentReserveSet(uint256 previousReserve, uint256 newReserve);
 
     error NotOwner();
     error ZeroAddress();
@@ -143,15 +149,23 @@ contract EWBDrawdownDelegatee {
         borrowCap = newCap;
     }
 
-    /// @notice Forward USDC to the configured recipient, but only the free
-    ///         balance above outstanding principal, so borrowed USDC stays
-    ///         available for repayment.
+    /// @notice Choose how much USDC stays at the delegatee before forwarding.
+    ///         Zero (the default) lets borrowed principal be forwarded and
+    ///         requires repayment to be funded separately; a non-zero reserve
+    ///         keeps that much USDC at the delegatee.
+    function setRepaymentReserve(uint256 newReserve) external onlyOwner {
+        emit RepaymentReserveSet(repaymentReserve, newReserve);
+        repaymentReserve = newReserve;
+    }
+
+    /// @notice Forward USDC to the configured recipient, leaving at most the
+    ///         configured repaymentReserve at the delegatee.
     function forwardUSDC(uint256 amountUSDC) external onlyOwner nonReentrant {
         if (amountUSDC == 0) revert ZeroAmount();
         if (recipient == address(0)) revert NoRecipient();
 
         uint256 balance = IDelegateeToken(USDC).balanceOf(address(this));
-        uint256 free = balance > totalOutstanding ? balance - totalOutstanding : 0;
+        uint256 free = balance > repaymentReserve ? balance - repaymentReserve : 0;
         if (amountUSDC > free) revert ForwardExceedsFree(free, amountUSDC);
         if (!IDelegateeToken(USDC).transfer(recipient, amountUSDC)) revert TransferFailed();
         emit Forwarded(recipient, amountUSDC);

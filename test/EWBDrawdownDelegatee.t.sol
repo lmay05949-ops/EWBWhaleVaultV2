@@ -52,6 +52,10 @@ interface IAavePool6551 {
 interface IDebtToken6551 {
     function approveDelegation(address delegatee, uint256 amount) external;
     function balanceOf(address account) external view returns (uint256);
+    function borrowAllowance(address fromUser, address toUser)
+        external
+        view
+        returns (uint256);
 }
 
 // Read-only Mainnet-fork proof of the full funnel:
@@ -143,7 +147,15 @@ contract EWBDrawdownDelegateeForkTest {
         _approveDelegation(account, holder, address(delegatee), 5_000e6);
 
         require(IDebtToken6551(USDC_DEBT).balanceOf(account) == 0, "debt before is not zero");
+        uint256 allowanceBefore =
+            IDebtToken6551(USDC_DEBT).borrowAllowance(account, address(delegatee));
+        require(allowanceBefore >= 100e6, "delegation not recorded");
         delegatee.borrowFor(account, 100e6);
+        require(
+            IDebtToken6551(USDC_DEBT).borrowAllowance(account, address(delegatee))
+                == allowanceBefore - 100e6,
+            "delegation allowance not consumed"
+        );
 
         require(
             IERC20Like6551(USDC).balanceOf(address(delegatee)) == 100e6,
@@ -197,7 +209,7 @@ contract EWBDrawdownDelegateeForkTest {
         require(IDebtToken6551(USDC_DEBT).balanceOf(other) == 0, "debt booked with no collateral");
     }
 
-    function testForkDelegateeForwardsOnlyFreeUSDC() public {
+    function testForkDelegateeFullBorrowForwardRepayCycle() public {
         _fork();
         if (block.chainid != 1) return;
 
@@ -205,25 +217,114 @@ contract EWBDrawdownDelegateeForkTest {
         EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
         _approveDelegation(account, holder, address(delegatee), 5_000e6);
 
-        delegatee.borrowFor(account, 100e6);
-        require(delegatee.totalOutstanding() == 100e6, "total outstanding not tracked");
+        delegatee.borrowFor(account, 5_000e6);
+        require(delegatee.totalOutstanding() == 5_000e6, "principal not tracked");
 
-        // With 100 USDC owed, all 100 USDC is reserved for repayment.
+        // Default reserve is zero: the borrowed principal reaches the recipient.
+        require(IERC20Like6551(USDC).balanceOf(address(delegatee)) == 5_000e6, "borrow not received");
+        delegatee.forwardUSDC(5_000e6);
+        require(IERC20Like6551(USDC).balanceOf(RECIPIENT) == 5_000e6, "recipient not paid");
+
+        // With the USDC forwarded, repayment needs separate funding first.
+        vm.expectPartialRevert(EWBDrawdownDelegatee.InsufficientUSDC.selector);
+        delegatee.repayFor(account, 5_000e6);
+
+        address aUsdc = 0x98C23E9d8f34FEFb1B7BD6a91B7FF122F4e16F5c;
+        vm.prank(aUsdc);
+        IERC20Like6551(USDC).transfer(address(delegatee), 5_000e6);
+
+        delegatee.repayFor(account, 5_000e6);
+        require(IDebtToken6551(USDC_DEBT).balanceOf(account) <= 10, "debt not repaid");
+        require(delegatee.totalOutstanding() == 0, "principal not cleared");
+    }
+
+    function testForkDelegateeReserveHoldsPrincipal() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        (address account, address holder) = _setupAccountWithWeth(10 ether);
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
+        _approveDelegation(account, holder, address(delegatee), 5_000e6);
+        delegatee.setRepaymentReserve(100e6);
+
+        delegatee.borrowFor(account, 100e6);
+        // All 100 USDC is reserved at the delegatee; nothing is free to forward.
         vm.expectPartialRevert(EWBDrawdownDelegatee.ForwardExceedsFree.selector);
         delegatee.forwardUSDC(1e6);
 
-        // Separate repayment funding arrives; only that free amount is forwarded.
+        // Separate repayment funding frees the borrowed amount for forwarding.
         address aUsdc = 0x98C23E9d8f34FEFb1B7BD6a91B7FF122F4e16F5c;
         vm.prank(aUsdc);
         IERC20Like6551(USDC).transfer(address(delegatee), 100e6);
 
         delegatee.forwardUSDC(100e6);
         require(IERC20Like6551(USDC).balanceOf(RECIPIENT) == 100e6, "recipient not paid");
-        require(IERC20Like6551(USDC).balanceOf(address(delegatee)) == 100e6, "repayment reserve spent");
+        require(IERC20Like6551(USDC).balanceOf(address(delegatee)) == 100e6, "reserve spent");
 
         delegatee.repayFor(account, 100e6);
         require(IDebtToken6551(USDC_DEBT).balanceOf(account) <= 10, "debt not repaid");
-        require(delegatee.totalOutstanding() == 0, "total outstanding not cleared");
+        require(delegatee.totalOutstanding() == 0, "principal not cleared");
+    }
+
+    function testForkDelegateePartialRepaymentIsAccounted() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        (address account, address holder) = _setupAccountWithWeth(10 ether);
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
+        _approveDelegation(account, holder, address(delegatee), 5_000e6);
+        delegatee.borrowFor(account, 100e6);
+
+        delegatee.repayFor(account, 40e6);
+        require(delegatee.outstanding(account) == 60e6, "partial principal not tracked");
+        require(IDebtToken6551(USDC_DEBT).balanceOf(account) > 0, "partial repayment cleared debt");
+
+        // The second call passes more than the actual debt; it is capped at it.
+        delegatee.repayFor(account, 100e6);
+        require(delegatee.outstanding(account) == 0, "remaining principal not cleared");
+        require(IDebtToken6551(USDC_DEBT).balanceOf(account) <= 10, "residual debt remains");
+    }
+
+    function testForkDelegateeOnlyOwner() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
+        address other = address(0xBAD);
+
+        vm.expectRevert(EWBDrawdownDelegatee.NotOwner.selector);
+        vm.prank(other);
+        delegatee.borrowFor(address(0xBEEF), 100e6);
+
+        vm.expectRevert(EWBDrawdownDelegatee.NotOwner.selector);
+        vm.prank(other);
+        delegatee.repayFor(address(0xBEEF), 100e6);
+
+        vm.expectRevert(EWBDrawdownDelegatee.NotOwner.selector);
+        vm.prank(other);
+        delegatee.forwardUSDC(1e6);
+
+        vm.expectRevert(EWBDrawdownDelegatee.NotOwner.selector);
+        vm.prank(other);
+        delegatee.setRecipient(other);
+
+        vm.expectRevert(EWBDrawdownDelegatee.NotOwner.selector);
+        vm.prank(other);
+        delegatee.setBorrowCap(1);
+    }
+
+    function testForkDelegateeEmergencyCapStopsNewBorrows() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        (address account, address holder) = _setupAccountWithWeth(10 ether);
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
+        _approveDelegation(account, holder, address(delegatee), 5_000e6);
+        delegatee.borrowFor(account, 100e6);
+
+        delegatee.setBorrowCap(1);
+        vm.expectPartialRevert(EWBDrawdownDelegatee.BorrowCapExceeded.selector);
+        delegatee.borrowFor(account, 1e6);
     }
 
     function testForkDelegateeBorrowRevertsAboveCap() public {
