@@ -45,21 +45,36 @@ contract EWBTokenBoundAccount {
     ///         is the account and only this signer can act.
     address public signer;
 
+    /// @notice The holder that named `signer`. The signer is valid only while
+    ///         that holder still owns the token, or while the token is held by
+    ///         this account itself; a transfer to another owner ends it.
+    address public signerHolder;
+
     event SignerSet(address indexed previousSigner, address indexed newSigner);
 
     receive() external payable {}
 
-    /// @notice Name a signer. Callable by the holder, and by the signer, so it
-    ///         can be cleared or changed without a cycle.
+    /// @notice Name a signer. Callable only by the current holder, so a
+    ///         previous holder's signer cannot outlive the transfer of the
+    ///         token to another owner.
     function setSigner(address newSigner) external {
-        if (msg.sender != owner() && msg.sender != signer) revert NotOwner();
+        address currentOwner = owner();
+        if (currentOwner == address(0) || msg.sender != currentOwner) revert NotOwner();
         emit SignerSet(signer, newSigner);
         signer = newSigner;
+        signerHolder = currentOwner;
     }
 
     function _isValidSigner(address account) internal view returns (bool) {
-        if (account == signer && signer != address(0)) return true;
-        return account == owner() && account != address(0);
+        if (account == address(0)) return false;
+        address currentOwner = owner();
+        if (account == currentOwner) return true;
+        if (signer != address(0) && account == signer && signerHolder != address(0)) {
+            // Valid while the holder that named the signer still owns it, or
+            // while the token is held by this account (no ownership cycle).
+            if (signerHolder == currentOwner || currentOwner == address(this)) return true;
+        }
+        return false;
     }
 
     /// @notice The token this account is bound to, read from its own code.
@@ -123,7 +138,16 @@ contract EWBTokenBoundAccount {
         (uint256 chainId, address tokenContract, uint256 tokenId) = token();
         if (chainId != block.chainid) return bytes4(0);
         address holder = _ownerOf(tokenContract, tokenId);
-        if (recovered == holder || (signer != address(0) && recovered == signer)) {
+        if (holder.code.length > 0) {
+            (bool ok, bytes memory result) = holder.staticcall(
+                abi.encodeWithSelector(0x1626ba7e, hash, signature)
+            );
+            if (ok && result.length >= 32 && abi.decode(result, (bytes4)) == MAGIC_ERC1271) {
+                return MAGIC_ERC1271;
+            }
+            return bytes4(0);
+        }
+        if (_isValidSigner(recovered)) {
             return MAGIC_ERC1271;
         }
         return bytes4(0);

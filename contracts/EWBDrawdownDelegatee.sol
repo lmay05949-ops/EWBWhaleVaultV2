@@ -47,6 +47,7 @@ interface IDelegateePool {
 interface IDelegateeToken {
     function balanceOf(address account) external view returns (uint256);
     function approve(address spender, uint256 amount) external returns (bool);
+    function transfer(address to, uint256 amount) external returns (bool);
 }
 
 interface IDelegateeDebtToken {
@@ -67,8 +68,20 @@ contract EWBDrawdownDelegatee {
 
     address public immutable owner;
 
+    /// @notice The authorised USDC recipient. Set at construction and changeable
+    ///         only by the owner; forwarding pays this address and nothing else.
+    address public recipient;
+
+    /// @notice Project-wide USDC cap on outstanding principal (10,000 USDC).
+    uint256 public borrowCap = 10_000e6;
+
     /// @notice USDC principal borrowed for each delegator and not yet repaid.
     mapping(address => uint256) public outstanding;
+
+    /// @notice Sum of outstanding principal across delegators. Forwarding can
+    ///         spend only USDC above this reserve, so borrowed funds are not
+    ///         forwarded away from repayment.
+    uint256 public totalOutstanding;
 
     uint256 private _status = 1;
 
@@ -79,6 +92,9 @@ contract EWBDrawdownDelegatee {
         uint256 healthFactorAfter
     );
     event Repaid(address indexed onBehalfOf, uint256 amountRepaid, uint256 usdcRepaid);
+    event Forwarded(address indexed to, uint256 amountUSDC);
+    event RecipientSet(address indexed previousRecipient, address indexed newRecipient);
+    event BorrowCapSet(uint256 previousCap, uint256 newCap);
 
     error NotOwner();
     error ZeroAddress();
@@ -89,7 +105,11 @@ contract EWBDrawdownDelegatee {
     error NothingOwed();
     error RepayExceedsDebt(uint256 amount, uint256 debt);
     error InsufficientUSDC(uint256 balance, uint256 required);
+    error BorrowCapExceeded(uint256 total, uint256 cap);
+    error ForwardExceedsFree(uint256 free, uint256 requested);
+    error NoRecipient();
     error ApproveFailed();
+    error TransferFailed();
     error Reentrant();
 
     modifier onlyOwner() {
@@ -104,9 +124,37 @@ contract EWBDrawdownDelegatee {
         _status = 1;
     }
 
-    constructor(address owner_) {
-        if (owner_ == address(0)) revert ZeroAddress();
+    constructor(address owner_, address recipient_) {
+        if (owner_ == address(0) || recipient_ == address(0)) revert ZeroAddress();
         owner = owner_;
+        recipient = recipient_;
+        emit RecipientSet(address(0), recipient_);
+    }
+
+    function setRecipient(address newRecipient) external onlyOwner {
+        if (newRecipient == address(0)) revert ZeroAddress();
+        emit RecipientSet(recipient, newRecipient);
+        recipient = newRecipient;
+    }
+
+    function setBorrowCap(uint256 newCap) external onlyOwner {
+        if (newCap == 0) revert ZeroAmount();
+        emit BorrowCapSet(borrowCap, newCap);
+        borrowCap = newCap;
+    }
+
+    /// @notice Forward USDC to the configured recipient, but only the free
+    ///         balance above outstanding principal, so borrowed USDC stays
+    ///         available for repayment.
+    function forwardUSDC(uint256 amountUSDC) external onlyOwner nonReentrant {
+        if (amountUSDC == 0) revert ZeroAmount();
+        if (recipient == address(0)) revert NoRecipient();
+
+        uint256 balance = IDelegateeToken(USDC).balanceOf(address(this));
+        uint256 free = balance > totalOutstanding ? balance - totalOutstanding : 0;
+        if (amountUSDC > free) revert ForwardExceedsFree(free, amountUSDC);
+        if (!IDelegateeToken(USDC).transfer(recipient, amountUSDC)) revert TransferFailed();
+        emit Forwarded(recipient, amountUSDC);
     }
 
     /// @notice Borrow USDC on behalf of the collateral-owning delegator. The
@@ -118,6 +166,9 @@ contract EWBDrawdownDelegatee {
     {
         if (onBehalfOf == address(0)) revert ZeroAddress();
         if (amountUSDC == 0) revert ZeroAmount();
+        if (totalOutstanding + amountUSDC > borrowCap) {
+            revert BorrowCapExceeded(totalOutstanding + amountUSDC, borrowCap);
+        }
 
         uint256 allowance =
             IDelegateeDebtToken(USDC_DEBT).borrowAllowance(onBehalfOf, address(this));
@@ -147,6 +198,7 @@ contract EWBDrawdownDelegatee {
         }
 
         outstanding[onBehalfOf] += amountUSDC;
+        totalOutstanding += amountUSDC;
         emit Borrowed(onBehalfOf, amountUSDC, healthFactorBefore, healthFactorAfter);
     }
 
@@ -173,11 +225,18 @@ contract EWBDrawdownDelegatee {
             IDelegateePool(POOL).repay(USDC, amountUSDC, 2, onBehalfOf);
 
         uint256 remaining = IDelegateeDebtToken(USDC_DEBT).balanceOf(onBehalfOf);
+        uint256 tracked = outstanding[onBehalfOf];
         if (remaining == 0) {
             outstanding[onBehalfOf] = 0;
+            totalOutstanding = totalOutstanding > tracked
+                ? totalOutstanding - tracked
+                : 0;
         } else {
-            uint256 tracked = outstanding[onBehalfOf];
-            outstanding[onBehalfOf] = repaid >= tracked ? 0 : tracked - repaid;
+            uint256 reduce = repaid >= tracked ? tracked : repaid;
+            outstanding[onBehalfOf] = tracked - reduce;
+            totalOutstanding = totalOutstanding > reduce
+                ? totalOutstanding - reduce
+                : 0;
         }
         emit Repaid(onBehalfOf, amountUSDC, repaid);
     }
