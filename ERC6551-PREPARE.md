@@ -7,7 +7,8 @@ is deployed. This is the owner's sequence, with the read-only steps marked.
 
 `contracts/EWBTokenBoundAccount.sol` is source only. The registry needs an
 **implementation address**, and there is none yet, so step 1 is a deployment the
-owner does once:
+owner does once. This is still outstanding: no deployment has been made or
+authorised here, and the repository records no deployed implementation address.
 
 ```sh
 forge create contracts/EWBTokenBoundAccount.sol:EWBTokenBoundAccount \
@@ -80,12 +81,17 @@ cast send $FENCE "lock(address,uint256,uint128,uint64)(address)" \
 ```
 
 Then whoever funds the account sends ETH to it — a plain transfer, which
-`receive()` accepts. To take it back to the wallet:
+`receive()` accepts. The fence's `withdrawLock` now pays **the lock's ERC-6551
+account**, not the holder's EOA; to take the ETH from the account to the wallet:
 
 ```sh
 cast send $ACC "execute(address,uint256,bytes,uint8)(bytes)" \
   $WALLET <amount> 0x 0 --rpc-url "$RPC" --ledger   # from the NFT holder
 ```
+
+If the lien is seized past expiry, the owner settles it with
+`settleSeizure($NFT, 636)` after setting a non-zero `seizureRecipient`; it pays
+that configured recipient, once, and no Circle address is assumed.
 
 ## What not to do, in one line each
 

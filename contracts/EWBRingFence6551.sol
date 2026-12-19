@@ -19,7 +19,18 @@ pragma solidity ^0.8.19;
 ///        state needs a read of its `lockCount()` and tier set, which this
 ///        contract does not do;
 ///      - a seizure is a flag on this fence's record, as on EWBLendPool.seize:
-///        it is not custody and it moves no token.
+///        it is not custody and it moves no token until the owner settles it to
+///        the configured seizure recipient;
+///      - ETH paid out by withdrawLock, release and settleSeizure is paid only
+///        out of `accountedETH`, the ETH received through receive(). Forced ETH
+///        (selfdestruct, coinbase) is not withdrawable collateral;
+///      - withdrawLock and release pay the ERC-6551 account recorded at lock,
+///        not the holder's EOA: the intended recipient of the lock's ETH is the
+///        token-bound account (AAVE-6551-PATH.md), and the holder moves it out
+///        of the account with execute(wallet, amount, "", 0);
+///      - the holder is recorded at lock and gated on that stored holder, so a
+///        token contract that later stops answering ownerOf cannot strand the
+///        lock.
 interface IERC6551Registry {
     function createAccount(
         address implementation,
@@ -50,6 +61,7 @@ contract EWBRingFence6551 {
 
     struct RingLock {
         address account;
+        address holder;
         address tokenContract;
         uint256 tokenId;
         uint128 faceETH;
@@ -63,9 +75,15 @@ contract EWBRingFence6551 {
     address public immutable owner;
     bytes32 public immutable salt;
 
+    /// @notice The recipient of a settled seizure. Set explicitly by the owner;
+    ///         no address is assumed to be Circle-authorised until recorded.
+    address public seizureRecipient;
+
     mapping(address => mapping(uint256 => RingLock)) private _locks;
     uint256 public lockedFaceETH;
+    uint256 public accountedETH;
     uint256 public lockCount;
+    bool private _entered;
 
     event Locked(
         address indexed tokenContract,
@@ -76,6 +94,13 @@ contract EWBRingFence6551 {
     );
     event Released(address indexed tokenContract, uint256 indexed tokenId);
     event Seized(address indexed tokenContract, uint256 indexed tokenId, uint256 faceETH);
+    event SeizedSettled(
+        address indexed tokenContract,
+        uint256 indexed tokenId,
+        address to,
+        uint256 amountETH
+    );
+    event SeizureRecipientSet(address indexed previousRecipient, address indexed newRecipient);
     event LockedReturned(
         address indexed tokenContract,
         uint256 indexed tokenId,
@@ -84,54 +109,89 @@ contract EWBRingFence6551 {
     );
     event ETHReceived(address indexed from, uint256 amountETH);
 
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert NotOwner();
+        _;
+    }
+
+    modifier nonReentrant() {
+        if (_entered) revert Reentrant();
+        _entered = true;
+        _;
+        _entered = false;
+    }
+
     /// @notice ETH enters the fence only up to the locked face: the lock tokens
-    ///         are the only source, and ETH from anywhere else reverts.
+    ///         are the only source. Only this ETH is tracked as accountedETH and
+    ///         only accountedETH can be paid out.
     receive() external payable {
-        uint256 balance = address(this).balance + msg.value;
-        if (balance > lockedFaceETH) revert NotLockBacked(balance, lockedFaceETH);
+        uint256 next = accountedETH + msg.value;
+        if (next > lockedFaceETH) revert NotLockBacked(next, lockedFaceETH);
+        accountedETH = next;
         emit ETHReceived(msg.sender, msg.value);
     }
 
-    /// @notice Return one lock's ETH to the holder, once: the wallet that holds
-    ///         the token receives ETH equal to the lock's value, and it cannot be
-    ///         sent anywhere else. ETH only: no WETH, and no USDC is held here.
-    function withdrawLock(address tokenContract, uint256 tokenId) external {
+    /// @notice Name the recipient a settled seizure pays. Owner only; a zero
+    ///         recipient is refused, so a seizure cannot pay an unverified zero.
+    function setSeizureRecipient(address recipient) external onlyOwner {
+        if (recipient == address(0)) revert ZeroRecipient();
+        emit SeizureRecipientSet(seizureRecipient, recipient);
+        seizureRecipient = recipient;
+    }
+
+    /// @notice Return one lock's ETH to its ERC-6551 account, once. The holder
+    ///         recorded at lock calls it; the ETH goes to the token-bound
+    ///         account, never to an arbitrary address.
+    function withdrawLock(address tokenContract, uint256 tokenId) external nonReentrant {
         RingLock storage r = _locks[tokenContract][tokenId];
         if (r.lockedAt == 0) revert NotLocked(tokenContract, tokenId);
         if (r.released) revert AlreadyReleased();
         if (r.seized) revert LienIsSeized();
-        if (msg.sender != _ownerOf(tokenContract, tokenId)) revert NotOwner();
+        if (msg.sender != r.holder) revert NotOwner();
 
-        uint256 amount = r.faceETH;
-        if (address(this).balance < amount) {
-            revert NotLockBacked(address(this).balance, lockedFaceETH);
-        }
-
-        r.released = true;
-        lockedFaceETH -= amount;
-        --lockCount;
-
-        // The lock's value, in ETH, to the holder's wallet — msg.sender only.
-        bool ok;
-        assembly {
-            ok := call(gas(), caller(), amount, 0, 0, 0, 0)
-        }
-        if (!ok) revert TransferFailed();
-
-        emit LockedReturned(tokenContract, tokenId, msg.sender, amount);
+        _pay(r, tokenContract, tokenId, r.account);
     }
 
-    /// @notice The ETH this fence may hold: the locked face, never more.
-    function backedETH() external view returns (uint256) {
+    /// @notice Release a lock that carries no seizure, paying its ETH to the
+    ///         ERC-6551 account and reducing lockedFaceETH and accountedETH in
+    ///         the same call. Nothing is left stranded in the fence.
+    function release(address tokenContract, uint256 tokenId) external onlyOwner nonReentrant {
+        RingLock storage r = _locks[tokenContract][tokenId];
+        if (r.lockedAt == 0) revert NotLocked(tokenContract, tokenId);
+        if (r.released) revert AlreadyReleased();
+        if (r.seized) revert LienIsSeized();
+
+        _pay(r, tokenContract, tokenId, r.account);
+        emit Released(tokenContract, tokenId);
+    }
+
+    /// @notice Settle a seizure: pay the lock's ETH once to the configured
+    ///         seizure recipient and update the accounting in the same call.
+    function settleSeizure(address tokenContract, uint256 tokenId) external onlyOwner nonReentrant {
+        RingLock storage r = _locks[tokenContract][tokenId];
+        if (r.lockedAt == 0) revert NotLocked(tokenContract, tokenId);
+        if (r.released) revert AlreadyReleased();
+        if (!r.seized) revert NotSeized();
+        address recipient = seizureRecipient;
+        if (recipient == address(0)) revert ZeroRecipient();
+
+        _pay(r, tokenContract, tokenId, recipient);
+        emit SeizedSettled(tokenContract, tokenId, recipient, r.faceETH);
+    }
+
+    /// @notice The ETH this fence may hold: min(accounted ETH, locked face,
+    ///         raw balance), never the raw balance alone.
+    function backedETH() public view returns (uint256) {
         uint256 balance = address(this).balance;
-        return balance < lockedFaceETH ? balance : lockedFaceETH;
+        uint256 backed = accountedETH < lockedFaceETH ? accountedETH : lockedFaceETH;
+        return balance < backed ? balance : backed;
     }
 
-    /// @notice ETH held above the locked face: 0 while the rule holds.
+    /// @notice ETH held above the backed amount: forced ETH and any excess
+    ///         received, which is never paid out as a lock's face.
     function unbackedETH() external view returns (uint256) {
-        return address(this).balance > lockedFaceETH
-            ? address(this).balance - lockedFaceETH
-            : 0;
+        uint256 backed = backedETH();
+        return address(this).balance > backed ? address(this).balance - backed : 0;
     }
 
     function _ownerOf(address tokenContract, uint256 tokenId) private view returns (address) {
@@ -139,6 +199,32 @@ contract EWBRingFence6551 {
             tokenContract.staticcall(abi.encodeWithSelector(0x6352211e, tokenId));
         if (!ok || result.length < 32) return address(0);
         return abi.decode(result, (address));
+    }
+
+    function _pay(
+        RingLock storage r,
+        address tokenContract,
+        uint256 tokenId,
+        address to
+    ) private {
+        if (to == address(0)) revert ZeroRecipient();
+        uint256 amount = r.faceETH;
+        if (accountedETH < amount || address(this).balance < amount) {
+            revert NotLockBacked(address(this).balance, accountedETH);
+        }
+
+        r.released = true;
+        lockedFaceETH -= amount;
+        accountedETH -= amount;
+        --lockCount;
+
+        bool ok;
+        assembly {
+            ok := call(gas(), to, amount, 0, 0, 0, 0)
+        }
+        if (!ok) revert TransferFailed();
+
+        emit LockedReturned(tokenContract, tokenId, to, amount);
     }
 
     error NotOwner();
@@ -150,15 +236,15 @@ contract EWBRingFence6551 {
     error NotBound(address account);
     error NotDue(uint256 dueAt);
     error AlreadySeized();
+    error NotSeized();
     error LienIsSeized();
     error AlreadyReleased();
     error NotLockBacked(uint256 balance, uint256 lockedFace);
     error TransferFailed();
-
-    modifier onlyOwner() {
-        if (msg.sender != owner) revert NotOwner();
-        _;
-    }
+    error ZeroRecipient();
+    error NoHolder();
+    error NoAccount(address account);
+    error Reentrant();
 
     constructor(address accountImplementation_, address owner_, bytes32 salt_) {
         accountImplementation = accountImplementation_;
@@ -166,14 +252,15 @@ contract EWBRingFence6551 {
         salt = salt_;
     }
 
-    /// @notice Lock a token: create its ERC-6551 account, read back that the
-    ///         account is bound to this token, and record the face.
+    /// @notice Lock a token: read its holder, create its ERC-6551 account with
+    ///         the canonical registry, read back that the account is bound to
+    ///         this token, and record the face.
     function lock(
         address tokenContract,
         uint256 tokenId,
         uint128 faceETH,
         uint64 expiresAt
-    ) external onlyOwner returns (address account) {
+    ) external onlyOwner nonReentrant returns (address account) {
         RingLock storage r = _locks[tokenContract][tokenId];
         if (r.lockedAt != 0) revert AlreadyLocked(tokenContract, tokenId);
         if (faceETH == 0) revert ZeroFace();
@@ -182,20 +269,23 @@ contract EWBRingFence6551 {
             revert AboveRingFence(lockedFaceETH + faceETH, RING_FENCE_FACE_ETH);
         }
 
+        address holder = _ownerOf(tokenContract, tokenId);
+        if (holder == address(0)) revert NoHolder();
+
         account = IERC6551Registry(REGISTRY).createAccount(
             accountImplementation, salt, CHAIN_ID, tokenContract, tokenId
         );
+        if (account == address(0) || account.code.length == 0) revert NoAccount(account);
 
         // The account must answer with this token: the constant footer is
         // authoritative, so a mismatch is refused rather than recorded.
-        if (account.code.length != 0) {
-            (uint256 cid, address tc, uint256 tid) = IERC6551Token(account).token();
-            if (cid != CHAIN_ID || tc != tokenContract || tid != tokenId) {
-                revert NotBound(account);
-            }
+        (uint256 cid, address tc, uint256 tid) = IERC6551Token(account).token();
+        if (cid != CHAIN_ID || tc != tokenContract || tid != tokenId) {
+            revert NotBound(account);
         }
 
         r.account = account;
+        r.holder = holder;
         r.tokenContract = tokenContract;
         r.tokenId = tokenId;
         r.faceETH = faceETH;
@@ -207,21 +297,8 @@ contract EWBRingFence6551 {
         emit Locked(tokenContract, tokenId, account, faceETH, expiresAt);
     }
 
-    /// @notice Release a lock that carries no seizure.
-    function release(address tokenContract, uint256 tokenId) external onlyOwner {
-        RingLock storage r = _locks[tokenContract][tokenId];
-        if (r.lockedAt == 0) revert NotLocked(tokenContract, tokenId);
-        if (r.released) revert AlreadyReleased();
-        if (r.seized) revert LienIsSeized();
-
-        r.released = true;
-        r.seized = false;
-        lockedFaceETH -= r.faceETH;
-        --lockCount;
-        emit Released(tokenContract, tokenId);
-    }
-
-    /// @notice Seize the lien, past its term, once only. A flag, not custody.
+    /// @notice Seize the lien, past its term, once only. A flag, not custody:
+    ///         the ETH is paid only when settleSeizure is called.
     function seize(address tokenContract, uint256 tokenId) external onlyOwner {
         RingLock storage r = _locks[tokenContract][tokenId];
         if (r.lockedAt == 0) revert NotLocked(tokenContract, tokenId);
@@ -244,6 +321,10 @@ contract EWBRingFence6551 {
     {
         RingLock storage r = _locks[tokenContract][tokenId];
         return (r.account, r.faceETH, r.expiresAt, r.seized);
+    }
+
+    function holderOf(address tokenContract, uint256 tokenId) external view returns (address) {
+        return _locks[tokenContract][tokenId].holder;
     }
 
     function accountOf(address tokenContract, uint256 tokenId) external view returns (address) {

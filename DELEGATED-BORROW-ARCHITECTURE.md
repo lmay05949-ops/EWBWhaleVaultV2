@@ -73,10 +73,24 @@ What it lacks:
 
 ## 4. Status
 
+- **This is the selected architecture** (GitHub issue #1, Route 2 — Whale Vault /
+  ERC-6551 delegated Aave borrow). `AAVE-6551-PATH.md` carries the reconciled
+  order: the delegator is the **ERC-6551 token-bound account**, which holds the
+  WETH collateral and is `onBehalfOf`; the delegatee is a separate contract that
+  calls `Pool.borrow(USDC, amount, 2, 0, account)` and receives the USDC. The
+  earlier self-borrow draft (the account borrowing for itself with no delegation)
+  is withdrawn.
 - **Nothing is deployed.** No repository contract implements the delegated draw
-  except the undeployed prototype.
-- Three read-only checks are outstanding: the debt token address, the
-  `borrowAllowance` for the intended delegator, and the deployed borrowing
-  function's `onBehalfOf` (`ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md`).
+  except the undeployed prototype `EWBDrawdownVault.borrowUSDCFor`, which has the
+  right shape but no Mainnet address, is `onlyOwner`, and has no repayment leg
+  for the delegator's debt.
+- Three read-only checks are now recorded in `ONBEHALFOF-AND-CREDIT-AUDIT-FIX.md`
+  §5 (block `26666285`): the reserve's variable debt token address is confirmed
+  as `0x72e95b8931767c79ba4eee721354d6e99a61d004`; all six recorded
+  `borrowAllowance` rows read 0 (the account's pair is not readable until an
+  implementation is deployed); and the deployed `borrowUSDC` still names
+  `onBehalfOf = address(this)`.
 - **No borrowing allowance should be authorised before the `onBehalfOf` mismatch
-  is resolved.** Release remains blocked.
+  is resolved.** The ERC-6551 account also has no implementation address yet
+  (`ERC6551-PREPARE.md` step 0), so its address cannot be derived. Release
+  remains blocked.

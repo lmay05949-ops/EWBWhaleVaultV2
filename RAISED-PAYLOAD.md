@@ -18,7 +18,7 @@ itself, not an average.
 ## 2. The calldata, 68 bytes
 
 `approveDelegation(address,uint256)` on the USDC variable debt token
-`0x72E95b8931767C79bA4eE721354d6E99a61D004`. Three lines, joined with no
+`0x72e95b8931767c79ba4eee721354d6e99a61d004`. Three lines, joined with no
 spaces:
 
 ```

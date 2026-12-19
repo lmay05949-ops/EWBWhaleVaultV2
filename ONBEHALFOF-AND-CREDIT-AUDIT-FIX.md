@@ -7,7 +7,7 @@ deployed or called, and no new read was taken for this.
 ## 1. The discrepancy, stated
 
 - **The right check.** `borrowAllowance(delegator, delegatee)` on the USDC
-  variable debt token `0x72E95b8931767C79bA4eE721354d6E99a61D004` is the correct
+  variable debt token `0x72e95b8931767c79ba4eee721354d6e99a61d004` is the correct
   kind of check for an Aave credit delegation.
 - **What the deployed vault actually does.** `EWBMintingRightsVault.borrowUSDC`
   (verified source, Sourcify matchId 47187606) passes `onBehalfOf = address(this)`
@@ -77,3 +77,34 @@ can draw it.
 - Resolve the `onBehalfOf` mismatch **before** authorising any borrowing
   allowance, and do not call the 30% line usable credit until the three readings
   above are done.
+
+## 5. The three readings, taken read-only (2026-12-19, block 26666285)
+
+Taken against the public RPC `https://rpc.nodeflare.app/eth/public` at block
+`26666285`; no transaction was signed or sent and no wallet was connected.
+
+1. **The variable debt token address is confirmed.** `Pool.getReserveData(USDC)`
+   on `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2` returns
+   `variableDebtTokenAddress` = `0x72e95b8931767c79ba4eee721354d6e99a61d004`
+   (the aToken word is `0x98C23E9d8f34FEFb1B7BD6a91B7FF122F4e16F5c`, the stable
+   debt word `0x102633152313C81cD80419b6EcF66d14Ad68949A`). The token's
+   `name()` answers "Aave Ethereum Variable Debt USDC". **The address recorded
+   earlier in this repository was 39 hex digits** (`0x72E95b8931767C79bA4eE721354d6E99a61D004`
+   — missing one `e`); the correct 40-hex-digit address is the one above, and
+   `contracts/EWBSignOnlyUSDC.sol` and the documents are corrected to it.
+2. **All six recorded `borrowAllowance` rows read 0** at block `26666285`:
+   `owner→delegatee`, `owner→delta`, `delta→owner`, `delta→delegatee`,
+   `delegatee→owner`, `delegatee→delta` — all `0`. The ERC-6551 account/delegatee
+   pair is not yet readable: no implementation is deployed, so no account
+   address exists.
+3. **The deployed borrowing function still names itself.** The verified
+   `EWBMintingRightsVault.borrowUSDC` at `0x2E4C…2738D` passes
+   `onBehalfOf = address(this)`, so it does not consult a delegation; the
+   delegated call `Pool.borrow(USDC, amount, 2, 0, account)` sent by the
+   delegatee has to come from a contract with that shape, and
+   `EWBDrawdownVault.borrowUSDCFor` is not deployed.
+
+So the 30% line remains a **designed maximum**, not established usable credit,
+and no allowance is authorised here. The one selected architecture is recorded in
+`AAVE-6551-PATH.md`; `DELEGATED-BORROW-ARCHITECTURE.md` carries the same
+delegator/delegatee separation.

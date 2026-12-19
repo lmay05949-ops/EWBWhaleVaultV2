@@ -1,45 +1,76 @@
-# Going through Aave, from the ERC-6551 account
+# Going through Aave from the ERC-6551 account — the one selected route
 
-Read-only plan. Nothing below is sent: every step is a call the **holder of the
-bound token** signs, through the account's `execute(to, value, data, 0)`.
+Read-only plan. Nothing below is sent: every step is a call the holder of the
+bound token or the delegatee signs, through the account's own `execute(...)` where
+the account is the caller, and through the delegatee where the delegatee is the
+caller.
 
-## 0. The one structural fact that decides the order
+## 0. The one architecture (reconciled)
 
-Aave books the debt on `onBehalfOf` and checks collateral on that same account.
-So **the account that supplies WETH must be the account named as `onBehalfOf`** —
-which is the ERC-6551 account itself. Nothing else in this system holds
-collateral: the delegatee `0x2E4C…`, the delta vault `0x173e…` and the wallet all
-read `0 0 0 0 0 max`.
+There is one route, not two:
 
-The addresses, fixed:
+- the **ERC-6551 token-bound account** holds the WETH collateral and is the
+  **delegator** and Aave's `onBehalfOf`;
+- a **delegatee** is a separate contract that holds the delegation from that
+  account and calls `Pool.borrow(USDC, amount, 2, 0, account)`;
+- the Pool pays `msg.sender`, so the **USDC lands in the delegatee**, not in the
+  account and not in the wallet.
+
+The delegated draw is the selected route (GitHub issue #1, "Route 2 — Whale
+Vault / ERC-6551 delegated Aave borrow"). The self-borrow described in an
+earlier draft of this note — the account supplying WETH and borrowing for itself,
+with no delegation — is **not** the selected route and is not relied on.
+
+The deployed `EWBMintingRightsVault.borrowUSDC` at `0x2E4C…2738D` is also **not**
+this delegatee: its verified source passes `onBehalfOf = address(this)` (its own
+account), so a delegation held by it is never consulted. The prototype
+`contracts/EWBDrawdownVault.sol` has the delegated shape
+(`borrowUSDCFor(address onBehalfOf, uint256 amountUSDC)`, caller = the vault), but
+it is **not deployed**: it is the intended delegatee shape, not an address on
+chain. No new deployment is claimed or authorised here.
+
+## 1. The accounts, fixed
 
 | Contract | Address |
 | --- | --- |
 | Aave v3 Pool | `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2` |
 | WETH | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` |
 | USDC | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` |
-| USDC variable debt token | `0x72E95b8931767C79bA4eE721354d6E99a61D004` |
+| USDC variable debt token | `0x72e95b8931767c79ba4eee721354d6e99a61d004` |
 | aWETH | `0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8` |
 
-## 1. The six calls, in order, each `execute(...)` from the holder
+The USDC variable debt token address was read from
+`Pool.getReserveData(USDC)` at block `26666285` on 2026-12-19 (the reserve's
+`variableDebtTokenAddress` word), and its `name()` answered "Aave Ethereum
+Variable Debt USDC". The earlier record carried a 39-hex-digit rendering of the
+same address in some documents; that typo is corrected here and in
+`contracts/EWBSignOnlyUSDC.sol`.
 
-| # | `to` | `value` | `data` | What it does |
-| --- | --- | --- | --- | --- |
-| 1 | WETH | the ETH | `deposit()` `0xd0e30db0` | wraps the account's ETH |
-| 2 | WETH | 0 | `approve(Pool, amount)` `0x095ea7b3` | allowance to the Pool |
-| 3 | Pool | 0 | `supply(WETH, amount, account, 0)` `0x617ba037` | collateral, on the account |
-| 4 | debt token | 0 | `approveDelegation(delegatee, 5000000000)` `0xc04a8a10` | the delegation, sign-only |
-| 5 | Pool | 0 | `borrow(USDC, 5000000000, 2, 0, account)` `0xa415bcad` | the draw; **USDC goes to `msg.sender` = the account** |
-| 6 | USDC | 0 | `approve(router, amount)` then a swap to WETH | a router address the repository does not hold |
+## 2. The order, and who calls each step
 
-Then `WETH.withdraw(amount)` (`0x2e1a7d4d`) turns the WETH into ETH in the
-account, and `execute(wallet, amount, "", 0)` sends it to the wallet.
+The ERC-6551 account is the delegator, supplies the WETH collateral, and is
+Aave's `onBehalfOf`. The holder of the bound token signs each `execute` call on
+the account. The delegatee executes the borrow.
 
-**Step 5 is the one that keeps the USDC in the account.** Aave pays the caller,
-and here the caller is the account itself — so no forwarding step is needed, which
-is what the minting vault's route lacked.
+| # | `to` | `value` | `data` | Who calls | What it does |
+| --- | --- | --- | --- | --- | --- |
+| 1 | WETH | the ETH | `deposit()` `0xd0e30db0` | the account via `execute` from the holder | wraps the account's ETH |
+| 2 | WETH | 0 | `approve(Pool, amount)` `0x095ea7b3` | the account via `execute` from the holder | allowance to the Pool |
+| 3 | Pool | 0 | `supply(WETH, amount, account, 0)` `0x617ba037` | the account via `execute` from the holder | collateral, on the delegator account |
+| 4 | debt token | 0 | `approveDelegation(delegatee, 5000000000)` `0xc04a8a10` | the account via `execute` from the holder | the credit delegation to the delegatee |
+| 5 | Pool | 0 | `borrow(USDC, 5000000000, 2, 0, account)` `0xa415bcad` | **the delegatee** (not the account) | the draw; **USDC goes to `msg.sender` = the delegatee** |
 
-## 2. The numbers, and which trade first binds
+Step 3 must be on the account that is named as `onBehalfOf` in step 5. Step 4
+must be signed by that same account, naming the delegatee that will send step 5.
+The delegation is only consulted when `msg.sender` (the delegatee) differs from
+`onBehalfOf` (the account); here it does, so the delegation is required.
+
+After step 5, the USDC is in the delegatee. Turning it into ETH in the wallet
+needs a delegatee-side step the repository does not yet deploy: no function on
+`0x2E4C…2738D` forwards borrowed USDC, and `EWBDrawdownVault` has no deployed
+address. That gap is outstanding, not a completed path.
+
+## 3. The numbers, and which trade first binds
 
 - **5,000 USDC** (the page's payload) needs **4.2305 WETH** at the 8,100 bps LTV
   bound, or **6.1181 WETH** at the 1.5 health floor.
@@ -51,20 +82,24 @@ is what the minting vault's route lacked.
 - **USDC's own LTV is 0**: supplying USDC gives no borrowing power. Only WETH
   carries the collateral, and the borrow is USDC against it.
 
-## 3. The four things that block it today
+## 4. The things that block it today
 
 1. **The account holds no ETH.** It is new, and its `receive()` accepts — so the
-   ring-fence's ETH has to reach the account first, and the fence's own rule is
-   `balance <= lockedFaceETH`.
-2. **`EWBRingFence6551.withdrawLock` pays the holder, not the account**, and the
-   audit's H-1/H-2 strand ETH. The ETH has to go into the account, not out of the
-   fence, for step 1 above.
-3. **The delegation is 0.** `borrowAllowance(account, delegatee)` reads 0 until
-   step 4 is sent; and step 5 can be called by the account without a delegation
-   at all.
+   ring-fence's ETH has to reach the account first. `withdrawLock` now pays the
+   lock's ERC-6551 account (not the holder's EOA), so that ETH arrives in the
+   account; the holder can then call `execute` for steps 1–4.
+2. **The delegation is 0.** `borrowAllowance(account, delegatee)` reads 0 until
+   step 4 is sent. The six recorded rows among the owner wallet, the delta vault
+   and `0x2E4C…2738D` all read 0 at block `26666285`; the account/delegatee pair
+   cannot be read until the account and the delegatee have addresses on chain.
+3. **The delegatee is not deployed.** No deployed contract has a function that
+   calls `borrow(USDC, amount, 2, 0, account)` as `msg.sender` for another
+   account; `EWBMintingRightsVault.borrowUSDC` names itself, and
+   `EWBDrawdownVault` has no Mainnet address.
 4. **The implementation address** for the ERC-6551 account does not exist yet —
-   see `ERC6551-PREPARE.md` step 0.
+   see `ERC6551-PREPARE.md` step 0. Until it is deployed and verified, the
+   account address cannot be derived and no account can be created.
 
-So the route is real and its order is fixed: **fence → account → WETH → supply →
-borrow → ETH in the wallet**, and the only call that moves a value is the holder's
-`execute` for each step.
+So the route is fixed as **fence → account → WETH → supply → delegation →
+delegatee borrow**, and the only calls that move value are the holder's `execute`
+steps and the delegatee's `borrow`.
