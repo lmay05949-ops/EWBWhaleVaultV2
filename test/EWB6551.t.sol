@@ -124,7 +124,7 @@ contract EWB6551Test {
         vm.prank(HOLDER);
         fence.withdrawLock(address(nft), 1);
 
-        require(account.balance == face, "ERC-6551 account not paid");
+        require(address(account).balance == face, "ERC-6551 account not paid");
         require(HOLDER.balance == holderBefore, "holder EOA paid instead of account");
         require(fence.accountedETH() == 0, "accountedETH not reduced");
         require(fence.lockedFaceETH() == 0, "lockedFaceETH not reduced");
@@ -150,7 +150,7 @@ contract EWB6551Test {
         vm.prank(HOLDER);
         fence.withdrawLock(address(nft), 1);
 
-        require(account.balance == face, "account not paid after ownerOf failed");
+        require(address(account).balance == face, "account not paid after ownerOf failed");
     }
 
     function testLockRefusesUnreadableOwner() public {
@@ -166,7 +166,7 @@ contract EWB6551Test {
 
         fence.release(address(nft), 1);
 
-        require(account.balance == face, "account not paid on release");
+        require(address(account).balance == face, "account not paid on release");
         require(fence.accountedETH() == 0, "accountedETH stranded");
         require(fence.lockedFaceETH() == 0, "lockedFaceETH stranded");
         require(fence.unbackedETH() == 0, "unbackedETH not zero");
@@ -224,7 +224,7 @@ contract EWB6551Test {
         vm.prank(HOLDER);
         fence.withdrawLock(address(nft), 1);
 
-        require(account.balance == face, "forced ETH was paid out");
+        require(address(account).balance == face, "forced ETH was paid out");
         require(address(fence).balance == 50 ether, "forced ETH left the fence");
         require(fence.unbackedETH() == 50 ether, "unbackedETH does not report forced ETH");
         require(fence.backedETH() == 0, "backedETH not zero after payout");
