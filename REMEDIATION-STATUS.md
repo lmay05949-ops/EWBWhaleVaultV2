@@ -8,26 +8,28 @@ are unchanged.
 
 ## 0. Test report
 
-- Verified code commit: **`32b0fb6`** on `main` (the full chain
-  `fe0c296` → `5fa3876` → `32b0fb6`). `5fa3876` alone had already passed
-  101/101 in job `156278085060` at fork block 26672596; this commit adds one
-  binding test and the record below supersedes it. Nothing after `32b0fb6` is
-  source or test code.
-- GitHub Actions run: **Forge tests passed — 102 of 102 tests, 0 failed, 0
-  skipped**, job `156279800775`, on a Mainnet fork at block **26672620**
+- Verified code commit: **`7358c5b`** on `main` (the full chain
+  `fe0c296` → `5fa3876` → `32b0fb6` → `cd40a84` → `7358c5b`). This commit
+  is the one that carries the adviser-list fixes in §3b: the AggregatorV3
+  Chainlink validation, the corrected bridge interface, meaningful bridge
+  callbacks and per-right WETH backing enforced before binding.
+- GitHub Actions run: **Forge tests passed — 105 of 105 tests, 0 failed, 0
+  skipped**, job `156290551720`, on a Mainnet fork at block **26672777**
   (`FORK_RPC_URL` set; fork tests were not skipped).
 - Suites in that run: `EWBTokenBoundAccountTest` 6, `EWBCreditBridgeTest` 40,
-  `ForkTwoLocksTest` 6, `ThreeRightsRemediationTest` 27,
-  `EWB6551Test` 11, `ThreeRightsForkRemediationTest` 2,
+  `ForkTwoLocksTest` 6, `ThreeRightsRemediationTest` 29,
+  `EWB6551Test` 11, `ThreeRightsForkRemediationTest` 3,
   `EWBDrawdownDelegateeForkTest` 10.
-- The two fork remediation tests that passed against the real chain were
+- The three fork remediation tests that passed against the real chain were
   `testForkCollectionMintAndPausedBehaviour` (the real collection
   `0x0c06…e3A4`: public mint while unpaused, paused revert, owner-only
-  airdrop, random IDs, no vault check) and
-  `testForkThreeRightsInERC6551EndToEnd` (three actual minted IDs locked at 22
-  / 315 / 315 ETH, each in its own canonical-registry ERC-6551 account funded
-  with its own WETH, the 652 WETH backing confirmed, and 1 WETH withdrawn as
-  1 ETH inside the account).
+  airdrop, random IDs, no vault check), `testForkFreshOracleReadsTheRealChainlinkFeed`
+  (the fresh oracle reads the live oracle's Chainlink ETH/USD feed through the
+  canonical AggregatorV3 interface and matches the live ETH/USD read), and
+  `testForkThreeRightsInERC6551EndToEnd` (three actual minted IDs, each
+  token's canonical ERC-6551 account opened and funded with its own WETH
+  before the vault accepts it, locked at 22 / 315 / 315 ETH, the 652 WETH
+  backing confirmed, and 1 WETH withdrawn as 1 ETH inside the account).
 - The fork is a simulation: nothing was broadcast. The job also printed these
   creation-bytecode hashes for the existing contracts:
   `EWBTokenBoundAccount 7f45c44d…02ac6`, `EWBDrawdownDelegatee f8800e8e…6bf40`,
@@ -176,9 +178,10 @@ backing, transaction hashes and receipts. Status remains **HOLD**.
 
 Acceptance gates on record:
 
-- Full Forge suite passes on the reviewed code commit (passed on `32b0fb6`,
-  102/102, job `156279800775`, fork block 26672620; earlier `5fa3876`,
-  101/101, job `156278085060`, fork block 26672596).
+- Full Forge suite passes on the reviewed code commit (passed on `7358c5b`,
+  105/105, job `156290551720`, fork block 26672777; earlier `32b0fb6`,
+  102/102, job `156279800775`, fork block 26672620; `5fa3876`, 101/101, job
+  `156278085060`, fork block 26672596).
 - Exact deployed bytecode and source match the reviewed commits.
 - Fresh vault constructor parameters and administrator roles verified on chain.
 - Oracle floor values and freshness verified on chain, with valuation evidence
