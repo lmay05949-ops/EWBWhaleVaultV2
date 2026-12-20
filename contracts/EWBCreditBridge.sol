@@ -1,0 +1,571 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+/// @title EWBCreditBridge
+/// @notice The USDC credit bridge for an EWBWhaleVault minting-rights lock. The
+///         oracle establishes a valuation, the vault records the lock, and this
+///         bridge enforces the lending terms and records the USDC obligation.
+///
+/// @dev Read this before deploying:
+///      - Aave is not part of this contract. Nothing here reads an Aave Pool,
+///        aUSDC, aToken or a borrow allowance.
+///      - The 315 ETH face is a recorded valuation, not ETH held and not USDC:
+///        nothing here treats it as redeemable ETH or as a Circle guarantee.
+///        USDC comes only from `fundingAddress`, under the facility agreement
+///        between the owner and Circle (or another USDC provider), and is moved
+///        by `USDC.transferFrom(fundingAddress, borrower, amount)`, so the
+///        funding address must approve this bridge first.
+///      - Circle is not a party to this contract. The five ledger categories
+///        (issued or held by Circle, received by the project, allocated to
+///        borrowers, outstanding debt, repaid) are read on the page from the
+///        USDC balances and this contract's totals; Circle-held USDC has no
+///        address here and stays Unavailable.
+///      - `beforeUnlock(lockId)` and `beforeWithdraw(lockId)` are the guard to
+///        call before the vault unlocks a financed lock: they revert while any
+///        USDC is outstanding. The vault's own unlockMintingRights is the
+///        owner's and does not call this bridge unless the owner does, and the
+///        ERC-6551 ring-fence is a separate contract that is not consulted.
+///      - One lock is financed at most once at a time: `finance` reverts
+///        LockAlreadyFinanced while the lock's last loan is open. After full
+///        repayment (or a write-off) the lock can be financed again as a new
+///        round with its own loan ID.
+///      - `markDefault` is owner-only and only after `dueAt`. A defaulted loan
+///        can be repaid with `repay` or `repayFor` (recorded as recovered
+///        USDC), or written off by the owner when the collateral is to be
+///        taken under the separate agreement. This contract moves no ETH, no
+///        NFT and no collateral.
+///      - Configuration is owner-only and is refused while USDC is outstanding,
+///        so `usdc` and `fundingAddress` cannot change under an open loan.
+///      - Not audited and not deployed.
+interface IEWBWhaleVaultBridgeView {
+    function getLock(uint256 lockId)
+        external
+        view
+        returns (
+            uint256[] memory tokenIds,
+            uint256 faceValueETH,
+            uint256 faceValueUSD,
+            uint256 lockedAt,
+            uint256 expiresAt,
+            bool active,
+            string memory purpose
+        );
+
+    function oracle() external view returns (address);
+}
+
+interface IEWBGorillaOracleBridgeView {
+    function getFloorPriceETH() external view returns (uint256);
+    function getETHUSDPrice() external view returns (uint256);
+    function useManualFloor() external view returns (bool);
+    function manualFloorSetAt() external view returns (uint256);
+    function manualFloorMaxAge() external view returns (uint256);
+}
+
+interface IERC20BridgeView {
+    function balanceOf(address account) external view returns (uint256);
+    function allowance(address owner, address spender) external view returns (uint256);
+    function decimals() external view returns (uint8);
+    function transfer(address to, uint256 amount) external returns (bool);
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
+}
+
+contract EWBCreditBridge {
+    struct Loan {
+        uint256 lockId;
+        address borrower;
+        uint256 principalUsdc;
+        uint256 outstandingUsdc;
+        uint256 repaidUsdc;
+        uint256 recoveredUsdc;
+        uint256 writtenOffUsdc;
+        uint256 faceValueETH;
+        uint256 faceValueUSD;
+        uint256 fundedAt;
+        uint256 dueAt;
+        bool closed;
+        bool defaulted;
+    }
+
+    address public owner;
+    address public vault;
+    address public oracle;
+    address public usdc;
+    address public fundingAddress;
+    uint256 public ltvBps;
+    uint256 public maxPerLockUsdc;
+    uint256 public maxDeviationBps;
+    uint256 public termSeconds;
+    uint256 public usdcDecimals;
+    bool public paused;
+
+    uint256 public loanCount;
+    mapping(uint256 => Loan) public loans;
+    mapping(uint256 => uint256) public outstandingByLock;
+    mapping(uint256 => uint256) public lastLoanByLock;
+
+    uint256 public totalPrincipalUsdc;
+    uint256 public totalOutstandingUsdc;
+    uint256 public totalRepaidUsdc;
+    uint256 public totalRecoveredUsdc;
+    uint256 public totalWrittenOffUsdc;
+
+    bool private _entered;
+
+    event ConfigUpdated(address indexed account, uint256 value);
+    event Financed(
+        uint256 indexed loanId,
+        uint256 indexed lockId,
+        address indexed borrower,
+        uint256 principalUsdc,
+        uint256 faceValueETH,
+        uint256 faceValueUSD,
+        uint256 dueAt,
+        uint256 floorETH,
+        uint256 ethUsd
+    );
+    event Repaid(
+        uint256 indexed loanId,
+        uint256 indexed lockId,
+        address indexed payer,
+        uint256 amountUsdc,
+        uint256 outstandingUsdc,
+        bool recovered
+    );
+    event Defaulted(uint256 indexed loanId, uint256 indexed lockId, uint256 outstandingUsdc);
+    event WrittenOff(uint256 indexed loanId, uint256 indexed lockId, uint256 amountUsdc);
+    event LoanClosed(uint256 indexed loanId, uint256 indexed lockId);
+    event PausedStateChanged(bool paused);
+
+    error NotOwner();
+    error ZeroAddress();
+    error ZeroValue();
+    error InvalidBps();
+    error InvalidTerm();
+    error InvalidDecimals();
+    error UsdcDecimalsUnavailable();
+    error NotConfigured();
+    error ContractPaused();
+    error DebtOutstanding();
+    error Reentrant();
+    error LockNotFound(uint256 lockId);
+    error LockNotActive(uint256 lockId);
+    error LockExpired(uint256 lockId, uint256 expiresAt);
+    error NoTokens(uint256 lockId);
+    error ZeroFace(uint256 lockId);
+    error VaultOracleMismatch(address vaultOracle, address configuredOracle);
+    error OracleFloorZero();
+    error OraclePriceZero();
+    error OracleFloorStale(uint256 setAt, uint256 maxAge);
+    error PriceDeviation(uint256 perTokenFaceETH, uint256 floorETH, uint256 maxDeviationBps);
+    error AboveLtv(uint256 principalUsdc, uint256 maxCreditUsdc);
+    error AbovePerLockCap(uint256 principalUsdc, uint256 capUsdc);
+    error InsufficientFacilityUsdc(uint256 principalUsdc, uint256 balanceUsdc);
+    error UsdcTransferFailed();
+    error UsdcTransferMismatch(uint256 beforeUsdc, uint256 afterUsdc, uint256 amountUsdc);
+    error LockAlreadyFinanced(uint256 lockId, uint256 openLoanId);
+    error LoanNotFound(uint256 loanId);
+    error LoanClosed(uint256 loanId);
+    error ZeroRepay();
+    error AboveOutstanding(uint256 amountUsdc, uint256 outstandingUsdc);
+    error AlreadyDefaulted(uint256 loanId);
+    error NotDueYet(uint256 dueAt);
+    error NotDefaulted(uint256 loanId);
+
+    modifier onlyOwner() {
+        if (msg.sender != owner) revert NotOwner();
+        _;
+    }
+
+    modifier noDebt() {
+        if (totalOutstandingUsdc != 0) revert DebtOutstanding();
+        _;
+    }
+
+    modifier nonReentrant() {
+        if (_entered) revert Reentrant();
+        _entered = true;
+        _;
+        _entered = false;
+    }
+
+    constructor() {
+        owner = msg.sender;
+        ltvBps = 3000;
+        maxDeviationBps = 500;
+        termSeconds = 365 days;
+    }
+
+    // ── Configuration: owner-only, refused while USDC debt is outstanding ──
+
+    function setVault(address vault_) external onlyOwner noDebt {
+        if (vault_ == address(0)) revert ZeroAddress();
+        vault = vault_;
+        emit ConfigUpdated(vault_, 0);
+    }
+
+    function setOracle(address oracle_) external onlyOwner noDebt {
+        if (oracle_ == address(0)) revert ZeroAddress();
+        oracle = oracle_;
+        emit ConfigUpdated(oracle_, 0);
+    }
+
+    function setUsdc(address usdc_) external onlyOwner noDebt {
+        if (usdc_ == address(0)) revert ZeroAddress();
+        try IERC20BridgeView(usdc_).decimals() returns (uint8 d) {
+            if (d == 0) revert InvalidDecimals();
+            usdcDecimals = d;
+        } catch {
+            revert UsdcDecimalsUnavailable();
+        }
+        usdc = usdc_;
+        emit ConfigUpdated(usdc_, usdcDecimals);
+    }
+
+    function setFundingAddress(address fundingAddress_) external onlyOwner noDebt {
+        if (fundingAddress_ == address(0)) revert ZeroAddress();
+        fundingAddress = fundingAddress_;
+        emit ConfigUpdated(fundingAddress_, 0);
+    }
+
+    function setLtvBps(uint256 ltvBps_) external onlyOwner noDebt {
+        if (ltvBps_ == 0 || ltvBps_ > 10000) revert InvalidBps();
+        ltvBps = ltvBps_;
+        emit ConfigUpdated(msg.sender, ltvBps_);
+    }
+
+    function setMaxPerLockUsdc(uint256 maxPerLockUsdc_) external onlyOwner noDebt {
+        if (maxPerLockUsdc_ == 0) revert ZeroValue();
+        maxPerLockUsdc = maxPerLockUsdc_;
+        emit ConfigUpdated(msg.sender, maxPerLockUsdc_);
+    }
+
+    function setMaxDeviationBps(uint256 maxDeviationBps_) external onlyOwner noDebt {
+        if (maxDeviationBps_ > 10000) revert InvalidBps();
+        maxDeviationBps = maxDeviationBps_;
+        emit ConfigUpdated(msg.sender, maxDeviationBps_);
+    }
+
+    function setTermSeconds(uint256 termSeconds_) external onlyOwner noDebt {
+        if (termSeconds_ == 0) revert InvalidTerm();
+        termSeconds = termSeconds_;
+        emit ConfigUpdated(msg.sender, termSeconds_);
+    }
+
+    function pause() external onlyOwner {
+        paused = true;
+        emit PausedStateChanged(true);
+    }
+
+    function unpause() external onlyOwner {
+        paused = false;
+        emit PausedStateChanged(false);
+    }
+
+    // ── Lending ──────────────────────────────────────────────────────────
+
+    /// @notice Release USDC from the funding address to a borrower against an
+    ///         active vault lock, after the oracle valuation, the deviation rule,
+    ///         the LTV and the per-lock cap all pass. Records the loan on chain.
+    function finance(uint256 lockId, address borrower, uint256 principalUsdc)
+        external
+        onlyOwner
+        nonReentrant
+        returns (uint256 loanId)
+    {
+        if (paused) revert ContractPaused();
+        if (borrower == address(0)) revert ZeroAddress();
+        if (principalUsdc == 0) revert ZeroValue();
+        _requireConfigured();
+
+        {
+            uint256 openLoanId = lastLoanByLock[lockId];
+            if (openLoanId != 0 && !loans[openLoanId].closed) {
+                revert LockAlreadyFinanced(lockId, openLoanId);
+            }
+        }
+
+        (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd) =
+            _draw(lockId, borrower, principalUsdc);
+
+        loanCount += 1;
+        loanId = loanCount;
+        Loan memory loan = Loan({
+            lockId: lockId,
+            borrower: borrower,
+            principalUsdc: principalUsdc,
+            outstandingUsdc: principalUsdc,
+            repaidUsdc: 0,
+            recoveredUsdc: 0,
+            writtenOffUsdc: 0,
+            faceValueETH: faceETH,
+            faceValueUSD: faceUSD,
+            fundedAt: block.timestamp,
+            dueAt: block.timestamp + termSeconds,
+            closed: false,
+            defaulted: false
+        });
+        loans[loanId] = loan;
+        lastLoanByLock[lockId] = loanId;
+        outstandingByLock[lockId] += principalUsdc;
+        totalPrincipalUsdc += principalUsdc;
+        totalOutstandingUsdc += principalUsdc;
+
+        emit Financed(
+            loanId,
+            lockId,
+            borrower,
+            principalUsdc,
+            loan.faceValueETH,
+            loan.faceValueUSD,
+            loan.dueAt,
+            floorETH,
+            ethUsd
+        );
+    }
+
+    /// @notice Repay a loan from `msg.sender`. After a default the payment is
+    ///         recorded as recovered USDC; before it, as repaid USDC.
+    function repay(uint256 loanId, uint256 amountUsdc) external nonReentrant {
+        _repay(loanId, msg.sender, amountUsdc);
+    }
+
+    /// @notice Repay a loan from a named payer (for example a buyer or a
+    ///         recovery source). Owner-only; the payer must have approved this
+    ///         bridge for the USDC amount.
+    function repayFor(uint256 loanId, address payer, uint256 amountUsdc)
+        external
+        onlyOwner
+        nonReentrant
+    {
+        if (payer == address(0)) revert ZeroAddress();
+        _repay(loanId, payer, amountUsdc);
+    }
+
+    /// @notice Mark an unpaid, past-due loan as defaulted. A record only: this
+    ///         contract moves no collateral and no ETH.
+    function markDefault(uint256 loanId) external onlyOwner {
+        Loan storage loan = loans[loanId];
+        if (loan.lockId == 0) revert LoanNotFound(loanId);
+        if (loan.closed) revert LoanClosed(loanId);
+        if (loan.defaulted) revert AlreadyDefaulted(loanId);
+        if (block.timestamp <= loan.dueAt) revert NotDueYet(loan.dueAt);
+        loan.defaulted = true;
+        emit Defaulted(loanId, loan.lockId, loan.outstandingUsdc);
+    }
+
+    /// @notice Close a defaulted loan when the collateral is to be taken under
+    ///         the separate agreement, writing off the remaining USDC. Owner-only.
+    function writeOff(uint256 loanId) external onlyOwner nonReentrant {
+        Loan storage loan = loans[loanId];
+        if (loan.lockId == 0) revert LoanNotFound(loanId);
+        if (loan.closed) revert LoanClosed(loanId);
+        if (!loan.defaulted) revert NotDefaulted(loanId);
+        uint256 remaining = loan.outstandingUsdc;
+        loan.writtenOffUsdc += remaining;
+        loan.outstandingUsdc = 0;
+        loan.closed = true;
+        outstandingByLock[loan.lockId] -= remaining;
+        totalOutstandingUsdc -= remaining;
+        totalWrittenOffUsdc += remaining;
+        emit WrittenOff(loanId, loan.lockId, remaining);
+        emit LoanClosed(loanId, loan.lockId);
+    }
+
+    // ── Guard for the vault's unlock and withdrawal ───────────────────────
+
+    /// @notice Reverts while any USDC is outstanding on the lock. Call this
+    ///         before unlocking the minting rights or withdrawing the lock.
+    function beforeUnlock(uint256 lockId) external view {
+        uint256 outstanding = outstandingByLock[lockId];
+        if (outstanding != 0) revert DebtOutstanding();
+    }
+
+    /// @notice The same guard for a withdrawal or release of the lock.
+    function beforeWithdraw(uint256 lockId) external view {
+        uint256 outstanding = outstandingByLock[lockId];
+        if (outstanding != 0) revert DebtOutstanding();
+    }
+
+    function canUnlock(uint256 lockId) external view returns (bool) {
+        return outstandingByLock[lockId] == 0;
+    }
+
+    /// @notice The USDC amount this lock could be financed for at the current
+    ///         configuration, derived from the lock's recorded ETH face and the
+    ///         oracle's ETH/USD price. A view only; no USDC is moved.
+    function maxCreditForLock(uint256 lockId) external view returns (uint256) {
+        if (vault == address(0) || oracle == address(0) || usdcDecimals == 0) {
+            revert NotConfigured();
+        }
+        uint256 faceETH;
+        {
+            uint256[] memory tokenIds;
+            uint256 faceUSD;
+            uint256 lockedAt;
+            uint256 expiresAt;
+            bool active;
+            string memory purpose;
+            (tokenIds, faceETH, faceUSD, lockedAt, expiresAt, active, purpose) =
+                IEWBWhaleVaultBridgeView(vault).getLock(lockId);
+            purpose;
+            if (lockedAt == 0) revert LockNotFound(lockId);
+            if (!active) revert LockNotActive(lockId);
+            if (expiresAt != 0 && expiresAt <= block.timestamp) {
+                revert LockExpired(lockId, expiresAt);
+            }
+            if (tokenIds.length == 0) revert NoTokens(lockId);
+            if (faceETH == 0 || faceUSD == 0) revert ZeroFace(lockId);
+        }
+        uint256 ethUsd = IEWBGorillaOracleBridgeView(oracle).getETHUSDPrice();
+        if (ethUsd == 0) revert OraclePriceZero();
+        return _maxCreditUsdc(faceETH, ethUsd);
+    }
+
+    // ── Internals ────────────────────────────────────────────────────────
+
+    function _requireConfigured() private view {
+        if (
+            vault == address(0) || oracle == address(0) || usdc == address(0)
+                || fundingAddress == address(0)
+        ) revert NotConfigured();
+        if (
+            ltvBps == 0 || ltvBps > 10000 || maxPerLockUsdc == 0 || termSeconds == 0
+                || usdcDecimals == 0 || usdcDecimals > 24
+        ) revert NotConfigured();
+    }
+
+    function _value(uint256 lockId)
+        private
+        view
+        returns (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd)
+    {
+        uint256[] memory tokenIds;
+        {
+            uint256 lockedAt;
+            uint256 expiresAt;
+            bool active;
+            string memory purpose;
+            (tokenIds, faceETH, faceUSD, lockedAt, expiresAt, active, purpose) =
+                IEWBWhaleVaultBridgeView(vault).getLock(lockId);
+            purpose;
+            if (lockedAt == 0) revert LockNotFound(lockId);
+            if (!active) revert LockNotActive(lockId);
+            if (expiresAt != 0 && expiresAt <= block.timestamp) {
+                revert LockExpired(lockId, expiresAt);
+            }
+        }
+        if (tokenIds.length == 0) revert NoTokens(lockId);
+        if (faceETH == 0 || faceUSD == 0) revert ZeroFace(lockId);
+
+        {
+            address vaultOracle = IEWBWhaleVaultBridgeView(vault).oracle();
+            if (vaultOracle != oracle) revert VaultOracleMismatch(vaultOracle, oracle);
+        }
+
+        floorETH = IEWBGorillaOracleBridgeView(oracle).getFloorPriceETH();
+        if (floorETH == 0) revert OracleFloorZero();
+        ethUsd = IEWBGorillaOracleBridgeView(oracle).getETHUSDPrice();
+        if (ethUsd == 0) revert OraclePriceZero();
+
+        if (IEWBGorillaOracleBridgeView(oracle).useManualFloor()) {
+            uint256 setAt = IEWBGorillaOracleBridgeView(oracle).manualFloorSetAt();
+            uint256 maxAge = IEWBGorillaOracleBridgeView(oracle).manualFloorMaxAge();
+            if (
+                setAt == 0 || maxAge == 0 || block.timestamp < setAt
+                    || block.timestamp - setAt > maxAge
+            ) revert OracleFloorStale(setAt, maxAge);
+        }
+
+        {
+            uint256 perTokenFaceETH = faceETH / tokenIds.length;
+            uint256 diff = perTokenFaceETH > floorETH
+                ? perTokenFaceETH - floorETH
+                : floorETH - perTokenFaceETH;
+            if (diff * 10000 > floorETH * maxDeviationBps) {
+                revert PriceDeviation(perTokenFaceETH, floorETH, maxDeviationBps);
+            }
+        }
+    }
+
+    /// @dev The payment part of `finance`, kept separate to keep the stack
+    ///      shallow: every check runs before any USDC leaves the funding address.
+    function _draw(uint256 lockId, address borrower, uint256 principalUsdc)
+        private
+        returns (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd)
+    {
+        (faceETH, faceUSD, floorETH, ethUsd) = _value(lockId);
+
+        {
+            uint256 maxCreditUsdc = _maxCreditUsdc(faceETH, ethUsd);
+            if (principalUsdc > maxCreditUsdc) revert AboveLtv(principalUsdc, maxCreditUsdc);
+        }
+        if (principalUsdc > maxPerLockUsdc) {
+            revert AbovePerLockCap(principalUsdc, maxPerLockUsdc);
+        }
+
+        {
+            uint256 facilityBalance = IERC20BridgeView(usdc).balanceOf(fundingAddress);
+            if (facilityBalance < principalUsdc) {
+                revert InsufficientFacilityUsdc(principalUsdc, facilityBalance);
+            }
+        }
+
+        {
+            uint256 beforeBorrower = IERC20BridgeView(usdc).balanceOf(borrower);
+            if (!IERC20BridgeView(usdc).transferFrom(fundingAddress, borrower, principalUsdc)) {
+                revert UsdcTransferFailed();
+            }
+            uint256 afterBorrower = IERC20BridgeView(usdc).balanceOf(borrower);
+            if (afterBorrower != beforeBorrower + principalUsdc) {
+                revert UsdcTransferMismatch(beforeBorrower, afterBorrower, principalUsdc);
+            }
+        }
+    }
+
+    /// @dev USD is taken at 18 decimals from ETH wei and the oracle's 18-decimal
+    ///      ETH/USD price, then converted to USDC base units at usdcDecimals.
+    function _maxCreditUsdc(uint256 faceETH, uint256 ethUsd)
+        private
+        view
+        returns (uint256)
+    {
+        uint256 usd18 = (faceETH * ethUsd) / 1e18;
+        return (usd18 * ltvBps * (uint256(10) ** usdcDecimals)) / (10000 * 1e18);
+    }
+
+    function _repay(uint256 loanId, address payer, uint256 amountUsdc) private {
+        Loan storage loan = loans[loanId];
+        if (loan.lockId == 0) revert LoanNotFound(loanId);
+        if (loan.closed) revert LoanClosed(loanId);
+        if (amountUsdc == 0) revert ZeroRepay();
+        if (amountUsdc > loan.outstandingUsdc) {
+            revert AboveOutstanding(amountUsdc, loan.outstandingUsdc);
+        }
+
+        uint256 beforeFunding = IERC20BridgeView(usdc).balanceOf(fundingAddress);
+        if (!IERC20BridgeView(usdc).transferFrom(payer, fundingAddress, amountUsdc)) {
+            revert UsdcTransferFailed();
+        }
+        uint256 afterFunding = IERC20BridgeView(usdc).balanceOf(fundingAddress);
+        if (afterFunding != beforeFunding + amountUsdc) {
+            revert UsdcTransferMismatch(beforeFunding, afterFunding, amountUsdc);
+        }
+
+        bool recovered = loan.defaulted;
+        if (recovered) loan.recoveredUsdc += amountUsdc;
+        else loan.repaidUsdc += amountUsdc;
+        loan.outstandingUsdc -= amountUsdc;
+        outstandingByLock[loan.lockId] -= amountUsdc;
+        totalOutstandingUsdc -= amountUsdc;
+        if (recovered) totalRecoveredUsdc += amountUsdc;
+        else totalRepaidUsdc += amountUsdc;
+
+        emit Repaid(loanId, loan.lockId, payer, amountUsdc, loan.outstandingUsdc, recovered);
+
+        if (loan.outstandingUsdc == 0) {
+            loan.closed = true;
+            emit LoanClosed(loanId, loan.lockId);
+        }
+    }
+}
