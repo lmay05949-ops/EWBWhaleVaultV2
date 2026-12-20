@@ -5,13 +5,13 @@ deployments; they are not a deployment and authorise no transaction. No wallet
 is connected and nothing is signed or sent.
 
 The four fresh contracts are source and tests only (Forge 113/113 on commit
-`b612090`, job `156308227371`, Mainnet fork block 26673042). The existing
-verified vault `0x7048…07529` and bridge `0xb414…BA57` are **not** substituted
-for them.
+`aa9c999`, job `156313290406`, Mainnet fork block 26673117; source baseline
+`b612090`). The existing verified vault `0x7048…07529` and bridge
+`0xb414…BA57` are **not** substituted for them.
 
 Executable deployment: `script/DeployFresh.s.sol` deploys the four contracts in
 the order below, sets the tier floors and wires them. Dry run verified in
-preflight job `156308227670` (no key, no transaction). Commands:
+preflight job `156313290444` (no key, no transaction). Commands:
 
 - Dry run: `EWB_SIMULATE_FUND=true forge script script/DeployFresh.s.sol:DeployFresh --rpc-url <RPC_URL> --sender 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf -vv`
 - Real run (writes to Mainnet; sender must be the administrator and funded):
@@ -137,8 +137,8 @@ Before the first `finance` call:
 
 ## 5. Gas funding for the deployment wallet
 
-Read-only preflight, job `156308227670` (commit `b612090`), at Mainnet block
-`26673041`, gas price 70,550,979 wei (~0.0706 gwei):
+Read-only preflight, job `156313290444` (commit `aa9c999`), at Mainnet block
+`26673116`, gas price 72,095,424 wei (~0.0721 gwei):
 
 | Deployment | `eth_estimateGas` (creation) |
 | --- | ---: |
@@ -148,15 +148,16 @@ Read-only preflight, job `156308227670` (commit `b612090`), at Mainnet block
 | `EWBCreditBridge` (tiered-oracle fix) | 3,101,532 |
 | **Total** | **8,146,332** |
 
-At that gas price the four deployments cost **574,731,697,859,028 wei
-(0.000574732 ETH)**. The administrator wallet held **193,226,908,279,146 wei
-(0.000193227 ETH)** at the same block — a **shortfall of 381,504,789,579,882
-wei (0.000381505 ETH)** for the four deployments alone. The deployment script
+At that gas price the four deployments cost **587,313,259,584,768 wei
+(0.000587313 ETH)**. The administrator wallet held **193,226,908,279,146 wei
+(0.000193227 ETH)** at the same block — a **shortfall of 394,086,351,305,622
+wei (0.000394086 ETH)** for the four deployments alone. The deployment script
 dry run (`script/DeployFresh.s.sol`, four deployments plus all configuration
-calls) estimated **11,196,269 gas** and **0.001585964849802648 ETH** required
-at a max fee of 0.141651192 gwei. Fund the deployment wallet (about 0.0016 ETH
-covers the script's deployments and configuration at those estimates) before
-sending the first deployment; no USDC is spent on gas.
+calls, cap 100,000 USDC) estimated **11,239,387 gas** and
+**0.001631215293401597 ETH** required at a max fee of 0.145133831 gwei. Fund
+the deployment wallet (about 0.0017 ETH covers the script's deployments and
+configuration at those estimates) before sending the first deployment; no USDC
+is spent on gas.
 
 ## 6. After each transaction
 
@@ -174,10 +175,10 @@ Record the transaction hash, block, status and from/to, then re-read:
 
 ## 7. Preflight readings (recorded)
 
-Read-only preflight job `156308227670`, commit `b612090`, Mainnet block
-**26673041**, timestamp **1797787187**, chain id 1, 0 failures. No wallet, no
+Read-only preflight job `156313290444`, commit `aa9c999`, Mainnet block
+**26673116**, timestamp **1797788087**, chain id 1, 0 failures. No wallet, no
 key, no transaction; the deployment script dry run in the same job simulated
-successfully.
+successfully (cap 100,000 USDC, deviation 500 explicit, funding skipped).
 
 - Fixed contracts have code: registry `0x0000…5758` (571 bytes), collection
   `0x0c06…e3A4` (12,260 bytes), WETH `0xC02a…6Cc2` (3,124 bytes), USDC
@@ -216,12 +217,12 @@ successfully.
   - `EWBFloorOracleFresh` `0xFa12db4D7bB6b83e9B340FDE4a9A7281787a22D6`,
   - `EWBWhaleVaultFresh` `0xD0f26c26D259F546F0366c4a413Dc377577B6288`,
   - `EWBCreditBridge` `0xb84F3d5255d7a6a4cC627672Fc3AeE7E05fB0C99`.
-  Dry-run estimate: 11,196,269 gas; required 0.001585964849802648 ETH at max
-  fee 0.141651192 gwei (see §5 for the shortfall against the wallet).
+  Dry-run estimate: 11,239,387 gas; required 0.001631215293401597 ETH at max
+  fee 0.145133831 gwei (see §5 for the shortfall against the wallet).
 
-- Gas estimates and deployer cover: see §5 (block 26673041, gas price
-  70,550,979 wei, total 8,146,332 gas for the four creations, shortfall
-  0.000381505 ETH; script dry run 11,196,269 gas and 0.001585964849802648 ETH
+- Gas estimates and deployer cover: see §5 (block 26673116, gas price
+  72,095,424 wei, total 8,146,332 gas for the four creations, shortfall
+  0.000394086 ETH; script dry run 11,239,387 gas and 0.001631215293401597 ETH
   including configuration). The oracle and vault estimates used placeholder
   constructor arguments that have code (the live oracle `0x5a82…1bEe`; WETH
   for the implementation) — gas only, not the deployment arguments; real
@@ -253,8 +254,8 @@ The existing verified route (context only): `0x7048…7529` owner `0xc82A…46cf
    defaults and are set explicitly by the script; max deviation 500 bps (5%) is
    set explicitly by the script and checked in post-deployment verification.
 3. **Gas funding**: the deployment wallet must hold enough ETH (it is short
-   0.000381505 ETH for the four creations at block 26673041; the script dry
-   run estimates 0.001585964849802648 ETH for the four creations plus
+   0.000394086 ETH for the four creations at block 26673116; the script dry
+   run estimates 0.001631215293401597 ETH for the four creations plus
    configuration).
 4. **Review**: the exact constructor arguments and the four creation bytecodes
    above must be reviewed and each transaction simulated before signing;

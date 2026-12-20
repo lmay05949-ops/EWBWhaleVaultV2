@@ -8,36 +8,34 @@ are unchanged.
 
 ## 0. Test report
 
-- Verified code commit: **`b612090`** on `main` (chain `fe0c296` → … →
-  `dadd50e` → `25e0e14` → `353d040` → `b612090`). This commit carries the
-  fresh-oracle/bridge interface fix, the executable deploy script and the
-  end-to-end finance tests.
+- Verified code commit: **`aa9c999`** on `main` (the source baseline
+  `b612090` plus the deploy-script/preflight hardening; no contract Solidity
+  changed after `b612090`).
 - GitHub Actions run: **Forge tests passed — 113 of 113 tests, 0 failed, 0
-  skipped**, job `156308227371`, on a Mainnet fork at block **26673042**
-  (`FORK_RPC_URL` set; fork tests were not skipped).
-- Suites in that run: `EWBTokenBoundAccountTest` 6, `EWBCreditBridgeTest` 40,
-  `ForkTwoLocksTest` 6, `ThreeRightsRemediationTest` 29,
-  `EWBFinanceIntegrationTest` 8, `EWB6551Test` 11,
-  `ThreeRightsForkRemediationTest` 3, `EWBDrawdownDelegateeForkTest` 10.
-- The eight integration tests use the **real** `EWBFloorOracleFresh`,
-  `EWBWhaleVaultFresh` and `EWBCreditBridge` together (only the collection,
-  registry, WETH, USDC and Chainlink feed are mocked) and passed:
-  `testFinanceTier0Reads315FloorMovesUsdcAndRecordsLoan`,
-  `testFinanceTier1Reads22FloorAndEnforcesLtv`,
-  `testFinanceRevertsOnStaleTierFloor`,
-  `testFinanceRevertsOnMissingTierFloor`,
-  `testFinanceRevertsWithAnOracleMissingBothInterfaces`,
-  `testFinanceRefusesSecondOpenLoanAndAllowsNextRoundAfterRepay`,
-  `testSeparateLocksFinancedSeparatelyAndUnlockGuarded`,
-  `testOwnerPermissionsOnTheRealStack`.
-- Preflight on the same commit: job `156308227670`, block **26673041**,
-  timestamp **1797787187**, 0 failures, including a successful dry run of
-  `script/DeployFresh.s.sol` (no key, no transaction).
-- The fork is a simulation: nothing was broadcast. The job also printed these
-  creation-bytecode hashes for the existing contracts:
-  `EWBTokenBoundAccount 7f45c44d…02ac6`, `EWBDrawdownDelegatee f8800e8e…6bf40`,
-  `EWBRingFence6551 dfcf42a6…6f0964`. The remediation hashes are in
-  `DEPLOYMENT-MANIFEST.md` §7 (bridge now `ed107479…706e1`, 13,649 bytes).
+  skipped**, job `156313290406`, on a Mainnet fork at block **26673117**.
+- Preflight on the same commit: job `156313290444`, block **26673116**,
+  timestamp **1797788087**, 0 failures; the deployment script dry run passed
+  with `EWB_MAX_PER_LOCK_USDC=100000000000` (100,000 USDC), explicit
+  `EWB_MAX_DEVIATION_BPS=500`, LTV 3000, term 365 days, and funding skipped
+  (emitted `Skipped`). Dry-run estimate: 11,239,387 gas, 0.001631215293401597
+  ETH required at max fee 0.145133831 gwei; predicted addresses unchanged
+  (`0xCe3f…f0FC`, `0xFa12…22D6`, `0xD0f2…6288`, `0xb84F…0C99`).
+  Creation gas at block 26673116: 8,146,332 total (shortfall 0.000394086 ETH
+  against the wallet).
+
+## 3d. Adviser operational notes — addressed in `aa9c999`
+
+| Note | Change |
+| --- | --- |
+| Funding address skipped if unset | Kept optional for the four deployments but explicit: the script emits `Skipped("fundingAddress: setFundingAddress before finance")`; the bridge cannot finance until it is set. Pending: the owner names the funding address. |
+| Script defaulted the per-lock cap to 200,000 USDC | `EWB_MAX_PER_LOCK_USDC` now has **no default**: the script reverts `MissingConfig` unless it is supplied; the owner approves the value (CI dry run uses 100,000 USDC). |
+| Max deviation not set explicitly | The script now calls `setMaxDeviationBps` with `EWB_MAX_DEVIATION_BPS` (default 500, validated 1–10000) and emits `Configured("maxDeviationBps", …)`; the preflight compares the deployed `maxDeviationBps`, `ltvBps`, `maxPerLockUsdc` and `termSeconds` against the approved expectations once `BRIDGE_ADDRESS` is supplied. |
+
+## 0a. Earlier verified runs
+
+- `b612090`: Forge 113/113 (job `156308227371`, fork block 26673042) — the
+  source baseline with the fresh-oracle/bridge fix, 8 integration tests and the
+  deploy script. Preflight + dry run: job `156308227670`, block 26673041.
 
 ## 1. What each finding now has
 
