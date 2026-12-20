@@ -35,7 +35,7 @@ jobs:
           FUNDING_ADDRESS: ${{ inputs.funding || vars.GO_LIVE_FUNDING_ADDRESS || '' }}
           BORROWER_ADDRESS: ${{ inputs.borrower || vars.GO_LIVE_BORROWER_ADDRESS || '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf' }}
           ORACLE_ADDRESS: ${{ vars.GO_LIVE_ORACLE_ADDRESS || '0x5a82a37899219f58cBd21D7F1873554eb5A21bEe' }}
-          EXPECT_LTV_BPS: ${{ vars.GO_LIVE_EXPECT_LTV_BPS || '8200' }}
+          EXPECT_LTV_BPS: ${{ vars.GO_LIVE_EXPECT_LTV_BPS || '8100' }}
           EXPECT_MAX_DEVIATION_BPS: ${{ vars.GO_LIVE_EXPECT_MAX_DEVIATION_BPS || '500' }}
           EXPECT_MAX_PER_LOCK_USDC: ${{ vars.GO_LIVE_EXPECT_MAX_PER_LOCK_USDC || '100000000000' }}
           EXPECT_TERM_SECONDS: ${{ vars.GO_LIVE_EXPECT_TERM_SECONDS || '31536000' }}
@@ -49,7 +49,7 @@ jobs:
           RPC_URL: https://ethereum-rpc.publicnode.com
           EWB_SIMULATE_FUND: "true"
           EWB_ORACLE_FEED: "0x5f4eC3Df9cbd43714fe2740f5e3616155c5b8419"
-          EWB_LTV_BPS: "8200"
+          EWB_LTV_BPS: "8100"
           EWB_MAX_DEVIATION_BPS: "500"
           EWB_MAX_PER_LOCK_USDC: "100000000000"
           EWB_TERM_SECONDS: "31536000"

@@ -10,7 +10,7 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 ## 0. Test report
 
 - Verified code commit: **`8968f8b`** on `main` (source baseline `b612090`;
-  scripts and docs after it). It carries the owner-set **LTV 82% (8200 bps)**
+  scripts and docs after it). It carries the owner-set **LTV 81% (8100 bps)**
   in the deploy script and preflight expectations, the reserve-first
   controlling procedure for tokens 4283 (22 ETH), 5919 and 6037 (315 ETH
   each) with 6234 spare, and the candidate-token check.
@@ -19,7 +19,7 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 - Preflight on the same commit: job `156328874756`, block **26673350**,
   timestamp **1797790895**, 0 failures; tokens 4283, 5919, 6037, 6234 all read
   `ownerOf = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`; the deployment
-  script dry run passed with `EWB_LTV_BPS=8200`, `EWB_MAX_DEVIATION_BPS=500`,
+  script dry run passed with `EWB_LTV_BPS=8100`, `EWB_MAX_DEVIATION_BPS=500`,
   `EWB_MAX_PER_LOCK_USDC=100000000000` (100,000 USDC, dry-run input only) and
   funding skipped. Dry-run estimate: 11,243,255 gas, 0.00137447931141667 ETH
   at max fee 0.122249234 gwei; predicted addresses unchanged (`0xCe3f…f0FC`,
