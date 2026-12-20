@@ -23,6 +23,10 @@ VAULT_ADDRESS="${VAULT_ADDRESS:-}"
 BRIDGE_ADDRESS="${BRIDGE_ADDRESS:-}"
 FUNDING_ADDRESS="${FUNDING_ADDRESS:-}"
 BORROWER_ADDRESS="${BORROWER_ADDRESS:-}"
+EXPECT_LTV_BPS="${EXPECT_LTV_BPS:-}"
+EXPECT_MAX_PER_LOCK_USDC="${EXPECT_MAX_PER_LOCK_USDC:-}"
+EXPECT_TERM_SECONDS="${EXPECT_TERM_SECONDS:-}"
+EXPECT_MAX_DEVIATION_BPS="${EXPECT_MAX_DEVIATION_BPS:-}"
 
 OLD_VAULT="0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529"
 OLD_BRIDGE="0xb4145e014A8338531f136FE73ECFed0dd452BA57"
@@ -105,6 +109,14 @@ check_dec() { # label raw expected
         pass "$1 = $3"
     else
         fail "$1 = $actual (expected $3)"
+    fi
+}
+
+check_equal() { # label actual expected
+    if [[ "$2" == "$3" ]]; then
+        pass "$1 = $3"
+    else
+        fail "$1 = $2 (expected $3)"
     fi
 }
 
@@ -232,10 +244,26 @@ else
         check_addr "bridge.oracle()" "$(read_call "$BRIDGE_ADDRESS" 'oracle()(address)')" "$ORACLE"
         check_addr "bridge.usdc()" "$(read_call "$BRIDGE_ADDRESS" 'usdc()(address)')" "$USDC"
         info "bridge.fundingAddress() = $(word_to_addr "$(read_call "$BRIDGE_ADDRESS" 'fundingAddress()(address)')")"
-        info "bridge.ltvBps() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'ltvBps()(uint256)')")"
-        info "bridge.maxPerLockUsdc() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'maxPerLockUsdc()(uint256)')")"
-        info "bridge.termSeconds() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'termSeconds()(uint256)')")"
-        info "bridge.maxDeviationBps() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'maxDeviationBps()(uint256)')")"
+        BRIDGE_LTV=$(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'ltvBps()(uint256)')")
+        BRIDGE_CAP=$(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'maxPerLockUsdc()(uint256)')")
+        BRIDGE_TERM=$(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'termSeconds()(uint256)')")
+        BRIDGE_DEV=$(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'maxDeviationBps()(uint256)')")
+        info "bridge.ltvBps() = $BRIDGE_LTV"
+        info "bridge.maxPerLockUsdc() = $BRIDGE_CAP"
+        info "bridge.termSeconds() = $BRIDGE_TERM"
+        info "bridge.maxDeviationBps() = $BRIDGE_DEV"
+        if [[ -n "$EXPECT_LTV_BPS" ]]; then
+            check_equal "bridge.ltvBps() matches approved value" "$BRIDGE_LTV" "$EXPECT_LTV_BPS"
+        fi
+        if [[ -n "$EXPECT_MAX_PER_LOCK_USDC" ]]; then
+            check_equal "bridge.maxPerLockUsdc() matches approved value" "$BRIDGE_CAP" "$EXPECT_MAX_PER_LOCK_USDC"
+        fi
+        if [[ -n "$EXPECT_TERM_SECONDS" ]]; then
+            check_equal "bridge.termSeconds() matches approved value" "$BRIDGE_TERM" "$EXPECT_TERM_SECONDS"
+        fi
+        if [[ -n "$EXPECT_MAX_DEVIATION_BPS" ]]; then
+            check_equal "bridge.maxDeviationBps() matches approved value" "$BRIDGE_DEV" "$EXPECT_MAX_DEVIATION_BPS"
+        fi
         info "bridge.paused() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'paused()(bool)')")"
         info "bridge.owner() = $(word_to_addr "$(read_call "$BRIDGE_ADDRESS" 'owner()(address)')")"
     fi

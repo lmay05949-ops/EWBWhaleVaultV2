@@ -16,11 +16,23 @@ preflight job `156308227670` (no key, no transaction). Commands:
 - Dry run: `EWB_SIMULATE_FUND=true forge script script/DeployFresh.s.sol:DeployFresh --rpc-url <RPC_URL> --sender 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf -vv`
 - Real run (writes to Mainnet; sender must be the administrator and funded):
   `forge script script/DeployFresh.s.sol:DeployFresh --rpc-url <RPC_URL> --private-key $KEY --broadcast`
-  with optional env `EWB_FUNDING_ADDRESS`, `EWB_LTV_BPS` (default 3000),
-  `EWB_MAX_PER_LOCK_USDC` (default 200000e6), `EWB_TERM_SECONDS` (default
-  365 days), `EWB_ORACLE_FEED` (default the recorded Chainlink feed). The
-  script checks `block.chainid == 1` and, outside simulation, that the sender
-  is the administrator.
+  with env `EWB_MAX_PER_LOCK_USDC` (**required — no default**, an
+  owner-approved lending parameter), and optional `EWB_FUNDING_ADDRESS`
+  (if unset the script emits `Skipped` and the bridge cannot finance until
+  `setFundingAddress` is called), `EWB_LTV_BPS` (3000), `EWB_MAX_DEVIATION_BPS`
+  (500, set explicitly by the script), `EWB_TERM_SECONDS` (365 days),
+  `EWB_ORACLE_FEED` (recorded Chainlink feed). The script checks
+  `block.chainid == 1` and, outside simulation, that the sender is the
+  administrator; it validates each parameter (LTV 1–10000, deviation 1–10000,
+  term > 0, cap > 0). The CI dry run supplies cap 100,000 USDC
+  (`100000000000`) as its input; the value used on a real run is the owner's
+  approved value.
+
+After deployment the preflight checks the exact configured values against the
+approved expectations (`EXPECT_LTV_BPS`, `EXPECT_MAX_PER_LOCK_USDC`,
+`EXPECT_TERM_SECONDS`, `EXPECT_MAX_DEVIATION_BPS`, defaulting in CI to 3000 /
+100000000000 / 31536000 / 500): each prints PASS or FAIL once
+`BRIDGE_ADDRESS` is supplied.
 
 Bridge/oracle interface: `EWBCreditBridge` detects the fresh tiered oracle by
 its `TIER_COUNT()` getter and prices each token against its own tier floor
@@ -61,12 +73,14 @@ implementation)` — constructor argument is #1's address.
      reads `bridge.whaleVault()`, which returns `vault`.
    - `setOracle(freshOracle)`, `setUsdc(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48)`,
      `setFundingAddress(FUNDING)` (owner-supplied; see §4).
-   - `setMaxPerLockUsdc(amount agreed, > 0)` — the repo default is unset (0),
-     and `finance` reverts `NotConfigured` while it is 0; choose and confirm
-     the per-loan cap (for example `100_000e6` = 100,000 USDC).
-   - `setLtvBps(3000)` (constructor default; discretionary — confirm),
-     `setTermSeconds(365 days)` (default; confirm),
-     `setMaxDeviationBps(500)` (default; confirm).
+   - `setMaxPerLockUsdc(amount agreed, > 0)` — the bridge default is unset
+     (0), and `finance` reverts `NotConfigured` while it is 0; the deploy
+     script has **no default** and requires `EWB_MAX_PER_LOCK_USDC` (owner
+     approves 100,000 or 200,000 USDC).
+   - `setLtvBps(3000)` (constructor default; set explicitly by the script),
+     `setTermSeconds(365 days)` (default; set explicitly by the script),
+     `setMaxDeviationBps(500)` (5%; set explicitly by the script and asserted
+     against the approved expectation by the preflight).
    - All of these are owner-only and refused while USDC is outstanding.
 3. **Fresh vault** (`EWBWhaleVaultFresh`, owner = administrator constant):
    - `setCreditBridge(bridge)` — one-time; requires the bridge to be a contract
@@ -228,13 +242,21 @@ The existing verified route (context only): `0x7048…7529` owner `0xc82A…46cf
 
 ## 8. What still blocks the first transaction
 
-1. A funding address must be named (`FUNDING`) and its USDC balance and
-   allowance to the bridge read and confirmed.
-2. `maxPerLockUsdc`, the LTV, term and approved loan principals must be
-   confirmed by the owner.
-3. The deployment wallet must hold enough ETH (it is short 0.000381505 ETH for
-   the four creations at block 26673041; the script dry run estimates
-   0.001585964849802648 ETH for the four creations plus configuration).
-4. The exact constructor arguments and the four creation bytecodes above must be
-   reviewed and each transaction simulated before signing; nothing is signed or
-   sent until then.
+1. **Funding address decision (owner)**: name `FUNDING`, set it with
+   `setFundingAddress` (or by the script's `EWB_FUNDING_ADDRESS`), and read its
+   USDC balance and allowance to the bridge. The administrator wallet is not
+   assumed to be the liquidity provider.
+2. **Per-lock cap decision (owner)**: the script has **no default** for
+   `EWB_MAX_PER_LOCK_USDC`; the owner approves either 100,000 USDC
+   (`100000000000`) or 200,000 USDC (`200000000000`), or another value. CI's
+   dry run uses 100,000 USDC. LTV 3000 bps and term 365 days are constructor
+   defaults and are set explicitly by the script; max deviation 500 bps (5%) is
+   set explicitly by the script and checked in post-deployment verification.
+3. **Gas funding**: the deployment wallet must hold enough ETH (it is short
+   0.000381505 ETH for the four creations at block 26673041; the script dry
+   run estimates 0.001585964849802648 ETH for the four creations plus
+   configuration).
+4. **Review**: the exact constructor arguments and the four creation bytecodes
+   above must be reviewed and each transaction simulated before signing;
+   nothing is signed or sent until then, and no guessed token ID is reserved,
+   bound or locked.

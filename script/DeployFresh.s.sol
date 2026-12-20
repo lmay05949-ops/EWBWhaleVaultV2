@@ -36,9 +36,12 @@ interface VmDeploy {
 ///      wallet in a real run (the vault and oracle owners are that constant,
 ///      and the bridge's owner is its deployer). Environment:
 ///      - EWB_ORACLE_FEED        Chainlink ETH/USD feed, default recorded one
-///      - EWB_FUNDING_ADDRESS    USDC funding address; if unset, skipped
+///      - EWB_FUNDING_ADDRESS    USDC funding address; if unset, skipped and
+///                               the bridge cannot finance until it is set
 ///      - EWB_LTV_BPS            bridge LTV, default 3000
-///      - EWB_MAX_PER_LOCK_USDC  bridge per-lock cap, default 200,000 USDC
+///      - EWB_MAX_DEVIATION_BPS  bridge max deviation, default 500 (5%)
+///      - EWB_MAX_PER_LOCK_USDC  bridge per-lock cap; REQUIRED, no default
+///                               (it is an owner-approved lending parameter)
 ///      - EWB_TERM_SECONDS       bridge loan term, default 365 days
 ///      - EWB_SIMULATE_FUND      true only for a simulation dry run: deals
 ///                               the sender 1 ETH so the dry run can simulate;
@@ -60,6 +63,8 @@ contract DeployFresh {
 
     error WrongChain(uint256 chainId);
     error NotAdministrator(address sender);
+    error MissingConfig(string name);
+    error InvalidConfig(string name, uint256 value);
 
     function run()
         external
@@ -76,8 +81,18 @@ contract DeployFresh {
         address feed = vm.envOr("EWB_ORACLE_FEED", CHAINLINK_ETH_USD);
         address funding = vm.envOr("EWB_FUNDING_ADDRESS", address(0));
         uint256 ltvBps = vm.envOr("EWB_LTV_BPS", uint256(3000));
-        uint256 maxPerLockUsdc = vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(200_000e6));
+        uint256 maxDeviationBps = vm.envOr("EWB_MAX_DEVIATION_BPS", uint256(500));
         uint256 termSeconds = vm.envOr("EWB_TERM_SECONDS", uint256(365 days));
+        uint256 maxPerLockUsdc = vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(0));
+
+        // The per-lock cap is a lending parameter the owner approves: it has
+        // no default and must be supplied explicitly.
+        if (maxPerLockUsdc == 0) revert MissingConfig("EWB_MAX_PER_LOCK_USDC");
+        if (ltvBps == 0 || ltvBps > 10000) revert InvalidConfig("EWB_LTV_BPS", ltvBps);
+        if (maxDeviationBps == 0 || maxDeviationBps > 10000) {
+            revert InvalidConfig("EWB_MAX_DEVIATION_BPS", maxDeviationBps);
+        }
+        if (termSeconds == 0) revert InvalidConfig("EWB_TERM_SECONDS", termSeconds);
 
         vm.startBroadcast();
 
@@ -108,10 +123,12 @@ contract DeployFresh {
             creditBridge.setFundingAddress(funding);
             emit Configured("fundingAddress", uint256(uint160(funding)));
         } else {
-            emit Skipped("fundingAddress");
+            emit Skipped("fundingAddress: setFundingAddress before finance");
         }
         creditBridge.setLtvBps(ltvBps);
         emit Configured("ltvBps", ltvBps);
+        creditBridge.setMaxDeviationBps(maxDeviationBps);
+        emit Configured("maxDeviationBps", maxDeviationBps);
         creditBridge.setMaxPerLockUsdc(maxPerLockUsdc);
         emit Configured("maxPerLockUsdc", maxPerLockUsdc);
         creditBridge.setTermSeconds(termSeconds);
