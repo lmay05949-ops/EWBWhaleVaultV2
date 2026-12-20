@@ -307,47 +307,67 @@ contract EWBFinanceIntegrationTest {
 
     function testFinanceTier0Reads315FloorMovesUsdcAndRecordsLoan() public {
         uint256 lockId = _lockRight(1001, 0);
-
-        uint256 expected = _maxCredit(315 ether);
         require(
-            bridge.maxCreditForLock(lockId) == expected,
+            bridge.maxCreditForLock(lockId) == _maxCredit(315 ether),
             "tier 0 max credit does not use the 315 ETH floor"
         );
 
+        uint256 loanId = _financeAndCheckTransfer(lockId, 100_000e6);
+        require(loanId == 1, "loan id");
+        _requireLoanAmounts(loanId, lockId, 100_000e6);
+        _requireLoanTerms(loanId, 315 ether);
+        require(bridge.outstandingDebt(lockId) == 100_000e6, "outstanding by lock");
+        require(bridge.deployedForLock(lockId) > 0, "deployed ETH record");
+        require(bridge.requiredFaceETH(lockId) > 0, "required face record");
+    }
+
+    function _financeAndCheckTransfer(uint256 lockId, uint256 principal)
+        private
+        returns (uint256 loanId)
+    {
         uint256 borrowerBefore = FinMockUSDC(USDC).balanceOf(BORROWER);
         uint256 fundingBefore = FinMockUSDC(USDC).balanceOf(FUNDING);
-        uint256 loanId = bridge.finance(lockId, BORROWER, 100_000e6);
-        require(loanId == 1, "loan id");
+        loanId = bridge.finance(lockId, BORROWER, principal);
         require(
-            FinMockUSDC(USDC).balanceOf(BORROWER) == borrowerBefore + 100_000e6,
+            FinMockUSDC(USDC).balanceOf(BORROWER) == borrowerBefore + principal,
             "borrower did not receive USDC"
         );
         require(
-            FinMockUSDC(USDC).balanceOf(FUNDING) == fundingBefore - 100_000e6,
+            FinMockUSDC(USDC).balanceOf(FUNDING) == fundingBefore - principal,
             "funding address was not debited"
         );
+    }
 
+    function _requireLoanAmounts(uint256 loanId, uint256 lockId, uint256 principal)
+        private
+        view
+    {
         (
             uint256 lockOfLoan,
             address borrower,
-            uint256 principal,
+            uint256 principalUsdc,
             uint256 outstanding,
             uint256 repaid,
             uint256 recovered,
             uint256 writtenOff
         ) = bridge.loanSummary(loanId);
         require(lockOfLoan == lockId && borrower == BORROWER, "loan record");
-        require(principal == 100_000e6 && outstanding == 100_000e6, "loan amounts");
+        require(principalUsdc == principal && outstanding == principal, "loan amounts");
         require(repaid == 0 && recovered == 0 && writtenOff == 0, "loan payment fields");
+    }
 
-        (uint256 faceETH, uint256 faceUSD, uint256 fundedAt, uint256 dueAt, bool closed, bool defaulted) =
-            bridge.loanTerms(loanId);
-        require(faceETH == 315 ether && faceUSD > 0, "loan face snapshot");
+    function _requireLoanTerms(uint256 loanId, uint256 face) private view {
+        (
+            uint256 faceETH,
+            uint256 faceUSD,
+            uint256 fundedAt,
+            uint256 dueAt,
+            bool closed,
+            bool defaulted
+        ) = bridge.loanTerms(loanId);
+        require(faceETH == face && faceUSD > 0, "loan face snapshot");
         require(fundedAt == NOW && dueAt == EXPIRY, "loan dates");
         require(!closed && !defaulted, "loan flags");
-        require(bridge.outstandingDebt(lockId) == 100_000e6, "outstanding by lock");
-        require(bridge.deployedForLock(lockId) > 0, "deployed ETH record");
-        require(bridge.requiredFaceETH(lockId) > 0, "required face record");
     }
 
     function testFinanceTier1Reads22FloorAndEnforcesLtv() public {
