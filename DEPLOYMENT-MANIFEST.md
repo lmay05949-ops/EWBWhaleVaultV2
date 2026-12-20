@@ -103,13 +103,24 @@ Before the first `finance` call:
 
 ## 5. Gas funding for the deployment wallet
 
-The administrator wallet held **0.000193226908279146 ETH** at block 26672930.
-At the preflight's gas price that is not enough for four deployments plus the
-configuration calls — see §7 for the gas estimate and the shortfall. Fund the
-deployment wallet before sending the first deployment; the gas for the
-owner-only configuration calls (about 12 transactions, each roughly 45,000–90,000
-gas) is separate from the contract deployments and must also be covered. No
-USDC is spent on gas.
+Read-only preflight, job `156302486147` (commit `786103e`), at Mainnet block
+`26672957`, gas price 71,320,543 wei (0.0713 gwei):
+
+| Deployment | `eth_estimateGas` (creation) |
+| --- | ---: |
+| `EWBTokenBoundAccount` | 787,299 |
+| `EWBFloorOracleFresh` (arg: the Chainlink feed) | 951,749 |
+| `EWBWhaleVaultFresh` (args: live oracle + WETH as placeholders, see §7) | 3,305,752 |
+| `EWBCreditBridge` | 2,796,452 |
+| **Total** | **7,841,252** |
+
+At that gas price the four deployments cost **559,242,350,439,836 wei
+(0.000559242 ETH)**. The administrator wallet held **193,226,908,279,146 wei
+(0.000193227 ETH)** at the same block — a **shortfall of 366,015,442,160,690
+wei (0.000366015 ETH)** before the first transaction. The owner-only
+configuration calls (about 12 transactions, each roughly 45,000–90,000 gas) are
+on top and are not included in that total. Fund the deployment wallet before
+sending the first deployment; no USDC is spent on gas.
 
 ## 6. After each transaction
 
@@ -127,5 +138,63 @@ Record the transaction hash, block, status and from/to, then re-read:
 
 ## 7. Preflight readings (recorded)
 
-To be filled from the preflight job run recorded below; the preflight is
-read-only (no wallet, no transaction).
+Read-only preflight job `156302486147`, commit `786103e`, Mainnet block
+**26672957**, timestamp **1797786179**, chain id 1, 0 failures. No wallet, no
+key, no transaction.
+
+- Fixed contracts have code: registry `0x0000…5758` (571 bytes), collection
+  `0x0c06…e3A4` (12,260 bytes), WETH `0xC02a…6Cc2` (3,124 bytes), USDC
+  `0xA0b8…eB48` (2,186 bytes), live oracle `0x5a82…1bEe` (6,404 bytes);
+  USDC decimals 6; WETH symbol "WETH".
+- Collection: owner `0xCbe253E5363C13bff96974BDA6fA0cc25D949696`, unpaused,
+  `totalSupply()` 681, `tokenPoolCount()` 9,319.
+- Chainlink ETH/USD feed (read from the live oracle's `ETH_USD_FEED()`):
+  `0x5f4eC3Df9cbd43714FE2740f5e3616155c5b8419`, decimals 8, description
+  "ETH / USD". This is the constructor argument for `EWBFloorOracleFresh`.
+- Live oracle `0x5a82…1bEe` at this block: `getETHUSDPrice()`
+  1545.57 (18 dec), floor 4.29 ETH, `manualFloorSetAt()` 1797585323 (age
+  200,856 s < `manualFloorMaxAge()` 604,800, fresh), `chainlinkMaxAge()` 3600.
+  `getTierFloorETH(0..3)` and `maxManualFloorNoTwap()` read `Unavailable` on
+  the live oracle (no per-tier getters there).
+- Creation-bytecode hashes (sha256 of `forge inspect <file>:<Contract>
+  bytecode`, solc 0.8.19, optimizer 200 runs, `evm_version = cancun`; source
+  identical since Forge passed 105/105 on `7358c5b`):
+
+| Contract | Creation bytecode size | sha256 |
+| --- | ---: | --- |
+| `EWBTokenBoundAccount` | 3,398 bytes | `7f45c44db412e50bcfdb129fd72e87e848706d267a687d112bb26b05cb302ac6` |
+| `EWBFloorOracleFresh` | 4,194 bytes | `fb11d2a5bfa390771484dd588d34746a2f6a767fdacbbbea259a64ec5678427f` |
+| `EWBWhaleVaultFresh` | 15,247 bytes | `076d6906d6ff17c3f64b6dda98327141f5bb03ae2eaf5b88b0f0ecd3d66cfbcf` |
+| `EWBCreditBridge` | 12,248 bytes | `50bb242746b22abc118b4a2a396c28e15783dc6e8f7a593f3b7fd39ebb5346ec` |
+| `EWBBackingVerifier` (optional helper) | 3,140 bytes | `c23ed148fcc29de430265bd8f22f71ba3338fb3dfe1d8cb63311e1b9a71cff1b` |
+
+- Gas estimates and deployer cover: see §5 (block 26672957, gas price
+  71,320,543 wei, total 7,841,252 gas, shortfall 0.000366015 ETH). The
+  oracle and vault estimates used placeholder constructor arguments that have
+  code (the live oracle `0x5a82…1bEe`; WETH for the implementation) — gas
+  only, not the deployment arguments; real addresses are those in §1.
+- Deployer / borrower `0xc82A…46cf` at this block: ETH balance
+  193,226,908,279,146 wei (0.000193227 ETH); USDC balance 1,324,975 base units
+  (1.324975 USDC).
+- Fresh vault, corrected bridge and funding address: **NOT DEPLOYED** (no
+  addresses supplied).
+- Loan-size ceiling at this block's oracle price (a computed bound, not a
+  quote): a 315 ETH face at 3000 bps LTV is at most
+  315 × 1545.57 × 0.30 = 146,056.365 USDC; the 22 ETH face at 3000 bps is at
+  most 10,200.762 USDC, each also subject to `maxPerLockUsdc`.
+
+The existing verified route (context only): `0x7048…7529` owner `0xc82A…46cf`,
+`tiersLocked()` true, `lockCount()` 0, `creditBridge()` `0x6EF4…9D41`;
+`0xb414…BA57` `whaleVault()` `0x2E4C…738D`.
+
+## 8. What still blocks the first transaction
+
+1. A funding address must be named (`FUNDING`) and its USDC balance and
+   allowance to the bridge read and confirmed.
+2. `maxPerLockUsdc`, the LTV, term and approved loan principals must be
+   confirmed by the owner.
+3. The deployment wallet must hold enough ETH (it is short 0.000366015 ETH for
+   the four deployments alone at block 26672957, plus the configuration gas).
+4. The exact constructor arguments and the four creation bytecodes above must be
+   reviewed and each transaction simulated before signing; nothing is signed or
+   sent until then.
