@@ -32,3 +32,15 @@ jobs:
           FUNDING_ADDRESS: ${{ inputs.funding || vars.GO_LIVE_FUNDING_ADDRESS || '' }}
           BORROWER_ADDRESS: ${{ inputs.borrower || vars.GO_LIVE_BORROWER_ADDRESS || '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf' }}
           ORACLE_ADDRESS: ${{ vars.GO_LIVE_ORACLE_ADDRESS || '0x5a82a37899219f58cBd21D7F1873554eb5A21bEe' }}
+      - name: Deployment script dry run (no broadcast, no key)
+        run: |
+          forge script script/DeployFresh.s.sol:DeployFresh \
+            --rpc-url "$RPC_URL" \
+            --sender 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf -vv
+        env:
+          RPC_URL: https://ethereum-rpc.publicnode.com
+          EWB_SIMULATE_FUND: "true"
+          EWB_ORACLE_FEED: "0x5f4eC3Df9cbd43714fe2740f5e3616155c5b8419"
+          EWB_LTV_BPS: "3000"
+          EWB_MAX_PER_LOCK_USDC: "200000000000"
+          EWB_TERM_SECONDS: "31536000"

@@ -52,8 +52,26 @@ interface IEWBWhaleVaultBridgeView {
         );
 
     function oracle() external view returns (address);
+
+    function tokenTiers(uint256 tokenId) external view returns (uint8 tier, bool assigned);
+
+    function calculateFaceValue(uint256[] calldata tokenIds)
+        external
+        view
+        returns (uint256 faceETH, uint256 faceUSD);
 }
 
+/// @notice The fresh tiered oracle (`EWBFloorOracleFresh`): one floor per tier.
+///         Its `TIER_COUNT()` getter is how the bridge recognises it; the old
+///         single-floor oracle does not answer it.
+interface IEWBTieredOracleBridgeView {
+    function TIER_COUNT() external view returns (uint8);
+    function getTierFloorETH(uint8 tier) external view returns (uint256);
+    function getETHUSDPrice() external view returns (uint256);
+}
+
+/// @notice The old single-floor oracle (`EWBGorillaOracle`), kept for the
+///         legacy path when the configured oracle has no `TIER_COUNT()`.
 interface IEWBGorillaOracleBridgeView {
     function getFloorPriceETH() external view returns (uint256);
     function getETHUSDPrice() external view returns (uint256);
@@ -179,6 +197,8 @@ contract EWBCreditBridge {
     error NotDefaulted(uint256 loanId);
     error NotVault();
     error CallbackFaceMismatch(uint256 vaultFaceETH, uint256 callbackFaceETH);
+    error TierNotAssigned(uint256 tokenId);
+    error InvalidTier(uint8 tier);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -601,10 +621,79 @@ contract EWBCreditBridge {
             if (vaultOracle != oracle) revert VaultOracleMismatch(vaultOracle, oracle);
         }
 
-        floorETH = IEWBGorillaOracleBridgeView(oracle).getFloorPriceETH();
-        if (floorETH == 0) revert OracleFloorZero();
+        if (_isTieredOracle()) {
+            floorETH = _tieredFloor(tokenIds);
+        } else {
+            floorETH = _legacyFloor(faceETH, tokenIds.length);
+        }
         ethUsd = IEWBGorillaOracleBridgeView(oracle).getETHUSDPrice();
         if (ethUsd == 0) revert OraclePriceZero();
+    }
+
+    /// @dev True when the wired oracle answers `TIER_COUNT()`: the fresh
+    ///      per-tier oracle. The old single-floor oracle does not.
+    function _isTieredOracle() private view returns (bool) {
+        (bool ok, bytes memory data) =
+            oracle.staticcall(abi.encodeWithSelector(IEWBTieredOracleBridgeView.TIER_COUNT.selector));
+        return ok && data.length >= 32 && abi.decode(data, (uint256)) > 0;
+    }
+
+    /// @dev Fresh tiered oracle path: each token's assigned tier is read from
+    ///      the vault, that tier's floor is read from the fresh oracle, and
+    ///      each token's face is checked against its own tier floor (±5% of
+    ///      the face). A stale or missing floor reverts with the oracle's own
+    ///      reason (`Unavailable()`), never zero. Returns the average floor
+    ///      for the event only.
+    function _tieredFloor(uint256[] memory tokenIds) private view returns (uint256 floorETH) {
+        uint256 n = tokenIds.length;
+        uint256[] memory one = new uint256[](1);
+        uint256 sumFloor;
+        for (uint256 i = 0; i < n; i++) {
+            one[0] = tokenIds[i];
+            sumFloor += _tieredTokenFloor(tokenIds[i], one);
+        }
+        floorETH = sumFloor / n;
+    }
+
+    function _tieredTokenFloor(uint256 tokenId, uint256[] memory one)
+        private
+        view
+        returns (uint256 tierFloor)
+    {
+        (uint8 tier, bool assigned) = IEWBWhaleVaultBridgeView(vault).tokenTiers(tokenId);
+        if (!assigned) revert TierNotAssigned(tokenId);
+        if (tier >= 4) revert InvalidTier(tier);
+
+        (bool ok, bytes memory data) = oracle.staticcall(
+            abi.encodeWithSelector(IEWBTieredOracleBridgeView.getTierFloorETH.selector, tier)
+        );
+        if (!ok) {
+            if (data.length == 0) revert OracleFloorZero();
+            assembly {
+                revert(add(data, 32), mload(data))
+            }
+        }
+        tierFloor = abi.decode(data, (uint256));
+        if (tierFloor == 0) revert OracleFloorZero();
+
+        (uint256 tokenFace,) = IEWBWhaleVaultBridgeView(vault).calculateFaceValue(one);
+        if (tokenFace == 0) revert ZeroFace(tokenId);
+        uint256 diff = tokenFace > tierFloor ? tokenFace - tierFloor : tierFloor - tokenFace;
+        if (diff * 10000 > tokenFace * maxDeviationBps) {
+            revert PriceDeviation(tokenFace, tierFloor, maxDeviationBps);
+        }
+    }
+
+    /// @dev Legacy single-floor oracle path, unchanged: one batch average
+    ///      face within the oracle's ±5% floor deviation, with the old
+    ///      manual-floor freshness read.
+    function _legacyFloor(uint256 faceETH, uint256 tokenCount)
+        private
+        view
+        returns (uint256 floorETH)
+    {
+        floorETH = IEWBGorillaOracleBridgeView(oracle).getFloorPriceETH();
+        if (floorETH == 0) revert OracleFloorZero();
 
         if (IEWBGorillaOracleBridgeView(oracle).useManualFloor()) {
             uint256 setAt = IEWBGorillaOracleBridgeView(oracle).manualFloorSetAt();
@@ -615,14 +704,12 @@ contract EWBCreditBridge {
             ) revert OracleFloorStale(setAt, maxAge);
         }
 
-        {
-            uint256 perTokenFaceETH = faceETH / tokenIds.length;
-            uint256 diff = perTokenFaceETH > floorETH
-                ? perTokenFaceETH - floorETH
-                : floorETH - perTokenFaceETH;
-            if (diff * 10000 > floorETH * maxDeviationBps) {
-                revert PriceDeviation(perTokenFaceETH, floorETH, maxDeviationBps);
-            }
+        uint256 perTokenFaceETH = faceETH / tokenCount;
+        uint256 diff = perTokenFaceETH > floorETH
+            ? perTokenFaceETH - floorETH
+            : floorETH - perTokenFaceETH;
+        if (diff * 10000 > floorETH * maxDeviationBps) {
+            revert PriceDeviation(perTokenFaceETH, floorETH, maxDeviationBps);
         }
     }
 
