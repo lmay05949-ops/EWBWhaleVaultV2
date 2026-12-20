@@ -289,14 +289,18 @@ GAS_KNOWN=1
 estimate_create() { # label initcode
     local label="$1"
     local initcode="$2"
-    local out
+    local payload out
     if [[ -z "$initcode" || "$initcode" == "0x" ]]; then
         info "$label deployment gas estimate = Unavailable"
         GAS_KNOWN=0
         return 0
     fi
-    if out=$(cast estimate --create "$initcode" --from "$DEPLOYER" --rpc-url "$RPC_URL" --block "$BLOCK" 2>/dev/null); then
+    payload=$(printf '{"from":"%s","data":"%s"}' "$DEPLOYER" "$initcode")
+    if out=$(cast rpc eth_estimateGas "$payload" --rpc-url "$RPC_URL" 2>/dev/null); then
         out=$(clean "$out")
+        if [[ "$out" == 0x* ]]; then
+            out=$(cast to-dec "$out" 2>/dev/null || echo "")
+        fi
         if [[ "$out" =~ ^[0-9]+$ ]]; then
             info "$label deployment gas estimate = $out"
             TOTAL_GAS=$((TOTAL_GAS + out))
