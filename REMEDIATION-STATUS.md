@@ -8,34 +8,36 @@ are unchanged.
 
 ## 0. Test report
 
-- Verified code commit: **`7358c5b`** on `main` (the full chain
-  `fe0c296` → `5fa3876` → `32b0fb6` → `cd40a84` → `7358c5b`). This commit
-  is the one that carries the adviser-list fixes in §3b: the AggregatorV3
-  Chainlink validation, the corrected bridge interface, meaningful bridge
-  callbacks and per-right WETH backing enforced before binding.
-- GitHub Actions run: **Forge tests passed — 105 of 105 tests, 0 failed, 0
-  skipped**, job `156290551720`, on a Mainnet fork at block **26672777**
+- Verified code commit: **`b612090`** on `main` (chain `fe0c296` → … →
+  `dadd50e` → `25e0e14` → `353d040` → `b612090`). This commit carries the
+  fresh-oracle/bridge interface fix, the executable deploy script and the
+  end-to-end finance tests.
+- GitHub Actions run: **Forge tests passed — 113 of 113 tests, 0 failed, 0
+  skipped**, job `156308227371`, on a Mainnet fork at block **26673042**
   (`FORK_RPC_URL` set; fork tests were not skipped).
 - Suites in that run: `EWBTokenBoundAccountTest` 6, `EWBCreditBridgeTest` 40,
   `ForkTwoLocksTest` 6, `ThreeRightsRemediationTest` 29,
-  `EWB6551Test` 11, `ThreeRightsForkRemediationTest` 3,
-  `EWBDrawdownDelegateeForkTest` 10.
-- The three fork remediation tests that passed against the real chain were
-  `testForkCollectionMintAndPausedBehaviour` (the real collection
-  `0x0c06…e3A4`: public mint while unpaused, paused revert, owner-only
-  airdrop, random IDs, no vault check), `testForkFreshOracleReadsTheRealChainlinkFeed`
-  (the fresh oracle reads the live oracle's Chainlink ETH/USD feed through the
-  canonical AggregatorV3 interface and matches the live ETH/USD read), and
-  `testForkThreeRightsInERC6551EndToEnd` (three actual minted IDs, each
-  token's canonical ERC-6551 account opened and funded with its own WETH
-  before the vault accepts it, locked at 22 / 315 / 315 ETH, the 652 WETH
-  backing confirmed, and 1 WETH withdrawn as 1 ETH inside the account).
+  `EWBFinanceIntegrationTest` 8, `EWB6551Test` 11,
+  `ThreeRightsForkRemediationTest` 3, `EWBDrawdownDelegateeForkTest` 10.
+- The eight integration tests use the **real** `EWBFloorOracleFresh`,
+  `EWBWhaleVaultFresh` and `EWBCreditBridge` together (only the collection,
+  registry, WETH, USDC and Chainlink feed are mocked) and passed:
+  `testFinanceTier0Reads315FloorMovesUsdcAndRecordsLoan`,
+  `testFinanceTier1Reads22FloorAndEnforcesLtv`,
+  `testFinanceRevertsOnStaleTierFloor`,
+  `testFinanceRevertsOnMissingTierFloor`,
+  `testFinanceRevertsWithAnOracleMissingBothInterfaces`,
+  `testFinanceRefusesSecondOpenLoanAndAllowsNextRoundAfterRepay`,
+  `testSeparateLocksFinancedSeparatelyAndUnlockGuarded`,
+  `testOwnerPermissionsOnTheRealStack`.
+- Preflight on the same commit: job `156308227670`, block **26673041**,
+  timestamp **1797787187**, 0 failures, including a successful dry run of
+  `script/DeployFresh.s.sol` (no key, no transaction).
 - The fork is a simulation: nothing was broadcast. The job also printed these
   creation-bytecode hashes for the existing contracts:
   `EWBTokenBoundAccount 7f45c44d…02ac6`, `EWBDrawdownDelegatee f8800e8e…6bf40`,
-  `EWBRingFence6551 dfcf42a6…6f0964`. The new remediation contracts are not
-  in that hash list yet; a source-and-bytecode review for them is still to
-  be done.
+  `EWBRingFence6551 dfcf42a6…6f0964`. The remediation hashes are in
+  `DEPLOYMENT-MANIFEST.md` §7 (bridge now `ed107479…706e1`, 13,649 bytes).
 
 ## 1. What each finding now has
 
@@ -141,6 +143,15 @@ Still outstanding and requiring a deployment (not source): deploy and verify
 the ERC-6551 implementation; deploy and verify the fresh vault and its
 configuration; mint, bind and lock the three NFTs; verify each account's
 backing, transaction hashes and receipts. Status remains **HOLD**.
+
+## 3c. Adviser integration review — fixed in source
+
+| Adviser finding | Fix | Test / evidence |
+| --- | --- | --- |
+| Critical: the bridge called the old single-floor oracle interface (`getFloorPriceETH`, `useManualFloor`, `manualFloorSetAt`, `manualFloorMaxAge`), which the fresh oracle does not implement; `finance()` would revert. | `EWBCreditBridge` recognises the fresh tiered oracle by `TIER_COUNT()`, reads each token's assigned tier from the vault (`tokenTiers(tokenId)`), that tier's floor from the fresh oracle (`getTierFloorETH(tier)`), and each token's face from `vault.calculateFaceValue([tokenId])` within ±5% of that own floor. A stale or missing tier floor reverts `Unavailable()` (bubbled from the oracle). The old single-floor path is kept only for an oracle without `TIER_COUNT()`. | `testFinanceTier0Reads315FloorMovesUsdcAndRecordsLoan`, `testFinanceTier1Reads22FloorAndEnforcesLtv`, `testFinanceRevertsOnStaleTierFloor`, `testFinanceRevertsOnMissingTierFloor`, `testFinanceRevertsWithAnOracleMissingBothInterfaces` |
+| End-to-end tests with the real contracts, not mocks. | `test/EWBFinanceIntegration.t.sol`: real `EWBFloorOracleFresh`, `EWBWhaleVaultFresh`, `EWBCreditBridge`, `EWBTokenBoundAccount`; mocked only collection, registry, WETH, USDC, feed. | `testFinanceRefusesSecondOpenLoanAndAllowsNextRoundAfterRepay`, `testSeparateLocksFinancedSeparatelyAndUnlockGuarded`, `testOwnerPermissionsOnTheRealStack`; 8/8 passed in job `156308227371` |
+| No executable deployment script. | `script/DeployFresh.s.sol`: deploys the four in order from the administrator, checks chain id 1 and sender, sets tier floors 0 = 315 / 1 = 22 ETH, wires bridge→vault/oracle/USDC/funding/LTV/cap/term and `vault.setCreditBridge(bridge)`. | Dry run succeeded in preflight job `156308227670` (no key, no transaction); simulated addresses recorded in `DEPLOYMENT-MANIFEST.md` §7 |
+| Refresh gas estimate and hashes. | Re-run at block 26673041: total 8,146,332 gas for the four creations (shortfall 0.000381505 ETH); script dry run estimates 11,196,269 gas and 0.001585964849802648 ETH; new `EWBCreditBridge` bytecode `ed107479…706e1` (13,649 bytes). | Preflight job `156308227670` |
 
 ## 4. What is still required before anything is signed (R6)
 
