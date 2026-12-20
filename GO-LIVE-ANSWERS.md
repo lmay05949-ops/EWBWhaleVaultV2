@@ -198,9 +198,14 @@ bridge creates. We do not mean a new ERC-20 debt token. The bridge mints none.**
 
 **Agreed transaction order, nothing signed yet:**
 
-1. Mint the three NFTs from the existing collection `0x0c06…e3A4`; capture the
-   actual token IDs from the `Mint` events (never guessed IDs; 636 and 640
-   excluded).
+1. The agreed allocation uses three **existing** tokens already held by the
+   administrator wallet in the collection `0x0c06…e3A4` — 4283 (tier 1, 22 ETH
+   / 22 WETH), 5919 and 6037 (tier 0, 315 ETH / 315 WETH each), 6234 spare
+   (verified at block 26673284, preflight job `156324420200`). No mint step is
+   needed. The controlling route is reserve-first (`DEV-PIN.md`):
+   `reserveRight` separately in the collection `0x0c06…e3A4`; actual token IDs
+   are 4283, 5919 and 6037 (never guessed; 636 and 640 excluded); if fresh
+   tokens are ever chosen instead, capture their IDs from the `Mint` events.
 2. Open each token's ERC-6551 account through the canonical registry and fund
    each account with its own WETH (22 / 315 / 315). The fresh vault requires
    the account to exist, be bound, and hold its own WETH **before** it accepts

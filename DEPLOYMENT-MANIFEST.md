@@ -85,9 +85,16 @@ implementation)` — constructor argument is #1's address.
 3. **Fresh vault** (`EWBWhaleVaultFresh`, owner = administrator constant):
    - `setCreditBridge(bridge)` — one-time; requires the bridge to be a contract
      whose `whaleVault()` points back at the vault; it cannot be re-pointed.
-4. **Tiers** (after minting the three NFTs and reading their actual IDs):
-   `vault.setTokenTiers([id1, id2, id3], [1, 0, 0])`, optionally
-   `vault.lockTiers()` to freeze the table.
+4. **Tiers and binding**: for the agreed existing-token allocation (4283 →
+   tier 1 / 22 ETH; 5919 and 6037 → tier 0 / 315 ETH; 6234 spare), the
+   controlling route is reserve-first in `DEV-PIN.md`: after deployment,
+   `reserveRight(1)`, `reserveRight(0)` ×2, open and fund the three canonical
+   ERC-6551 accounts with their own WETH (22 / 315 / 315),
+   `setTokenTiers([4283,5919,6037],[1,0,0])`, then `bindRight` once per
+   reservation and token; then verify three lock IDs and 652 face. If fresh
+   tokens are used instead, mint them and read the actual IDs from `Mint`
+   events; never guess an ID. `lockTiers()` only after the tier assignment
+   has been checked.
 
 Wiring checks after configuration (read-only):
 

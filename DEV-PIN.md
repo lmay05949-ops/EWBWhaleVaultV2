@@ -38,8 +38,10 @@ fresh four**:
 
 Verified baseline: **`aa9c999`** — Forge 113/113 (job `156313290406`, fork
 block 26673117), preflight 0 failures (job `156313290444`, block 26673116), and
-a successful deployment dry run. **None of the four is deployed, no NFT is
-minted, no account exists, no WETH is funded.** Predicted by the dry run
+a successful deployment dry run. **None of the four is deployed, no reservation
+or binding exists, no ERC-6551 account exists, no WETH is funded.** The three
+selected tokens (4283, 5919, 6037) are already minted and held by the
+administrator wallet, so no mint is needed. Predicted by the dry run
 (nonce-dependent — predictions, not deployed): implementation
 `0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC`, oracle
 `0xFa12db4D7bB6b83e9B340FDE4a9A7281787a22D6`, vault
@@ -54,44 +56,68 @@ Preflight job `156324420200` (commit `71375af`), block **26673284**, timestamp
 (the administrator wallet); none is 636 or 640. Their `tokenURI` is
 `gorilla-in-a-pink-mask.mypinata.cloud/ipfs/QmQ5mm…/ID.json`.
 
-If the owner chooses to use them instead of minting, **no mint step is needed**:
-pick three of them, assign one tier 1 (22 ETH) and two tier 0 (315 ETH) with
-`setTokenTiers`, create each token's canonical ERC-6551 account, fund each
-account with its own WETH (22 / 315 / 315), then `lockMintingRights` once per
-token (three lock IDs, 652 face). The unused fourth token stays spare. This
-replaces the "three fresh unminted rights" wording with "three verified
-existing wallet tokens"; every other locked value and rule on this page is
-unchanged. Which token gets which tier is the owner's choice; nothing is
-assigned, created or locked until then.
+## Agreed allocation (owner-confirmed)
 
-## The ERC-6551 allocation — one account per actual minted token ID
-
-A guessed token ID is never reserved, bound, locked, allocated or funded. For
-each of the three rights, after its NFT is minted, in this exact order:
-
-1. **Mint** from the collection `0x0c06…e3A4` to the administrator wallet and
-   read the actual token IDs from `Mint` events; reject 636 and 640.
-2. **Open the account** through the canonical registry:
-   `createAccount(implementation, 0x0, 1, 0x0c06…e3A4, actualTokenId)`. The
-   account address is derived from implementation + salt 0 + chain 1 +
-   collection + token ID. Never choose an address by hand.
-3. **Verify the account**: `account.code.length > 0` and `token()` returns
-   `(1, 0x0c06…e3A4, actualTokenId)`; otherwise refuse.
-4. **Fund its own WETH**: `WETH.balanceOf(account)` must be ≥ its own face
-   (22 / 315 / 315); never pooled, never another account's balance, never
-   guessed, never WETH held elsewhere.
-5. **Bind + lock**: `vault.setTokenTiers([id1,id2,id3],[1,0,0])`, then
-   `lockMintingRights([id], purpose, futureExpiry)` **once per token** → three
-   lock IDs, total face 652 ETH. The vault refuses
-   `AccountNotDeployed` / `AccountNotBound` / `BackingShort` otherwise.
-6. **Verify** per right: three token IDs, three distinct account addresses,
-   three separate WETH balances (22/315/315), three lock records, total 652.
-
-| Right | Tier | Face | Its own WETH at its own account | Account |
+| Token | Tier | Face | Its own WETH | Role |
 | --- | --- | ---: | ---: | --- |
-| 1 | 1 SUPER_RARE | 22 ETH | 22 WETH | predicted after deployment; set by `createAccount` for the actual ID |
-| 2 | 0 EPIC | 315 ETH | 315 WETH | same rule |
-| 3 | 0 EPIC | 315 ETH | 315 WETH | same rule |
+| 4283 | 1 SUPER_RARE | 22 ETH | 22 WETH | right 1 |
+| 5919 | 0 EPIC | 315 ETH | 315 WETH | right 2 |
+| 6037 | 0 EPIC | 315 ETH | 315 WETH | right 3 |
+| 6234 | — | — | — | spare, unused |
+| **Total** | | **652 ETH** | **652 WETH** | three rights, separately held |
+
+These tokens are already minted and owned by the administrator wallet, so
+**no mint step happens**. The **reserve-first route below is the controlling
+procedure** for this allocation. Do not use the direct `lockMintingRights` route
+for these tokens and do not relabel any other ID as theirs.
+
+## Controlling procedure — reserve first, then bind (existing tokens)
+
+A guessed token ID is never reserved, bound, locked, allocated or funded.
+`reserveRight` creates an active, face-valued right record **with no token ID
+and no account**; it is not yet a token-level lock (`isMintingRightLocked`
+stays false until binding, and the bridge refuses to finance an unbound
+reservation because its `tokenIds` list is empty). In this exact order:
+
+0. **Deploy and verify the fresh contracts** (`script/DeployFresh.s.sol`; wait
+   for receipts, then read deployed bytecode, `owner`, `oracle`,
+   `tiersLocked == false`, `creditBridge` and the bridge's `whaleVault()`).
+   Predicted addresses in this file are predictions, not deployment evidence.
+   Keep `lockTiers()` uncalled until step 4 has been checked.
+1. **Re-read ownership**: `ownerOf(4283)`, `ownerOf(5919)`, `ownerOf(6037)` on
+   `0x0c06…e3A4` must each equal `0xc82A…46cf`. Block 26673284 is recorded
+   evidence, not a current guarantee. Do not transfer these tokens after
+   locking.
+2. **Reserve the three rights first** (owner-only, no token ID):
+   - `reserveRight(1, purpose, futureExpiry)` → 22 ETH (for 4283);
+   - `reserveRight(0, purpose, futureExpiry)` → 315 ETH (for 5919);
+   - `reserveRight(0, purpose, futureExpiry)` → 315 ETH (for 6037).
+   Record the three reservation IDs; total reserved face 652 ETH.
+3. **Open and fund each account** for the actual token IDs 4283, 5919, 6037:
+   `createAccount(implementation, 0x0, 1, 0x0c06…e3A4, tokenId)` through the
+   canonical registry; `account.code.length > 0`; `token()` returns
+   `(1, 0x0c06…e3A4, tokenId)`; then `WETH.balanceOf(account)` must be ≥ that
+   right's face (22 / 315 / 315). Never choose an account address by hand;
+   never pool WETH; never count another account's balance.
+4. **Assign the tiers**: `setTokenTiers([4283, 5919, 6037], [1, 0, 0])`. The
+   source comment on `setTokenTiers` says assignment is before any lock; the
+   implementation permits it after a reservation, and it is still before
+   binding, so call it here and check the three assignments before step 5. Do
+   not call `lockTiers()` before the assignment has been checked.
+5. **Bind each reservation** (one call per reservation and its token):
+   `bindRight(reservation_4283, 4283)`, `bindRight(reservation_5919, 5919)`,
+   `bindRight(reservation_6037, 6037)`. The vault refuses `TierMismatch` /
+   `TokenNotOwnedByVaultOwner` / `AccountNotDeployed` / `AccountNotBound` /
+   `BackingShort` if anything is off.
+6. **Verify** per right: the `RightBound` and `MintingRightsLocked` events,
+   three distinct lock IDs, the three token IDs (4283, 5919, 6037), three
+   distinct account addresses, three separate WETH balances (22 / 315 / 315),
+   total face 652 ETH, and `isMintingRightLocked` true for each of the three.
+   6234 stays spare.
+
+If fresh tokens are ever chosen instead of these existing ones, the same
+procedure applies with the actual IDs read from `Mint` events (never guessed);
+that variant needs the mint step, this allocation does not.
 
 Liquidation, if any, is held in that right's own account
 (`liquidationRecipient` = the account); the vault moves no WETH.
@@ -107,17 +133,20 @@ route and is not part of this bridge. Locking creates no USDC and moves no
 WETH. Only after a full repay can the lock be unlocked; a second open loan on
 the same lock reverts `LockAlreadyFinanced`.
 
-## Two owner decisions still open (do not invent answers)
+## Two owner decisions (do not invent answers)
 
-1. **Funding address** (`setFundingAddress`): not named. The administrator
-   wallet is not assumed to be the USDC liquidity provider (it holds ~1.325
-   USDC); it needs USDC and an `approve` to the bridge.
-2. **Per-lock cap** (`setMaxPerLockUsdc`): the deploy script has no default;
-   owner chooses 100,000 USDC (used in the CI dry run) or 200,000 USDC.
-   LTV 3000 bps, term 365 days and max deviation 500 bps are the set values
-   and are checked by the preflight against the approved expectations.
-   The admin wallet is also short ~0.000394 ETH for the four creations
-   (script dry run: 0.001631215293401597 ETH including configuration).
+1. **Per-lock cap** (`setMaxPerLockUsdc`): **required at deployment** — the
+   deploy script has no default; the owner chooses 100,000 USDC (used in the CI
+   dry run) or 200,000 USDC. LTV 3000 bps, term 365 days and max deviation
+   500 bps are the set values and are checked by the preflight against the
+   approved expectations. The admin wallet is also short ~0.000394 ETH for the
+   four creations (script dry run: 0.001631215293401597 ETH including
+   configuration).
+2. **Funding address** (`setFundingAddress`): **can be configured after
+   deployment**, before any `finance` call; financing is not needed to reserve
+   or bind rights. Not named yet; the administrator wallet is not assumed to be
+   the USDC liquidity provider (it holds ~1.325 USDC); it needs USDC and an
+   `approve` to the bridge.
 
 ## Hard rules — repeat them, never drift from them
 
@@ -131,7 +160,17 @@ the same lock reverts `LockAlreadyFinanced`.
 - Never say "deployed", "funded", "minted" or "locked" until the transaction
   hash and the on-chain reads are recorded.
 - Oracle floors 315/22 are inputs and need valuation evidence before use; the
-  500 ETH no-TWAP cap only permits them, it is not evidence.
+  500 ETH no-TWAP cap only permits them, it is not evidence. The deploy script
+  sets those floors automatically; review the evidence before deployment.
+- The collection does not enforce the vault lock (it does not read the vault on
+  transfer): keep 4283, 5919 and 6037 in the administrator wallet after they
+  are bound. A reservation does not reserve a collection token either.
+- The 113/113 test result is recorded on the source baseline `aa9c999`; later
+  commits only change docs and scripts. No independent security audit is part
+  of the record.
 - Status to repeat when asked: **HOLD — four contracts prepared and tested
-  (113/113 on `aa9c999`), not deployed; NFTs unminted; no accounts; no WETH;
-  two owner decisions open (funding address, per-lock cap).**
+  (113/113 on `aa9c999`), not deployed; existing tokens 4283 / 5919 / 6037
+  held by the administrator wallet (6234 spare), reserve-first route; no
+  reserveRight, tier, account, WETH or bind call made yet; owner must approve
+  the per-lock cap before deployment; funding address can follow before
+  financing.**

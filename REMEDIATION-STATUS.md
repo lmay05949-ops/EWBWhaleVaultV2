@@ -140,8 +140,10 @@ These are recorded, not hidden:
 
 Still outstanding and requiring a deployment (not source): deploy and verify
 the ERC-6551 implementation; deploy and verify the fresh vault and its
-configuration; mint, bind and lock the three NFTs; verify each account's
-backing, transaction hashes and receipts. Status remains **HOLD**.
+configuration; reserve, tier, open accounts, fund WETH and bind the three
+rights for the agreed existing-token allocation (4283 → 22 ETH, 5919 and 6037 →
+315 ETH each, 6234 spare; reserve-first route in `DEV-PIN.md`); verify each
+account's backing, transaction hashes and receipts. Status remains **HOLD**.
 
 ## 3c. Adviser integration review — fixed in source
 
@@ -167,13 +169,20 @@ backing, transaction hashes and receipts. Status remains **HOLD**.
 2. **Set and record the tier floors:** EPIC 315 ETH, SUPER_RARE 22 ETH (and
    RARE 10 / STANDARD 1 if those tiers are used), read back their `setAt`
    and freshness (`manualFloorMaxAge` 7 days).
-3. **Mint the three rights** with the collection owner's cooperation (pause
-   the collection while minting, or airdrop to the admin wallet), read the
-   actual token IDs from `Mint` events, confirm none is 636 or 640, and
-   confirm `ownerOf` is the admin wallet.
-4. **Set tiers `[1,0,0]`** for the three IDs, lock `[22, 315, 315]` (or
-   reserve and bind), and confirm `totalLockedFaceETH()` is 652 ETH and each
-   account's `token()` binding.
+3. **Use the three agreed existing wallet tokens** (verified at block 26673284,
+   preflight job `156324420200`): 4283 (22 ETH, tier 1), 5919 and 6037 (315 ETH
+   each, tier 0); 6234 spare. No mint is needed for this allocation. Follow the
+   reserve-first controlling procedure in `DEV-PIN.md`: re-read `ownerOf`,
+   `reserveRight` ×3 (tier 1 and tier 0 ×2), open and fund each canonical
+   ERC-6551 account with its own WETH, `setTokenTiers([4283,5919,6037],
+   [1,0,0])`, `bindRight` once per reservation, then verify three lock IDs and
+   652 face. If fresh tokens are ever chosen instead, mint them with the
+   collection owner's cooperation, read the actual IDs from `Mint` events,
+   confirm none is 636 or 640, and confirm `ownerOf` is the admin wallet.
+4. **Verify** `totalLockedFaceETH()` is 652 ETH, each account's `token()`
+   binding, three separate WETH balances and three lock records; keep 4283,
+   5919 and 6037 in the administrator wallet (the collection does not enforce
+   the vault lock on transfer).
 5. **Deploy `EWBBackingVerifier`** and fund each ERC-6551 account with its own
    WETH (22 / 315 / 315) after its code exists; read back `readThree` —
    all three `Backed`, total 652 WETH, accounts distinct. Any "Not deployed"
