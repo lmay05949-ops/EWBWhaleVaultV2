@@ -95,3 +95,53 @@ excluded; backing separate per right; WETH is 1:1 ETH by `withdraw`, not USDC.
   verified before any account exists.
 - No three fresh token IDs, no three account addresses, no WETH backing, no
   transaction hashes. Nothing has been signed, minted, locked or sent.
+
+## 4. "Debt tokens" — the distinction
+
+**By "debt tokens" we mean (a): the on-chain USDC debt/loan records the credit
+bridge creates. We do not mean a new ERC-20 debt token. The bridge mints none.**
+
+- **What `EWBCreditBridge.finance(lockId, borrower, principalUsdc)` creates**
+  (`contracts/EWBCreditBridge.sol`): an on-chain `Loan` record — `loanId`,
+  `lockId`, `borrower`, `principalUsdc`, `outstandingUsdc`, `repaidUsdc`,
+  `recoveredUsdc`, `writtenOffUsdc`, `faceValueETH`, `faceValueUSD`,
+  `fundedAt`, `dueAt`, `closed`, `defaulted` — readable through
+  `loanSummary(loanId)` and `loanTerms(loanId)`. The same call transfers USDC
+  from the configured `fundingAddress` to the borrower
+  (`USDC.transferFrom(fundingAddress, borrower, principalUsdc)`), so the
+  funding address must hold the USDC and have approved the bridge first. No
+  ERC-20 is minted by the bridge. `repay`/`repayFor`, `markDefault`,
+  `writeOff` and the `beforeUnlock`/`beforeWithdraw` guards update or read
+  that record.
+- **What it does not do:** it creates no ERC-20 debt token, it does not touch
+  Aave, and it does not treat the 315/22 ETH face as redeemable ETH or as a
+  Circle guarantee. Locking in the vault (`lockMintingRights`) moves no WETH
+  and creates no USDC or debt records; finance is a separate later transaction
+  per lock, only when the bridge is deployed, wired (`whaleVault()` points at
+  the vault) and the funding address is funded.
+- **The only ERC-20 debt token in the project is Aave's, not ours.** Aave's
+  USDC variable debt token is the external contract
+  `0x72E95b8931767C79bA4EeE721354d6E99a61D004` (confirmed as
+  `variableDebtTokenAddress` in `AAVE-6551-PATH.md`, `FIX-6551.md`,
+  `deploy-payload.json`). It exists only if borrowing happens on Aave through
+  the separate delegatee path (`EWBDrawdownDelegatee.sol`, which calls Aave's
+  `Pool.borrow(USDC, amount, 2, 0, onBehalfOf)` after the ERC-6551 account
+  gives `approveDelegation` on that debt token). That path is not the credit
+  bridge and is not part of the three-lock-then-finance sequence.
+
+**Agreed transaction order, nothing signed yet:**
+
+1. Mint the three NFTs from the existing collection `0x0c06…e3A4`; capture the
+   actual token IDs from the `Mint` events (never guessed IDs; 636 and 640
+   excluded).
+2. Open each token's ERC-6551 account through the canonical registry and fund
+   each account with its own WETH (22 / 315 / 315). The fresh vault requires
+   the account to exist, be bound, and hold its own WETH **before** it accepts
+   the right (`BackingShort` otherwise).
+3. Assign tiers `[1,0,0]` (22 / 315 / 315 ETH).
+4. Call `lockMintingRights` once per NFT (three calls, one token each), so each
+   right has its own lock ID; confirm the three events and total face 652 ETH.
+5. Only then, if the credit facility is deployed, wired and funded, call
+   `finance(lockId, borrower, principalUsdc)` per approved loan — a separate
+   transaction that creates the on-chain USDC loan record and moves USDC.
+   No ERC-20 debt token is minted.
