@@ -46,6 +46,24 @@ minted, no account exists, no WETH is funded.** Predicted by the dry run
 `0xD0f26c26D259F546F0366c4a413Dc377577B6288`, bridge
 `0xb84F3d5255d7a6a4cC627672Fc3AeE7E05fB0C99`.
 
+## Verified wallet tokens (read at block 26673284)
+
+Preflight job `156324420200` (commit `71375af`), block **26673284**, timestamp
+**1797790103**: tokens **4283, 5919, 6037, 6234** of the collection
+`0x0c06…e3A4` all read `ownerOf = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`
+(the administrator wallet); none is 636 or 640. Their `tokenURI` is
+`gorilla-in-a-pink-mask.mypinata.cloud/ipfs/QmQ5mm…/ID.json`.
+
+If the owner chooses to use them instead of minting, **no mint step is needed**:
+pick three of them, assign one tier 1 (22 ETH) and two tier 0 (315 ETH) with
+`setTokenTiers`, create each token's canonical ERC-6551 account, fund each
+account with its own WETH (22 / 315 / 315), then `lockMintingRights` once per
+token (three lock IDs, 652 face). The unused fourth token stays spare. This
+replaces the "three fresh unminted rights" wording with "three verified
+existing wallet tokens"; every other locked value and rule on this page is
+unchanged. Which token gets which tier is the owner's choice; nothing is
+assigned, created or locked until then.
+
 ## The ERC-6551 allocation — one account per actual minted token ID
 
 A guessed token ID is never reserved, bound, locked, allocated or funded. For
