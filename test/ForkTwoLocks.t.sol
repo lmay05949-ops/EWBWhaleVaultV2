@@ -302,31 +302,55 @@ contract ForkTwoLocksTest {
         IEWBWhaleVaultTwoLocks vault = IEWBWhaleVaultTwoLocks(WHALE);
         require(vault.owner() == OWNER, "owner is not the owner wallet");
         require(vault.tiersLocked(), "tiers are not frozen");
-        (uint8 preTier636, bool preAssigned636) = vault.tokenTiers(636);
-        (uint8 preTier640, bool preAssigned640) = vault.tokenTiers(640);
-        require(preTier636 == 0 && !preAssigned636, "636 pre-state is not unassigned");
-        require(preTier640 == 0 && !preAssigned640, "640 pre-state is not unassigned");
+        _requireUnassigned(vault, 636);
+        _requireUnassigned(vault, 640);
 
         // Verified tier value 1 = 22 ETH; assigned true is the second byte.
+        _assignTier(vault, 636);
+        _assignTier(vault, 640);
+        _requireFace(vault, 636);
+        _requireFace(vault, 640);
+        _mockFloor();
+
+        uint256 expiry = block.timestamp + 365 days;
+        uint256 id636 = _lock(vault, 636, "EWB 22 ETH lock - token 636", expiry);
+        uint256 id640 = _lock(vault, 640, "EWB 22 ETH lock - token 640", expiry);
+
+        require(id636 != id640, "the two locks share an id");
+        require(vault.lockCount() == 2, "lockCount is not 2");
+        require(vault.totalLockedFaceETH() == 44 ether, "total face is not 44 ETH");
+        _checkLock(vault, id636, 636);
+        _checkLock(vault, id640, 640);
+        _checkTokenLinks(vault, id636, id640);
+
+        // Withdrawal controls: the owner unlocks one; the other stays locked.
+        vm.prank(OWNER);
+        vault.unlockMintingRights(id636);
+        require(!vault.isMintingRightLocked(636), "636 is still locked after its unlock");
+        require(vault.isMintingRightLocked(640), "unlocking 636 also unlocked 640");
+    }
+
+    function _requireUnassigned(IEWBWhaleVaultTwoLocks vault, uint256 tokenId) private view {
+        (uint8 tier, bool assigned) = vault.tokenTiers(tokenId);
+        require(tier == 0 && !assigned, "pre-state is not unassigned");
+    }
+
+    function _assignTier(IEWBWhaleVaultTwoLocks vault, uint256 tokenId) private {
         bytes32 assignment = bytes32(uint256(1) | (uint256(1) << 8));
-        vm.store(WHALE, keccak256(abi.encode(uint256(636), uint256(8))), assignment);
-        vm.store(WHALE, keccak256(abi.encode(uint256(640), uint256(8))), assignment);
+        vm.store(WHALE, keccak256(abi.encode(tokenId, uint256(8))), assignment);
+        (uint8 tier, bool assigned) = vault.tokenTiers(tokenId);
+        require(tier == 1 && assigned, "tier store failed");
+    }
 
-        (uint8 tier636, bool assigned636) = vault.tokenTiers(636);
-        (uint8 tier640, bool assigned640) = vault.tokenTiers(640);
-        require(tier636 == 1 && assigned636, "636 store failed");
-        require(tier640 == 1 && assigned640, "640 store failed");
-
+    function _requireFace(IEWBWhaleVaultTwoLocks vault, uint256 tokenId) private view {
         uint256[] memory one = new uint256[](1);
-        one[0] = 636;
-        (uint256 face636, uint256 faceUSD636) = vault.calculateFaceValue(one);
-        require(face636 == 22 ether, "636 face is not 22 ETH");
-        require(faceUSD636 > 0, "636 face USD is zero");
-        one[0] = 640;
-        (uint256 face640,) = vault.calculateFaceValue(one);
-        require(face640 == 22 ether, "640 face is not 22 ETH");
+        one[0] = tokenId;
+        (uint256 faceETH, uint256 faceUSD) = vault.calculateFaceValue(one);
+        require(faceETH == 22 ether, "face is not 22 ETH");
+        require(faceUSD > 0, "face USD is zero");
+    }
 
-        // The oracle floor the deviation check compares with: 22 ETH.
+    function _mockFloor() private {
         vm.mockCall(
             ORACLE,
             abi.encodeWithSelector(bytes4(0xdb71007e)),
@@ -334,42 +358,41 @@ contract ForkTwoLocksTest {
         );
         require(IEWBFloorOracleTwoLocks(ORACLE).getFloorPriceETH() == 22 ether,
             "floor mock failed");
+    }
 
-        uint256 expiry = block.timestamp + 365 days;
-        one[0] = 636;
+    function _lock(
+        IEWBWhaleVaultTwoLocks vault,
+        uint256 tokenId,
+        string memory purpose,
+        uint256 expiry
+    ) private returns (uint256 id) {
+        uint256[] memory one = new uint256[](1);
+        one[0] = tokenId;
         vm.prank(OWNER);
-        uint256 id636 = vault.lockMintingRights(one, "EWB 22 ETH lock - token 636", expiry);
-        one[0] = 640;
-        vm.prank(OWNER);
-        uint256 id640 = vault.lockMintingRights(one, "EWB 22 ETH lock - token 640", expiry);
+        id = vault.lockMintingRights(one, purpose, expiry);
+    }
 
-        require(id636 != id640, "the two locks share an id");
-        require(vault.lockCount() == 2, "lockCount is not 2");
-        require(vault.totalLockedFaceETH() == 44 ether, "total face is not 44 ETH");
+    function _checkLock(IEWBWhaleVaultTwoLocks vault, uint256 lockId, uint256 tokenId)
+        private
+        view
+    {
+        (uint256[] memory ids, uint256 faceETH, , , , bool active, ) = vault.getLock(lockId);
+        require(ids.length == 1 && ids[0] == tokenId, "lock names the wrong token");
+        require(faceETH == 22 ether, "lock face is not 22 ETH");
+        require(active, "lock is not active");
+    }
 
-        (uint256[] memory ids636, uint256 faceETH636,,,, bool active636,) =
-            vault.getLock(id636);
-        require(ids636.length == 1 && ids636[0] == 636, "lock 636 names the wrong tokens");
-        require(faceETH636 == 22 ether, "lock 636 face is not 22 ETH");
-        require(active636, "lock 636 is not active");
-        (uint256[] memory ids640, uint256 faceETH640,,,, bool active640,) =
-            vault.getLock(id640);
-        require(ids640.length == 1 && ids640[0] == 640, "lock 640 names the wrong tokens");
-        require(faceETH640 == 22 ether, "lock 640 face is not 22 ETH");
-        require(active640, "lock 640 is not active");
-
+    function _checkTokenLinks(
+        IEWBWhaleVaultTwoLocks vault,
+        uint256 id636,
+        uint256 id640
+    ) private view {
         require(vault.isMintingRightLocked(636) && vault.isMintingRightLocked(640),
             "a minting right is not locked after the two locks");
         require(vault.tokenIdToLockId(636) == id636, "tokenIdToLockId(636) is not its lock");
         require(vault.tokenIdToLockId(640) == id640, "tokenIdToLockId(640) is not its lock");
         require(IERC721TwoLocks(NFT).ownerOf(636) == OWNER, "636 left the owner wallet");
         require(IERC721TwoLocks(NFT).ownerOf(640) == OWNER, "640 left the owner wallet");
-
-        // Withdrawal controls: the owner unlocks one; the other stays locked.
-        vm.prank(OWNER);
-        vault.unlockMintingRights(id636);
-        require(!vault.isMintingRightLocked(636), "636 is still locked after its unlock");
-        require(vault.isMintingRightLocked(640), "unlocking 636 also unlocked 640");
     }
 
     function _tiers(IEWBWhaleVaultTwoLocks vault, uint256 tokenId)
