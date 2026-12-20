@@ -88,7 +88,7 @@ contract ForkTwoLocksTest {
     address private constant OWNER = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address private constant WHALE = 0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529;
     address private constant CLONE = 0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08;
-    address private constant ORACLE = 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe;
+    address private constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
     address private constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address private constant ACCOUNT_IMPL_RECORDED = 0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC;
     address private constant ACCOUNT_636_RECORDED = 0x58Ab7d66c4d560570EB03C7eC252192CD91bEbeF;

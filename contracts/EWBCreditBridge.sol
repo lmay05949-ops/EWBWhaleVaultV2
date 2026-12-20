@@ -134,7 +134,7 @@ contract EWBCreditBridge {
     );
     event Defaulted(uint256 indexed loanId, uint256 indexed lockId, uint256 outstandingUsdc);
     event WrittenOff(uint256 indexed loanId, uint256 indexed lockId, uint256 amountUsdc);
-    event LoanClosed(uint256 indexed loanId, uint256 indexed lockId);
+    event LoanClosedEvent(uint256 indexed loanId, uint256 indexed lockId);
     event PausedStateChanged(bool paused);
 
     error NotOwner();
@@ -369,7 +369,7 @@ contract EWBCreditBridge {
         totalOutstandingUsdc -= remaining;
         totalWrittenOffUsdc += remaining;
         emit WrittenOff(loanId, loan.lockId, remaining);
-        emit LoanClosed(loanId, loan.lockId);
+        emit LoanClosedEvent(loanId, loan.lockId);
     }
 
     // ── Guard for the vault's unlock and withdrawal ───────────────────────
@@ -565,7 +565,7 @@ contract EWBCreditBridge {
 
         if (loan.outstandingUsdc == 0) {
             loan.closed = true;
-            emit LoanClosed(loanId, loan.lockId);
+            emit LoanClosedEvent(loanId, loan.lockId);
         }
     }
 }

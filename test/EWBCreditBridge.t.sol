@@ -390,7 +390,15 @@ contract EWBCreditBridgeTest {
                 uint256 lockId,
                 address borrower,
                 uint256 principal,
-                uint256 outstanding
+                uint256 outstanding,
+                ,
+                ,
+                ,
+                ,
+                ,
+                ,
+                ,
+                ,
             ) = bridge.loans(1);
             require(lockId == 1, "lock id in loan");
             require(borrower == BORROWER, "borrower in loan");
@@ -398,20 +406,24 @@ contract EWBCreditBridgeTest {
             require(outstanding == 100_000 * ONE_USDC, "outstanding");
         }
         {
-            (, , , , uint256 repaid, uint256 recovered, uint256 writtenOff) = bridge.loans(1);
+            (, , , , uint256 repaid, uint256 recovered, uint256 writtenOff, , , , , , ) =
+                bridge.loans(1);
             require(repaid == 0 && recovered == 0 && writtenOff == 0, "zero payment fields");
         }
         {
-            (, , , , , , , uint256 faceETH, uint256 faceUSD) = bridge.loans(1);
+            (, , , , , , , uint256 faceETH, uint256 faceUSD, , , , ) =
+                bridge.loans(1);
             require(faceETH == FACE_ETH && faceUSD == FACE_USD, "face snapshot");
         }
         {
-            (, , , , , , , , , uint256 fundedAt, uint256 dueAt) = bridge.loans(1);
+            (, , , , , , , , , uint256 fundedAt, uint256 dueAt, , ) =
+                bridge.loans(1);
             require(fundedAt == now, "funded at");
             require(dueAt == now + 365 days, "due at");
         }
         {
-            (, , , , , , , , , , , bool closed, bool defaulted) = bridge.loans(1);
+            (, , , , , , , , , , , bool closed, bool defaulted) =
+                bridge.loans(1);
             require(!closed && !defaulted, "loan open");
         }
 
@@ -457,7 +469,7 @@ contract EWBCreditBridgeTest {
         bridge.beforeUnlock(1);
         bridge.beforeWithdraw(1);
 
-        (, , , , uint256 repaid, , , , , , , bool closed,) = bridge.loans(1);
+        (, , , , uint256 repaid, , , , , , , bool closed, ) = bridge.loans(1);
         require(repaid == MAX_PRINCIPAL && closed, "loan not closed");
     }
 
@@ -537,7 +549,8 @@ contract EWBCreditBridgeTest {
         require(bridge.totalOutstandingUsdc() == 0, "outstanding zero");
         require(bridge.canUnlock(1), "unlock after recovery");
 
-        (, , , , uint256 repaid, uint256 recovered, , , , , , bool closed,) = bridge.loans(loanId);
+        (, , , , uint256 repaid, uint256 recovered, , , , , , bool closed, ) =
+            bridge.loans(loanId);
         require(repaid == 0 && recovered == MAX_PRINCIPAL && closed, "recovered record");
     }
 
@@ -553,7 +566,7 @@ contract EWBCreditBridgeTest {
         require(bridge.totalWrittenOffUsdc() == MAX_PRINCIPAL, "total written off");
         require(bridge.totalOutstandingUsdc() == 0, "outstanding zero after write-off");
         require(bridge.canUnlock(1), "unlock after write-off");
-        (, , , uint256 outstanding, , , uint256 writtenOff, , , , , , bool closed, bool defaulted) =
+        (, , , uint256 outstanding, , , uint256 writtenOff, , , , , bool closed, bool defaulted) =
             bridge.loans(loanId);
         require(outstanding == 0 && writtenOff == MAX_PRINCIPAL, "write-off record");
         require(closed && defaulted, "write-off flags");

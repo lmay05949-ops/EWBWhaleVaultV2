@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EWB Credit Bridge · read-only</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d10; --panel:#12161b; --panel2:#171c22; --line:#232b34;
+    --text:#e6edf3; --muted:#93a1af; --ok:#7ee0a1; --unv:#f0b969; --bad:#ef7b7b; --acc:#7cb7ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header, main { max-width:1200px; margin:0 auto; padding:16px; }
+  header { border-bottom:1px solid var(--line); }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:0 0 6px; }
+  h3 { font-size:14px; margin:12px 0 4px; }
+  .muted { color:var(--muted); }
+  .mono, code, td.addr { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12.5px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:12px 0 6px; }
+  button { background:var(--acc); color:#08121e; border:0; border-radius:8px; padding:9px 14px; font-weight:650; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  input { background:#0d1525; border:1px solid var(--line); border-radius:8px; padding:8px 10px; color:var(--text); font:inherit; max-width:100%; width:100%; }
+  .field { min-width:min(420px,100%); }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--line); background:var(--panel2); font-size:12px; }
+  .pill.ok { color:var(--ok); } .pill.unv { color:var(--unv); } .pill.bad { color:var(--bad); }
+  section.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin:14px 0; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  td { overflow-wrap:anywhere; }
+  .scroll { max-height:560px; overflow:auto; border:1px solid var(--line); border-radius:8px; margin-top:8px; }
+  .ok { color:var(--ok); } .unv { color:var(--unv); } .bad { color:var(--bad); }
+  .note { font-size:12.5px; color:var(--muted); margin:6px 0 0; }
+  .kv { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px,1fr)); gap:8px; margin-top:10px; }
+  .kv div { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .kv b { display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .kv span { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; word-break:break-all; }
+  @media (max-width:760px) {
+    thead { display:none; }
+    table, tbody, tr, td { display:block; width:100%; }
+    tbody tr { border:1px solid var(--line); border-radius:8px; margin:8px 0; background:var(--panel2); padding:4px 0; }
+    td { border:0; padding:5px 10px; }
+    td::before { content:attr(data-label); display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600; margin-bottom:2px; }
+    .scroll { overflow-x:hidden; }
+  }
+  a { color:var(--acc); }
+</style>
+</head>
+<body>
+<header>
+  <h1>EWB Credit Bridge · read-only</h1>
+  <p class="muted" style="margin:0">
+    Reads one deployed <code>EWBCreditBridge</code> at one pinned Ethereum Mainnet block: its owner-only configuration,
+    its locks, every loan and the USDC ledger. The 315 ETH face is a recorded valuation, not redeemable ETH and not a
+    Circle guarantee. Aave is not read. No wallet connection, no approval, no signature, no transaction.
+  </p>
+  <div class="bar">
+    <label class="field" for="bridge-addr">EWBCreditBridge address
+      <input id="bridge-addr" type="text" spellcheck="false" autocomplete="off" placeholder="0x… (no address is hardcoded; the bridge is not deployed)">
+    </label>
+    <button id="run" type="button">Read bridge</button>
+  </div>
+  <div class="bar">
+    <span class="pill" id="rpc-pill">RPC: not read</span>
+    <span class="pill" id="pin-pill">Block: not pinned</span>
+    <span class="pill" id="time-pill">Block time: not read</span>
+    <span class="pill" id="code-pill">Bridge code: not read</span>
+  </div>
+  <p class="note" id="status">Enter the deployed bridge address and press Read bridge. Nothing is sent; these are eth_call reads only.</p>
+  <p class="note">
+    The ledger rows are read from <code>balanceOf</code> and <code>allowance</code> on the configured USDC contract at the
+    pinned block. The funding address and the bridge are shown separately, never merged; a failed read prints
+    <span class="unv">Unavailable</span>, never zero; a bridge with no code prints <span class="unv">Not deployed</span>,
+    never zero balances or collateral. Every read carries block, timestamp and source contract, and the raw JSON-RPC return.
+  </p>
+</header>
+
+<main>
+  <section class="card" id="sec-config">
+    <h2>1. Configuration (owner-only)</h2>
+    <div class="kv" id="cfg-kv"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-totals">
+    <h2>2. Debt and totals</h2>
+    <p class="note">USDC amounts are shown at the USDC decimals read from the contract; ETH face values are recorded face values, not redeemable ETH.</p>
+    <div class="kv" id="tot-kv"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-loans">
+    <h2>3. Loans (on-chain debt ledger)</h2>
+    <div id="loans-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-locks">
+    <h2>4. Locks at the configured minting-rights vault</h2>
+    <p class="note">Each lock is read from the vault's <code>getLock(lockId)</code>, with the bridge's <code>outstandingByLock</code>, <code>lastLoanByLock</code> and <code>canUnlock</code>. Unlocking or withdrawing a financed lock is restricted while its debt is outstanding.</p>
+    <div id="locks-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-ledger">
+    <h2>5. USDC ledger</h2>
+    <p class="note">The funding address, the bridge and each borrower are separate rows; balances and allowances are read on the configured USDC contract. A transfer mismatch or missing allowance is reported by the bridge, not assumed here.</p>
+    <div id="ledger-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-verify">
+    <h2>6. Verification of every read</h2>
+    <p class="note">Every read made on this page, with its source contract, call, arguments, raw return, decoded value, pinned block, read time and status. A failed read is counted as failed, never zero.</p>
+    <div class="kv" id="ver-kv"></div>
+    <div class="scroll" id="ver-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var RPC = (function () {
+    try {
+      var p = new URLSearchParams(location.search).get('rpc');
+      return p && /^https:\/\//i.test(p) ? p : 'https://ethereum-rpc.publicnode.com';
+    } catch (e) { return 'https://ethereum-rpc.publicnode.com'; }
+  })();
+
+  var SEL = {
+    owner: '0x8da5cb5b', vault: '0xfbfa77cf', oracle: '0x7dc0d1d0',
+    usdc: '0x3e413bee', fundingAddress: '0xd3b7bfb4', ltvBps: '0x276b7377',
+    maxPerLockUsdc: '0xf4dcda9a', maxDeviationBps: '0x3ee7a701',
+    termSeconds: '0x48f1cd7b', usdcDecimals: '0x7bf42165', paused: '0x5c975abb',
+    loanCount: '0xce63094d', totalPrincipalUsdc: '0xd05d8753',
+    totalOutstandingUsdc: '0xf0f58184', totalRepaidUsdc: '0x8978f858',
+    totalRecoveredUsdc: '0x1ddbaca6', totalWrittenOffUsdc: '0x895c7894',
+    loans: '0xe1ec3c68', outstandingByLock: '0xb4091fd8',
+    lastLoanByLock: '0xd6e2745b', canUnlock: '0xd94a7af5',
+    getLock: '0xd68f4dd1', balanceOf: '0x70a08231',
+    allowance: '0xdd62ed3e', decimals: '0x313ce567'
+  };
+
+  var S = {
+    bridge: null, deployed: false, block: null, blockTime: null, at: null,
+    config: {}, totals: {}, loans: [], locks: {}, ledger: [], reads: [], running: false
+  };
+
+  function el(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function short(a) { return a && a.length > 14 ? a.slice(0, 8) + '…' + a.slice(-4) : (a || '—'); }
+  function addrAttr(a) { return a ? '<span class="addr" title="' + esc(a) + '">' + esc(short(a)) + '</span>' : '—'; }
+  function utc(ms) { return ms === null || ms === undefined ? 'Unavailable' : new Date(ms).toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC'); }
+  function words(hex) {
+    var h = String(hex || '').replace(/^0x/, ''), out = [];
+    for (var i = 0; i + 64 <= h.length; i += 64) out.push(h.slice(i, i + 64));
+    return out;
+  }
+  function pad(hex) { return String(hex).replace(/^0x/, '').toLowerCase().padStart(64, '0'); }
+  function padAddr(a) { return pad(a).slice(24).padStart(64, '0'); }
+  function decUint(hex) { var w = words(hex); if (!w.length) throw new Error('empty return data'); return BigInt('0x' + w[0]); }
+  function decBool(hex) { return decUint(hex) !== 0n; }
+  function decAddress(hex) { var w = words(hex); if (!w.length) throw new Error('empty return data'); return '0x' + w[0].slice(24); }
+  function decStrAt(w, idx) {
+    var off = Number(BigInt('0x' + w[idx])) / 32;
+    var len = Number(BigInt('0x' + (w[off] || '0')));
+    var body = w.slice(off + 1).join('').slice(0, len * 2), out = '';
+    for (var i = 0; i + 2 <= body.length; i += 2) out += String.fromCharCode(parseInt(body.slice(i, i + 2), 16));
+    return out;
+  }
+  function decLoan(hex) {
+    var w = words(hex);
+    if (w.length < 13) throw new Error('short loans() return (' + w.length + ' words)');
+    return {
+      lockId: BigInt('0x' + w[0]).toString(),
+      borrower: '0x' + w[1].slice(24),
+      principalUsdc: BigInt('0x' + w[2]).toString(),
+      outstandingUsdc: BigInt('0x' + w[3]).toString(),
+      repaidUsdc: BigInt('0x' + w[4]).toString(),
+      recoveredUsdc: BigInt('0x' + w[5]).toString(),
+      writtenOffUsdc: BigInt('0x' + w[6]).toString(),
+      faceValueETH: BigInt('0x' + w[7]).toString(),
+      faceValueUSD: BigInt('0x' + w[8]).toString(),
+      fundedAt: BigInt('0x' + w[9]).toString(),
+      dueAt: BigInt('0x' + w[10]).toString(),
+      closed: BigInt('0x' + w[11]) !== 0n,
+      defaulted: BigInt('0x' + w[12]) !== 0n
+    };
+  }
+  function decLock(hex) {
+    var w = words(hex);
+    if (w.length < 7) throw new Error('short getLock() return (' + w.length + ' words)');
+    var arrOff = Number(BigInt('0x' + w[0])) / 32;
+    var arrLen = Number(BigInt('0x' + (w[arrOff] || '0')));
+    var ids = [];
+    for (var i = 0; i < arrLen; i++) ids.push(BigInt('0x' + (w[arrOff + 1 + i] || '0')).toString());
+    var purpose = '';
+    var strOff = Number(BigInt('0x' + w[6])) / 32;
+    if (strOff > 0 && w[strOff]) purpose = decStrAt(w, 6);
+    return {
+      tokenIds: ids,
+      faceValueETH: BigInt('0x' + w[1]).toString(),
+      faceValueUSD: BigInt('0x' + w[2]).toString(),
+      lockedAt: BigInt('0x' + w[3]).toString(),
+      expiresAt: BigInt('0x' + w[4]).toString(),
+      active: BigInt('0x' + w[5]) !== 0n,
+      purpose: purpose
+    };
+  }
+  function fmtUnits(raw, decimals) {
+    if (raw === null || raw === undefined) return 'Unavailable';
+    if (decimals === null || decimals === undefined || decimals < 0 || decimals > 36) return 'decimals unavailable';
+    var s = BigInt(raw).toString(), neg = s.charAt(0) === '-';
+    if (neg) s = s.slice(1);
+    while (s.length <= decimals) s = '0' + s;
+    var whole = decimals === 0 ? s : s.slice(0, s.length - decimals);
+    var frac = decimals === 0 ? '' : s.slice(s.length - decimals).replace(/0+$/, '');
+    return (neg ? '-' : '') + whole + (frac ? '.' + frac : '');
+  }
+  function fmtUsdc(raw, label) {
+    if (raw === null || raw === undefined) return 'Unavailable';
+    var d = S.config.usdcDecimals && S.config.usdcDecimals.ok ? S.config.usdcDecimals.value : null;
+    if (d === null || d === undefined) return BigInt(raw).toString() + ' base units (' + esc(label || '') + ')';
+    return fmtUnits(raw, Number(d)) + ' USDC';
+  }
+  function fmtEth(raw) { return raw === null || raw === undefined ? 'Unavailable' : fmtUnits(raw, 18) + ' ETH'; }
+  function unv(text) { return '<span class="unv">Unavailable' + (text ? ' · ' + esc(text) : '') + '</span>'; }
+
+  function rpc(method, params) {
+    var id = ++rid;
+    var controller = new AbortController();
+    var timer = setTimeout(function () { controller.abort(); }, 15000);
+    return fetch(RPC, {
+      method: 'POST', cache: 'no-store', signal: controller.signal,
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: id, method: method, params: params || [] })
+    }).then(function (res) {
+      clearTimeout(timer);
+      if (!res.ok) throw new Error('RPC HTTP ' + res.status);
+      return res.json();
+    }).then(function (j) {
+      if (j.error) throw new Error(j.error.message || 'RPC error');
+      if (j.result === undefined || j.result === null) throw new Error('RPC answered no result');
+      return j.result;
+    }).catch(function (e) {
+      clearTimeout(timer);
+      throw e;
+    });
+  }
+  var rid = 0;
+
+  function record(section, label, contract, call, args, ok, detail, raw, decoded) {
+    var r = {
+      section: section, label: label, contract: contract, call: call, args: args || '',
+      block: S.block, at: S.at, ok: ok, detail: detail || '',
+      raw: raw === undefined ? null : raw,
+      decoded: decoded === undefined ? null : decoded
+    };
+    S.reads.push(r);
+    return r;
+  }
+
+  function encodeCall(sig, args) {
+    var data = SEL[sig];
+    if (!data) throw new Error('unknown selector ' + sig);
+    (args || []).forEach(function (a) {
+      data += a.type === 'address' ? padAddr(a.value) : pad(a.value);
+    });
+    return data;
+  }
+
+  async function call(section, label, contract, sig, args, decoder, argsText) {
+    var tag = argsText || (args || []).map(function (a) { return String(a.value); }).join(', ');
+    if (!contract || !/^0x[0-9a-fA-F]{40}$/.test(contract)) {
+      return record(section, label, contract, sig, tag, false, 'address not configured', null, null);
+    }
+    if (section !== 'Bridge code' && !S.deployed) {
+      return record(section, label, contract, sig, tag, false, 'Not deployed', null, null);
+    }
+    if (S.block === null) {
+      return record(section, label, contract, sig, tag, false, 'no pinned block', null, null);
+    }
+    try {
+      var tagHex = '0x' + BigInt(S.block).toString(16);
+      var raw = await rpc('eth_call', [{ to: contract, data: encodeCall(sig, args) }, tagHex]);
+      var v = decoder(raw);
+      return record(section, label, contract, sig, tag, true, '', raw, v);
+    } catch (e) {
+      return record(section, label, contract, sig, tag, false, e && e.message ? e.message : String(e), null, null);
+    }
+  }
+
+  function kv(container, pairs) {
+    container.innerHTML = pairs.map(function (p) {
+      return '<div><b>' + esc(p[0]) + '</b><span>' + p[1] + '</span></div>';
+    }).join('');
+  }
+  function table(headers, rows) {
+    var h = '<table><thead><tr>' + headers.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>';
+    h += rows.map(function (r) {
+      return '<tr>' + r.map(function (c, i) {
+        return '<td data-label="' + esc(headers[i] || '') + '">' + c + '</td>';
+      }).join('') + '</tr>';
+    }).join('');
+    return h + '</tbody></table>';
+  }
+  function statusCell(r) {
+    return r.ok ? '<span class="ok">read</span>' : '<span class="unv">' + esc(r.detail || 'Unavailable') + '</span>';
+  }
+  function sourceCell(r) { return addrAttr(r.contract); }
+
+  function readRaw(section, label, contract, callName, params, decoder) {
+    if (S.block === null && callName !== 'eth_blockNumber' && callName !== 'eth_getBlockByNumber') {
+      return { ok: false, error: 'no pinned block' };
+    }
+    var p = params.slice();
+    if (callName === 'eth_call') p = [{ to: p[0].to, data: p[0].data }, '0x' + BigInt(S.block).toString(16)];
+    if (callName === 'eth_getCode') p = [p[0], '0x' + BigInt(S.block).toString(16)];
+    return rpc(callName, p).then(function (result) {
+      var v = decoder ? decoder(result) : result;
+      record(section, label, contract, callName, params.map(function (x) { return typeof x === 'string' ? x : JSON.stringify(x); }).join(', '), true, '', result, v);
+      return { ok: true, value: v, result: result };
+    }).catch(function (e) {
+      var msg = e && e.message ? e.message : String(e);
+      record(section, label, contract, callName, params.map(function (x) { return typeof x === 'string' ? x : JSON.stringify(x); }).join(', '), false, msg, null, null);
+      return { ok: false, error: msg };
+    });
+  }
+
+  function reset() {
+    S = {
+      bridge: S.bridge, deployed: false, block: null, blockTime: null, at: new Date().toISOString(),
+      config: {}, totals: {}, loans: [], locks: {}, ledger: [], reads: [], running: false
+    };
+    el('rpc-pill').textContent = 'RPC: ' + RPC;
+    el('rpc-pill').className = 'pill';
+    el('pin-pill').textContent = 'Block: not pinned';
+    el('pin-pill').className = 'pill';
+    el('time-pill').textContent = 'Block time: not read';
+    el('time-pill').className = 'pill';
+    el('code-pill').textContent = 'Bridge code: not read';
+    el('code-pill').className = 'pill';
+    el('cfg-kv').innerHTML = '<p class="note">Not read yet.</p>';
+    el('tot-kv').innerHTML = '<p class="note">Not read yet.</p>';
+    el('loans-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('locks-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('ledger-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('ver-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+    el('ver-kv').innerHTML = '';
+  }
+
+  function configValue(key, fallback) {
+    var r = S.config[key];
+    return r && r.ok ? r.value : null;
+  }
+
+  async function run() {
+    if (S.running) return;
+    var input = el('bridge-addr').value.trim();
+    if (!/^0x[0-9a-fA-F]{40}$/.test(input)) {
+      el('status').innerHTML = '<span class="unv">Enter a valid 20-byte bridge address. Nothing was read.</span>';
+      return;
+    }
+    S.bridge = input;
+    reset();
+    S.bridge = input;
+    S.running = true;
+    el('run').disabled = true;
+    el('status').textContent = 'Pinning the Mainnet block and checking the bridge code…';
+    try {
+      var bn;
+      try {
+        bn = await rpc('eth_blockNumber', []);
+        S.block = parseInt(bn, 16);
+        record('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', true, '', bn, S.block);
+        el('pin-pill').textContent = 'Block: ' + S.block;
+        el('pin-pill').className = 'pill ok';
+      } catch (e) {
+        record('Chain', 'eth_blockNumber', 'RPC', 'eth_blockNumber', '', false, e.message || String(e), null, null);
+        el('pin-pill').textContent = 'Block: Unavailable';
+        el('pin-pill').className = 'pill unv';
+        el('status').innerHTML = '<span class="unv">No block could be pinned: ' + esc(e.message || String(e)) + '. Nothing is shown as zero.</span>';
+        return;
+      }
+
+      var blockTag = '0x' + BigInt(S.block).toString(16);
+      try {
+        var b = await rpc('eth_getBlockByNumber', [blockTag, false]);
+        S.blockTime = parseInt(b.timestamp, 16) * 1000;
+        record('Chain', 'eth_getBlockByNumber', 'RPC', 'eth_getBlockByNumber', blockTag, true, '', b.number, { timestamp: b.timestamp });
+        el('time-pill').textContent = 'Block time: ' + utc(S.blockTime);
+        el('time-pill').className = 'pill ok';
+      } catch (e) {
+        record('Chain', 'eth_getBlockByNumber', 'RPC', 'eth_getBlockByNumber', blockTag, false, e.message || String(e), null, null);
+        el('time-pill').textContent = 'Block time: Unavailable';
+        el('time-pill').className = 'pill unv';
+      }
+
+      var codeHex = '0x';
+      try {
+        codeHex = await rpc('eth_getCode', [S.bridge, blockTag]);
+        S.deployed = codeHex && codeHex !== '0x';
+        record('Bridge code', 'eth_getCode', S.bridge, 'eth_getCode', blockTag, true, '', codeHex, '0x' + String((codeHex.length - 2) / 2) + ' bytes');
+        el('code-pill').textContent = S.deployed ? 'Bridge code: ' + ((codeHex.length - 2) / 2) + ' bytes' : 'Bridge code: Not deployed';
+        el('code-pill').className = 'pill ' + (S.deployed ? 'ok' : 'unv');
+      } catch (e) {
+        S.deployed = false;
+        record('Bridge code', 'eth_getCode', S.bridge, 'eth_getCode', blockTag, false, e.message || String(e), null, null);
+        el('code-pill').textContent = 'Bridge code: Unavailable';
+        el('code-pill').className = 'pill unv';
+      }
+
+      if (S.deployed) {
+        await readConfiguration();
+        await readTotals();
+        await readLoans();
+        await readLocks();
+        await readLedger();
+      } else {
+        record('Configuration', 'not called', S.bridge, 'bridge has no code', '', false, 'Not deployed', null, null);
+      }
+      render();
+      el('status').textContent = S.deployed
+        ? 'Read complete at block ' + S.block + ' — ' + utc(S.blockTime) + '. Every value above is an eth_call read; nothing was sent.'
+        : 'The bridge has no code at block ' + S.block + '. It reads Not deployed, never zero. Nothing was sent.';
+    } catch (e) {
+      el('status').innerHTML = '<span class="unv">The run stopped: ' + esc(e && e.message ? e.message : String(e)) + '</span>';
+      render();
+    } finally {
+      S.running = false;
+      el('run').disabled = false;
+    }
+  }
+
+  async function readConfiguration() {
+    var b = S.bridge;
+    var specs = [
+      ['owner', 'owner', 'address'], ['vault', 'vault', 'address'],
+      ['oracle', 'oracle', 'address'], ['usdc', 'usdc', 'address'],
+      ['fundingAddress', 'fundingAddress', 'address'],
+      ['ltvBps', 'ltvBps', 'uint256'], ['maxPerLockUsdc', 'maxPerLockUsdc', 'uint256'],
+      ['maxDeviationBps', 'maxDeviationBps', 'uint256'], ['termSeconds', 'termSeconds', 'uint256'],
+      ['usdcDecimals', 'usdcDecimals', 'uint256'], ['paused', 'paused', 'bool']
+    ];
+    for (var i = 0; i < specs.length; i++) {
+      var s = specs[i];
+      var dec = s[2] === 'address' ? decAddress : s[2] === 'bool' ? decBool : decUint;
+      var r = await call('Configuration', s[1] + '()', b, s[0], [], dec);
+      var label = s[1];
+      var raw = r.ok ? r.decoded : null;
+      var value;
+      if (!r.ok) value = r.detail === 'Not deployed' ? '<span class="unv">Not deployed</span>' : unv(r.detail);
+      else if (s[2] === 'address') value = raw === '0x0000000000000000000000000000000000000000' ? '<span class="unv">zero / not configured</span> ' + addrAttr(raw) : addrAttr(raw);
+      else if (s[2] === 'bool') value = raw ? 'true' : 'false';
+      else if (label === 'maxPerLockUsdc') value = esc(fmtUsdc(raw, ''));
+      else if (label === 'usdcDecimals') value = esc(String(raw));
+      else if (label === 'paused') value = raw ? 'paused' : 'false';
+      else value = esc(String(raw));
+      r.display = value;
+      S.config[label] = { ok: r.ok, value: r.ok ? raw : null, detail: r.detail, record: r };
+    }
+
+    var d = S.config.usdcDecimals && S.config.usdcDecimals.ok ? Number(S.config.usdcDecimals.value) : null;
+    for (var j = 0; j < specs.length; j++) {
+      var name = specs[j][1];
+      var entry = S.config[name];
+      if (name === 'maxPerLockUsdc' && entry && entry.ok) {
+        entry.record.decoded = fmtUsdc(entry.value, '');
+        entry.display = fmtUsdc(entry.value, '');
+      }
+    }
+  }
+
+  function displayRaw(name) {
+    var e = S.config[name];
+    return e ? e.display : unv('not read');
+  }
+
+  async function readTotals() {
+    var b = S.bridge;
+    var uintFields = [
+      ['loanCount', 'loanCount()'], ['totalPrincipalUsdc', 'totalPrincipalUsdc()'],
+      ['totalOutstandingUsdc', 'totalOutstandingUsdc()'], ['totalRepaidUsdc', 'totalRepaidUsdc()'],
+      ['totalRecoveredUsdc', 'totalRecoveredUsdc()'], ['totalWrittenOffUsdc', 'totalWrittenOffUsdc()']
+    ];
+    for (var i = 0; i < uintFields.length; i++) {
+      var name = uintFields[i][0];
+      var r = await call('Debt and totals', uintFields[i][1], b, name, [], decUint);
+      if (r.ok && name !== 'loanCount') r.decoded = fmtUsdc(r.decoded, '');
+      if (r.ok && name === 'loanCount') r.decoded = String(r.decoded);
+      S.totals[name] = { ok: r.ok, value: r.ok ? r.decoded : null, detail: r.detail, record: r };
+    }
+  }
+
+  async function readLoans() {
+    S.loans = [];
+    var countEntry = S.totals.loanCount;
+    if (!countEntry || !countEntry.ok) return;
+    var n = Number(countEntry.value);
+    if (!isFinite(n) || n < 0 || n > 5000) {
+      record('Loans', 'loanCount', S.bridge, 'loanCount()', '', false, 'loan count out of range: ' + countEntry.value, null, null);
+      return;
+    }
+    for (var id = 1; id <= n; id++) {
+      var r = await call('Loans', 'loans(' + id + ')', S.bridge, 'loans', [{ type: 'uint256', value: id }], decLoan, String(id));
+      S.loans.push({ id: id, ok: r.ok, detail: r.detail, value: r.ok ? r.decoded : null });
+    }
+  }
+
+  function uniqueLockIds() {
+    var seen = {}, ids = [];
+    for (var i = 0; i < S.loans.length; i++) {
+      var l = S.loans[i];
+      if (l.ok && l.value && l.value.lockId !== '0' && !seen[l.value.lockId]) {
+        seen[l.value.lockId] = true; ids.push(l.value.lockId);
+      }
+    }
+    return ids;
+  }
+
+  function uniqueBorrowers() {
+    var seen = {}, addrs = [];
+    for (var i = 0; i < S.loans.length; i++) {
+      var l = S.loans[i];
+      if (l.ok && l.value && l.value.borrower && l.value.borrower !== '0x0000000000000000000000000000000000000000' && !seen[l.value.borrower.toLowerCase()]) {
+        seen[l.value.borrower.toLowerCase()] = true; addrs.push(l.value.borrower);
+      }
+    }
+    return addrs;
+  }
+
+  async function readLocks() {
+    S.locks = {};
+    var ids = uniqueLockIds();
+    var vault = configValue('vault');
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var e = { id: id };
+      e.outstandingByLock = await call('Locks', 'outstandingByLock(' + id + ')', S.bridge, 'outstandingByLock', [{ type: 'uint256', value: id }], decUint, id);
+      if (e.outstandingByLock.ok) e.outstandingByLock.decoded = fmtUsdc(e.outstandingByLock.decoded, '');
+      e.lastLoanByLock = await call('Locks', 'lastLoanByLock(' + id + ')', S.bridge, 'lastLoanByLock', [{ type: 'uint256', value: id }], decUint, id);
+      e.canUnlock = await call('Locks', 'canUnlock(' + id + ')', S.bridge, 'canUnlock', [{ type: 'uint256', value: id }], decBool, id);
+      if (vault && vault !== '0x0000000000000000000000000000000000000000') {
+        e.lock = await call('Locks', 'getLock(' + id + ')', vault, 'getLock', [{ type: 'uint256', value: id }], decLock, id);
+        if (e.lock.ok) {
+          e.lock.decoded.faceValueETHDisplay = fmtEth(e.lock.decoded.faceValueETH);
+          e.lock.decoded.faceValueUSDDisplay = fmtEth(e.lock.decoded.faceValueUSD);
+        }
+      } else {
+        e.lock = record('Locks', 'getLock(' + id + ')', vault, 'getLock', id, false, 'vault not configured', null, null);
+      }
+      S.locks[id] = e;
+    }
+  }
+
+  async function readLedger() {
+    S.ledger = [];
+    var funding = configValue('fundingAddress');
+    var usdc = configValue('usdc');
+    var borrowers = uniqueBorrowers();
+
+    async function row(category, address, sig, args, decoder, argsText, note) {
+      var r = await call('USDC ledger', category, usdc, sig, args, decoder, argsText);
+      if (r.ok) r.decoded = fmtUsdc(r.decoded, '');
+      S.ledger.push({ category: category, address: address, note: note || '', ok: r.ok, detail: r.detail, value: r.ok ? r.decoded : null, record: r });
+    }
+
+    if (!usdc || usdc === '0x0000000000000000000000000000000000000000') {
+      record('USDC ledger', 'USDC not configured', usdc, 'balanceOf', '', false, 'usdc address not configured', null, null);
+      return;
+    }
+    if (funding && funding !== '0x0000000000000000000000000000000000000000') {
+      await row('Funding address USDC balance', funding, 'balanceOf', [{ type: 'address', value: funding }], decUint, funding);
+      await row('Funding allowance to bridge', funding, 'allowance', [{ type: 'address', value: funding }, { type: 'address', value: S.bridge }], decUint, funding + ',' + S.bridge);
+    } else {
+      record('USDC ledger', 'fundingAddress not configured', funding || '', 'balanceOf', '', false, 'fundingAddress not configured', null, null);
+    }
+    await row('Bridge USDC balance', S.bridge, 'balanceOf', [{ type: 'address', value: S.bridge }], decUint, S.bridge);
+    for (var i = 0; i < borrowers.length; i++) {
+      var b = borrowers[i];
+      await row('Borrower USDC balance ' + (i + 1), b, 'balanceOf', [{ type: 'address', value: b }], decUint, b);
+      await row('Borrower allowance to bridge ' + (i + 1), b, 'allowance', [{ type: 'address', value: b }, { type: 'address', value: S.bridge }], decUint, b + ',' + S.bridge);
+    }
+  }
+
+  function renderConfig() {
+    var names = [
+      ['Owner (owner-only configuration and finance)', 'owner'],
+      ['Minting-rights vault', 'vault'], ['Oracle', 'oracle'], ['USDC', 'usdc'],
+      ['Funding address', 'fundingAddress'], ['LTV (bps)', 'ltvBps'],
+      ['Per-lock maximum (USDC)', 'maxPerLockUsdc'], ['Maximum deviation (bps)', 'maxDeviationBps'],
+      ['Loan term (seconds)', 'termSeconds'], ['USDC decimals', 'usdcDecimals'],
+      ['Paused', 'paused']
+    ];
+    var pairs = names.map(function (n) {
+      var e = S.config[n[1]];
+      if (!e) return [n[0], unv('not read')];
+      if (!e.ok) return [n[0], e.detail === 'Not deployed' ? '<span class="unv">Not deployed</span>' : unv(e.detail)];
+      if (n[1] === 'owner' || n[1] === 'vault' || n[1] === 'oracle' || n[1] === 'usdc' || n[1] === 'fundingAddress') {
+        return [n[0], e.value === '0x0000000000000000000000000000000000000000' ? '<span class="unv">zero / not configured</span> ' + addrAttr(e.value) : addrAttr(e.value)];
+      }
+      return [n[0], e.display !== undefined ? e.display : esc(e.value)];
+    });
+    kv(el('cfg-kv'), pairs);
+  }
+
+  function renderTotals() {
+    var names = [
+      ['Loans recorded', 'loanCount'], ['Total principal (USDC)', 'totalPrincipalUsdc'],
+      ['Total outstanding (USDC)', 'totalOutstandingUsdc'], ['Total repaid (USDC)', 'totalRepaidUsdc'],
+      ['Total recovered (USDC)', 'totalRecoveredUsdc'], ['Total written off (USDC)', 'totalWrittenOffUsdc']
+    ];
+    kv(el('tot-kv'), names.map(function (n) {
+      var e = S.totals[n[1]];
+      if (!e) return [n[0], unv('not read')];
+      return [n[0], e.ok ? esc(e.value) : unv(e.detail)];
+    }));
+  }
+
+  function renderLoans() {
+    if (!S.loans.length) {
+      var c = S.totals.loanCount;
+      el('loans-wrap').innerHTML = '<p class="note">' + (c && c.ok ? 'No loans recorded: loanCount() read 0.' : unv('no loan count read')) + '</p>';
+      return;
+    }
+    var rows = S.loans.map(function (l) {
+      if (!l.ok) {
+        return ['<span class="mono">' + esc(l.id) + '</span>', unv(l.detail), '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', '—', sourceCell({ contract: S.bridge })];
+      }
+      var v = l.value;
+      return [
+        '<span class="mono">' + esc(l.id) + '</span>', esc(v.lockId), addrAttr(v.borrower),
+        esc(fmtUsdc(v.principalUsdc, '')),
+        esc(fmtUsdc(v.outstandingUsdc, '')),
+        esc(fmtUsdc(v.repaidUsdc, '')),
+        esc(fmtUsdc(v.recoveredUsdc, '')),
+        esc(fmtUsdc(v.writtenOffUsdc, '')),
+        esc(fmtEth(v.faceValueETH)),
+        esc(fmtEth(v.faceValueUSD)),
+        v.fundedAt === '0' ? '0 (not recorded)' : esc(utc(Number(v.fundedAt) * 1000)),
+        v.dueAt === '0' ? '0 (no due date)' : esc(utc(Number(v.dueAt) * 1000)),
+        v.closed ? '<span class="ok">closed</span>' : '<span class="unv">open</span>',
+        v.defaulted ? '<span class="bad">defaulted</span>' : '<span class="ok">not defaulted</span>',
+        sourceCell({ contract: S.bridge })
+      ];
+    });
+    el('loans-wrap').innerHTML = table(
+      ['Loan', 'Lock ID', 'Borrower', 'Principal', 'Outstanding', 'Repaid', 'Recovered', 'Written off',
+       'Face ETH (recorded)', 'Face USD (recorded)', 'Funded at', 'Due at', 'Status', 'Default', 'Source contract'],
+      rows);
+  }
+
+  function renderLocks() {
+    var ids = Object.keys(S.locks);
+    if (!ids.length) {
+      el('locks-wrap').innerHTML = '<p class="note">' + (S.deployed ? 'No financed lock IDs were returned by the loan records.' : '<span class="unv">Not read: the bridge is not deployed.</span>') + '</p>';
+      return;
+    }
+    var html = '';
+    ids.forEach(function (id) {
+      var e = S.locks[id];
+      var pairs = [
+        ['Lock ID', esc(id)],
+        ['outstandingByLock', e.outstandingByLock.ok ? esc(e.outstandingByLock.decoded) : unv(e.outstandingByLock.detail)],
+        ['lastLoanByLock', e.lastLoanByLock.ok ? esc(String(e.lastLoanByLock.decoded)) : unv(e.lastLoanByLock.detail)],
+        ['canUnlock', e.canUnlock.ok ? (e.canUnlock.decoded ? '<span class="ok">true</span>' : '<span class="unv">false — debt stands</span>') : unv(e.canUnlock.detail)],
+        ['Vault', addrAttr(configValue('vault'))],
+        ['Source contract', addrAttr(e.lock.contract)]
+      ];
+      if (e.lock.ok) {
+        var L = e.lock.decoded;
+        pairs.push(['Token IDs (vault getLock)', L.tokenIds.length ? esc(L.tokenIds.join(', ')) : '<span class="unv">no token IDs returned</span>']);
+        pairs.push(['Face value ETH (recorded)', esc(L.faceValueETHDisplay)]);
+        pairs.push(['Face value USD (recorded)', esc(L.faceValueUSDDisplay)]);
+        pairs.push(['Locked at', L.lockedAt === '0' ? '0 (not recorded)' : esc(utc(Number(L.lockedAt) * 1000))]);
+        pairs.push(['Expires at', L.expiresAt === '0' ? '0 (no expiry)' : esc(utc(Number(L.expiresAt) * 1000))]);
+        pairs.push(['Active', L.active ? '<span class="ok">true</span>' : '<span class="unv">false</span>']);
+        pairs.push(['Purpose', L.purpose ? esc(L.purpose) : '—']);
+        pairs.push(['Status', '<span class="ok">read</span>']);
+      } else {
+        pairs.push(['Vault getLock', e.lock.detail === 'Not deployed' ? '<span class="unv">Not deployed</span>' : unv(e.lock.detail)]);
+      }
+      html += '<h3>Lock ' + esc(id) + '</h3>' + '<div class="kv">' + pairs.map(function (p) {
+        return '<div><b>' + esc(p[0]) + '</b><span>' + p[1] + '</span></div>';
+      }).join('') + '</div>';
+    });
+    el('locks-wrap').innerHTML = html;
+  }
+
+  function renderLedger() {
+    if (!S.ledger.length) {
+      el('ledger-wrap').innerHTML = '<p class="note">' + (S.deployed ? unv('no USDC ledger read') : '<span class="unv">Not read: the bridge is not deployed.</span>') + '</p>';
+      return;
+    }
+    var rows = S.ledger.map(function (x) {
+      return [
+        esc(x.category),
+        addrAttr(x.address),
+        x.ok ? esc(x.value) : unv(x.detail),
+        x.ok ? '<span class="ok">read</span>' : '<span class="unv">' + esc(x.detail || 'Unavailable') + '</span>',
+        sourceCell({ contract: configValue('usdc') || '' })
+      ];
+    });
+    el('ledger-wrap').innerHTML = table(['Ledger row', 'Address', 'USDC value', 'Status', 'Source contract'], rows);
+  }
+
+  function renderVerification() {
+    var okCount = S.reads.filter(function (r) { return r.ok; }).length;
+    var bad = S.reads.length - okCount;
+    kv(el('ver-kv'), [
+      ['RPC', esc(RPC)],
+      ['Pinned block', S.block !== null ? esc(String(S.block)) : unv('none')],
+      ['Read at', esc(utc(S.blockTime))],
+      ['Reads answered', '<span class="ok">' + esc(String(okCount)) + '</span>'],
+      ['Reads unavailable', bad ? '<span class="unv">' + esc(String(bad)) + '</span>' : '0'],
+      ['Source of reads', 'eth_call, eth_getCode, eth_blockNumber and eth_getBlockByNumber only; no wallet, no transaction']
+    ]);
+    if (!S.reads.length) {
+      el('ver-wrap').innerHTML = '<p class="note">Not read yet.</p>';
+      return;
+    }
+    var rows = S.reads.map(function (r) {
+      return [
+        esc(r.section), esc(r.label), sourceCell(r),
+        '<span class="mono">' + esc(r.call) + '</span>' + (r.args ? '<br><span class="muted mono">' + esc(r.args) + '</span>' : ''),
+        r.raw === null || r.raw === undefined ? '—' : '<span class="mono">' + esc(String(r.raw)) + '</span>',
+        r.decoded === null || r.decoded === undefined ? '—' : '<span class="mono">' + esc(typeof r.decoded === 'string' ? r.decoded : JSON.stringify(r.decoded)) + '</span>',
+        r.block !== null && r.block !== undefined ? esc(String(r.block)) : '—',
+        esc(utc(r.at)),
+        statusCell(r)
+      ];
+    });
+    el('ver-wrap').innerHTML = table(
+      ['Section', 'Read', 'Source contract', 'Call', 'Arguments', 'Raw return', 'Decoded', 'Block', 'Read at', 'Status'], rows);
+  }
+
+  function render() {
+    renderConfig();
+    renderTotals();
+    renderLoans();
+    renderLocks();
+    renderLedger();
+    renderVerification();
+  }
+
+  (function init() {
+    try {
+      var q = new URLSearchParams(location.search).get('bridge');
+      if (q && /^0x[0-9a-fA-F]{40}$/.test(q)) el('bridge-addr').value = q;
+    } catch (e) {}
+    el('rpc-pill').textContent = 'RPC: ' + RPC;
+    el('rpc-pill').className = 'pill';
+    el('run').addEventListener('click', run);
+    el('bridge-addr').addEventListener('keydown', function (e) { if (e.key === 'Enter') run(); });
+  })();
+})();
+</script>
+</body>
+</html>
