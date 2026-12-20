@@ -44,14 +44,42 @@ Required checks and behaviour:
    records. WETH backing does not mean 652 ETH is withdrawable: WETH becomes ETH only
    through `WETH.withdraw` from the holder of that WETH. Do not claim any USDC from
    this backing and do not assume a 1:1 WETH/USDC relationship.
-5. The vault face/cap must account for **652 WETH** across the three fresh rights.
-   The existing 630 ETH two-lock cap cannot hold 22 + 315 + 315 = 652 without
-   either raising the cap to 652 or recording the 22 WETH right outside that cap. Do
-   not silently reuse or relabel an old 630 ETH lock.
-6. Read each fresh token's tier on the verified V1 vault, and `tiersLocked`. If the
-   verified vault's tiers are locked and the fresh IDs are unassigned, record that
-   state before preparing any tier lock; do not use the unverified clone except with
-   its unverified source clearly labelled.
+5. The total credit cap read live at block `26672216` is **6,391 ETH**
+   (`TOTAL_CREDIT_ETH = 6391000000000000000000`), so 22 + 315 + 315 = 652 WETH
+   fits within it. The **630 ETH** is the face currently locked on the
+   `0x7B9f…9A08` clone (two locks), not the cap. Do not reuse or relabel those
+   old locks as the three fresh rights.
+6. Read each fresh token's tier on the verified V1 vault, and `tiersLocked`.
+
+## Vault state read live at block 26672216 (read-only)
+
+The supplied interface ABI matches the verified `EWBWhaleVault` interface.
+
+| Read | `0x7048…07529` (verified) | `0x7B9f…9A08` (clone, unverified source) |
+| --- | --- | --- |
+| `owner()` / `BALLET_WALLET` | `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` | same |
+| `oracle()` | `0x5a82a37899219f58cBd21D7F1873554eb5A21bEe` | same |
+| `lockCount()` | **0** | **2** |
+| `tiersLocked()` | **true** | **false** |
+| `totalLockedFaceETH()` | **0** | **630 ETH** |
+| `TOTAL_CREDIT_ETH()` | **6,391 ETH** | **6,391 ETH** |
+| `creditBridge()` | not read here | `0x4e66693a6331788036E25b39d71e2aE82Be64d58` |
+| `deltaVault()` | not read here | zero address |
+| Lock records | none | lock 1 and lock 2 both list token IDs **636,640**, 630 ETH each; lock 1 inactive, lock 2 active |
+
+Consequences:
+
+- The verified `0x7048…` vault already has `tiersLocked() == true`, so fresh
+  token IDs cannot be assigned tiers there. A **fresh verified deployment** of the
+  vault (or the clone, with its unverified source labelled) is required before
+  `setTokenTiers` can be called for the three fresh IDs.
+- This ABI has **no WETH, ETH-transfer, mint, ERC-6551 or ownerOf function**:
+  lock, tier and face reads are all it offers. WETH backing must be verified on
+  the deployed ERC-6551 accounts/escrow with `WETH.balanceOf`, and minting the
+  EWB NFT to the wallet needs the EWB collection's mint ABI — neither is in this
+  vault ABI.
+- Existing token IDs **636 and 640** are used by the clone's two old locks; use
+  newly read/minted token IDs for the 22 / 315 / 315 rights.
 
 ## Lock and mint procedure
 
