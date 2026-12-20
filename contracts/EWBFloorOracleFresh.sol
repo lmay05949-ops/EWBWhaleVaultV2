@@ -30,8 +30,26 @@ pragma solidity ^0.8.19;
 ///      - Not deployed and not audited. This source is a remediation contract,
 ///        not the verified 0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529 vault's
 ///        oracle and not the live 0x5a82…1bEe oracle.
+/// @notice The canonical Chainlink AggregatorV3 interface, as the ETH/USD feed's
+///         own source declares it. `getRoundData` and `latestRoundData` return
+///         the round id, answer, startedAt, updatedAt and answeredInRound.
 interface IChainlinkAggregatorFresh {
     function decimals() external view returns (uint8);
+
+    function description() external view returns (string memory);
+
+    function version() external view returns (uint256);
+
+    function getRoundData(uint80 roundId_)
+        external
+        view
+        returns (
+            uint80 roundId,
+            int256 answer,
+            uint256 startedAt,
+            uint256 updatedAt,
+            uint80 answeredInRound
+        );
 
     function latestRoundData()
         external
@@ -208,9 +226,12 @@ contract EWBFloorOracleFresh {
         floorETH = available ? f.floorETH : 0;
     }
 
-    /// @notice ETH/USD at 18 decimals from the Chainlink aggregator. Reverts
-    ///         `Unavailable()` when the feed has no positive answer, an answer
-    ///         from the future, or one older than `chainlinkMaxAge`.
+    /// @notice ETH/USD at 18 decimals from the Chainlink AggregatorV3 feed.
+    ///         Reverts `Unavailable()` unless the round is complete and usable:
+    ///         a non-zero round id, a positive answer, a non-zero startedAt and
+    ///         updatedAt, `answeredInRound >= roundId` (the answer was carried
+    ///         in this round, not a stale earlier one), `updatedAt` not in the
+    ///         future and no older than `chainlinkMaxAge`.
     function getETHUSDPrice() public view returns (uint256) {
         (bool ok, bytes memory data) = ethUsdFeed.staticcall(
             abi.encodeWithSelector(IChainlinkAggregatorFresh.latestRoundData.selector)
@@ -223,10 +244,10 @@ contract EWBFloorOracleFresh {
         uint80 answeredInRound;
         (roundId, answer, startedAt, updatedAt, answeredInRound) =
             abi.decode(data, (uint80, int256, uint256, uint256, uint80));
-        roundId;
-        startedAt;
-        answeredInRound;
-        if (answer <= 0 || updatedAt == 0) revert Unavailable();
+        if (roundId == 0) revert Unavailable();
+        if (answer <= 0) revert Unavailable();
+        if (startedAt == 0 || updatedAt == 0) revert Unavailable();
+        if (answeredInRound < roundId) revert Unavailable();
         if (updatedAt > block.timestamp) revert Unavailable();
         if (block.timestamp - updatedAt > chainlinkMaxAge) revert Unavailable();
         uint256 scale = uint256(10) ** (uint256(18 - _ethUsdDecimals));

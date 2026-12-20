@@ -46,7 +46,7 @@ are unchanged.
 | F-5 tiers unvalidated, no 636/640 exclusion, no owner/existence check | Tiers must be 0–3 (EPIC 0, SUPER_RARE 1, RARE 2, STANDARD 3); `[1,0,0]` prices 22 / 315 / 315 ETH; any other tier is refused. 636 and 640 are refused on-chain. `ownerOf` must answer and return the administrator wallet `0xc82A…46cf`; an unminted token is refused (the collection publishes no unminted record). | `EWBWhaleVaultFresh.setTokenTiers`, `_tokenOwner`, `_validateTokenForLock` | `testTokenIds636And640AreExcluded`, `testInvalidTierIsRejected`, `testTokenMustBeMintedTieredAndOwnedByAdmin` |
 | F-6 missing debt guard, swallowed callback, undeclared cap | `TOTAL_CREDIT_ETH` (6,391 ETH) and a 700 ETH per-lock maximum are enforced; a lock needs a purpose and a future expiry (or a recorded zero-expiry decision). Unlock, liquidation and revalue read the bridge; unlock is refused while debt is outstanding; revalue is refused below `requiredFaceETH`; a failing bridge read or `onLock`/`onUnlock` callback reverts the vault's call. The LTV is the bridge owner's discretionary `ltvBps` setting (it is locked while USDC is outstanding), so the required face is derived from the current LTV rather than a fixed ratio. | `EWBWhaleVaultFresh.unlockMintingRights`, `liquidateLock`, `revalueLock`, `_debtOf`, `_requiredFace`, `_onLock`, `_onUnlock`; `EWBCreditBridge.whaleVault` / `outstandingDebt` / `requiredFaceETH` / `onLock` / `onUnlock` | `testUnlockRefusedWhileDebtOutstanding`, `testBridgeFailuresAreSurfacedNotSwallowed`, `testRevalueRefusedBelowBridgeRequirement`, `testBatchAndTotalLimits`, `testPurposeAndExpiry`, `testWhaleVaultOutstandingDebtAndRequiredFaceViews`, `testRequiredFaceFollowsTheDiscretionaryLtv` |
 | F-7 credit bridge miswired | `setCreditBridge` is owner-only, one-time, refuses a non-contract, and accepts the bridge only when its `whaleVault()` points back at the fresh vault. | `EWBWhaleVaultFresh.setCreditBridge` | `testCreditBridgeIsVerifiedAndSetOnce` |
-| F-8 ERC-6551 implementation not deployed | The fresh vault refuses an implementation with no code, creates each token's account through the canonical registry `0x0000…5758`, refuses an account with no code, and requires `token()` to bind chain 1, the collection and the token ID. WETH backing is read per account by `EWBBackingVerifier`; empty code prints `Not deployed`, never zero backing. On the live chain the recorded implementation `0xCe3f…f0FC` still has 0 code bytes — it must be deployed before accounts exist. | `EWBWhaleVaultFresh._boundAccount`; `EWBBackingVerifier` | `testAccountMustExistAndBeBound`, `testBackingIsReadPerAccountAndNotDeployedIsNotZero`, `testThreeRightBackingIsSummedOnlyWhenAllConfirmed`, `testForkThreeRightsInERC6551EndToEnd` |
+| F-8 ERC-6551 implementation not deployed | The fresh vault refuses an implementation with no code, requires each token's account to already exist at the canonical registry's `account()` with code and `token()` bound to chain 1, the collection and the token ID, and requires that account's own WETH balance to cover the right's face before binding (`BackingShort` otherwise). WETH backing is read per account by `EWBBackingVerifier`; empty code prints `Not deployed`, never zero backing. On the live chain the recorded implementation `0xCe3f…f0FC` still has 0 code bytes — it must be deployed before accounts exist. | `EWBWhaleVaultFresh._boundAccount`, `_requireBacking`; `EWBBackingVerifier` | `testAccountMustExistAndBeBound`, `testVaultRequiresTheDeployedAccount`, `testBindingRequiresEachRightsOwnWeth`, `testBackingIsReadPerAccountAndNotDeployedIsNotZero`, `testThreeRightBackingIsSummedOnlyWhenAllConfirmed`, `testForkThreeRightsInERC6551EndToEnd` |
 | F-9 collection value / ownership | Recorded as evidence in `DEEP-AUDIT-THREE-RIGHTS.md`; collection unchanged. | — | `testForkCollectionMintAndPausedBehaviour` |
 
 ## 2. Locking, minting and the ERC-6551 account
@@ -61,14 +61,17 @@ its own ERC-6551 account and its own WETH backing, never pooled.
   1. **Lock after mint (by ID).** Mint the actual token IDs to the
      administrator wallet, then `lockMintingRights(ids, purpose, expiresAt)`.
      Each ID is read with `ownerOf`, must not be 636 or 640, and must be
-     tiered; its ERC-6551 account is created and bound.
+     tiered; its ERC-6551 account must already exist and hold its own WETH, and
+     is then bound.
   2. **Reserve before mint, bind after.** `reserveRight(tier, purpose,
      expiresAt)` records the right and its face with **no token ID**;
      `bindRight(lockId, tokenId)` names the actual minted ID afterwards. The
      ERC-6551 registry's `createAccount` does not require the token to exist,
      but the account address is derived from the token ID, so the vault does
-     not pre-book a guessed ID: the account is created at bind time for the
-     actual token ID.
+     not pre-book a guessed ID: the account is opened for the actual token ID
+     and funded with the right's own WETH **before** `bindRight`, which then
+     reads its code, its `token()` binding and its WETH balance (`BackingShort`
+     if the right's own account holds less than its face).
 - **Liquidation is held in the ERC-6551 account.** `liquidateLock` marks the
   lock liquidated (past its term, or while bridge debt stands), moves no ETH,
   no WETH and no token, and names the token's own account as the liquidation
@@ -122,6 +125,20 @@ These are recorded, not hidden:
   prints creation-bytecode hashes for three existing contracts only; a
   source-and-bytecode review of `EWBWhaleVaultFresh`, `EWBFloorOracleFresh`
   and `EWBBackingVerifier` is the next step after a passing full run.
+
+## 3b. Adviser go-live list — source fixes pushed in this round
+
+| Adviser requirement | Fix in source | Test |
+| --- | --- | --- |
+| Correct the Chainlink oracle interface | `EWBFloorOracleFresh` uses the canonical AggregatorV3 shape (`decimals`, `description`, `version`, `getRoundData`, `latestRoundData`) and refuses a non-zero round id, a positive answer, non-zero `startedAt`/`updatedAt`, `answeredInRound >= roundId`, a future `updatedAt` and an age over `chainlinkMaxAge`; any failure reverts `Unavailable()`. | `testChainlinkRoundValidation`, `testForkFreshOracleReadsTheRealChainlinkFeed` (reads the live oracle's Chainlink feed on the fork) |
+| Correct the credit-bridge interface | The vault's bridge interface now matches the deployed bridge ABI in `EWB-Lock-Adapter/abi/EWBCreditBridge.json`: `whaleVault()`, `deployedForLock(lockId)`, `ltvBps()`, `onLock(lockId, faceETH)`, `onUnlock(lockId)`. The required face is `deployedForLock` covered at the bridge's own `ltvBps`. | `testCreditBridgeIsVerifiedAndSetOnce`, `testUnlockRefusedWhileDebtOutstanding`, `testRevalueRefusedBelowBridgeRequirement`, `testWhaleVaultOutstandingDebtAndRequiredFaceViews` |
+| Implement and test meaningful bridge callbacks | `EWBCreditBridge.onLock` now reverts unless the caller is the wired vault, reads `getLock` back and requires an active lock with tokens and the same face, then records `callbackFaceETH` and emits `VaultLockNotified`; `onUnlock` refuses a caller other than the vault and any outstanding USDC, requires the lock still active on the vault, clears `callbackFaceETH` and emits `VaultUnlockNotified`. The vault reverts its own call if either callback fails. | `testVaultCallbacksAreMeaningful`, `testBridgeFailuresAreSurfacedNotSwallowed` |
+| Enforce individual WETH backing before each right is bound | The vault no longer records a right without its own WETH: the account must already exist (no auto-create), be bound, and `WETH.balanceOf(account)` must cover that right's own face (22 / 315 / 315) at `bindRight` and `lockMintingRights`, else `BackingShort`. Another account's WETH never counts. | `testBindingRequiresEachRightsOwnWeth`, `testVaultRequiresTheDeployedAccount`, `testBackingIsReadPerAccountAndNotDeployedIsNotZero`, `testThreeRightBackingIsSummedOnlyWhenAllConfirmed`, `testForkThreeRightsInERC6551EndToEnd` |
+
+Still outstanding and requiring a deployment (not source): deploy and verify
+the ERC-6551 implementation; deploy and verify the fresh vault and its
+configuration; mint, bind and lock the three NFTs; verify each account's
+backing, transaction hashes and receipts. Status remains **HOLD**.
 
 ## 4. What is still required before anything is signed (R6)
 

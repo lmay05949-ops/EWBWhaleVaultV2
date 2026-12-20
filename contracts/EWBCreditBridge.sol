@@ -104,6 +104,10 @@ contract EWBCreditBridge {
     mapping(uint256 => uint256) public outstandingByLock;
     mapping(uint256 => uint256) public lastLoanByLock;
 
+    /// @notice The face the vault's onLock callback notified for a lock; cleared
+    ///         by onUnlock. Zero when no lock callback is recorded.
+    mapping(uint256 => uint256) public callbackFaceETH;
+
     uint256 public totalPrincipalUsdc;
     uint256 public totalOutstandingUsdc;
     uint256 public totalRepaidUsdc;
@@ -136,6 +140,8 @@ contract EWBCreditBridge {
     event WrittenOff(uint256 indexed loanId, uint256 indexed lockId, uint256 amountUsdc);
     event LoanClosedEvent(uint256 indexed loanId, uint256 indexed lockId);
     event PausedStateChanged(bool paused);
+    event VaultLockNotified(uint256 indexed lockId, uint256 faceValueETH, uint256 vaultFaceETH);
+    event VaultUnlockNotified(uint256 indexed lockId);
 
     error NotOwner();
     error ZeroAddress();
@@ -171,6 +177,8 @@ contract EWBCreditBridge {
     error AlreadyDefaulted(uint256 loanId);
     error NotDueYet(uint256 dueAt);
     error NotDefaulted(uint256 loanId);
+    error NotVault();
+    error CallbackFaceMismatch(uint256 vaultFaceETH, uint256 callbackFaceETH);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -400,40 +408,76 @@ contract EWBCreditBridge {
     }
 
     /// @notice The USDC still outstanding on a lock's open loan; zero when no
-    ///         loan is open or the last one is closed. The fresh vault reads
-    ///         this before unlocking, liquidating or revaluing a lock.
+    ///         loan is open or the last one is closed.
     function outstandingDebt(uint256 lockId) external view returns (uint256) {
         return outstandingByLock[lockId];
     }
 
-    /// @notice The minimum face value (ETH wei) that keeps the lock's open loan
-    ///         within LTV at the current oracle ETH/USD price, rounded up. Zero
-    ///         when the lock has no open loan. The LTV is the owner's
-    ///         discretionary `ltvBps` setting, not a fixed ratio; it is locked
-    ///         while USDC is outstanding, so it cannot move under an open
-    ///         loan. The fresh vault refuses a revaluation below this value.
-    function requiredFaceETH(uint256 lockId) external view returns (uint256) {
+    /// @notice The credit deployed against a lock, in ETH wei: the lock's open
+    ///         USDC loan converted at the oracle's ETH/USD price, rounded up.
+    ///         Zero when the lock has no open loan. This is the vault-facing
+    ///         `deployedForLock(lockId)` record.
+    function deployedForLock(uint256 lockId) public view returns (uint256) {
         uint256 openLoanId = lastLoanByLock[lockId];
         if (openLoanId == 0) return 0;
         Loan storage loan = _loans[openLoanId];
         if (loan.closed || loan.outstandingUsdc == 0) return 0;
-        if (oracle == address(0) || ltvBps == 0 || usdcDecimals == 0) {
-            revert NotConfigured();
-        }
+        if (oracle == address(0) || usdcDecimals == 0) revert NotConfigured();
         uint256 ethUsd = IEWBGorillaOracleBridgeView(oracle).getETHUSDPrice();
         if (ethUsd == 0) revert OraclePriceZero();
-        uint256 numerator = loan.outstandingUsdc * 10000 * 1e18 * 1e18;
-        uint256 denominator = ltvBps * ethUsd * (uint256(10) ** usdcDecimals);
+        uint256 numerator = loan.outstandingUsdc * 1e18 * 1e18;
+        uint256 denominator = (uint256(10) ** usdcDecimals) * ethUsd;
         return (numerator + denominator - 1) / denominator;
     }
 
-    /// @notice Vault callbacks. This bridge reads the vault when it finances;
-    ///         the callbacks exist so the fresh vault's surfaced call has a
-    ///         selector to reach. A callback that fails reverts the vault's
-    ///         call, so it is never swallowed.
-    function onLock(uint256, uint256) external {}
+    /// @notice The minimum face value (ETH wei) that keeps the lock's open loan
+    ///         within LTV, rounded up: `deployedForLock(lockId)` covered at the
+    ///         owner's discretionary `ltvBps`. Zero when the lock has no open
+    ///         loan. The LTV is locked while USDC is outstanding, so it cannot
+    ///         move under an open loan.
+    function requiredFaceETH(uint256 lockId) external view returns (uint256) {
+        uint256 deployed = deployedForLock(lockId);
+        if (deployed == 0) return 0;
+        if (ltvBps == 0 || ltvBps > 10000) revert NotConfigured();
+        return (deployed * 10000 + ltvBps - 1) / ltvBps;
+    }
 
-    function onUnlock(uint256) external {}
+    /// @notice Vault callback when the vault records a lock. Only the wired
+    ///         vault may call it. The bridge reads the vault's own lock record
+    ///         and accepts it only when the lock is active, names tokens and
+    ///         carries the same face it was told; it then records the notified
+    ///         face and emits `VaultLockNotified`. A failure reverts the
+    ///         vault's lock call, so a callback is never swallowed.
+    function onLock(uint256 lockId, uint256 faceValueETH) external {
+        if (msg.sender != vault) revert NotVault();
+        if (vault == address(0)) revert NotConfigured();
+        (uint256[] memory tokenIds, uint256 faceETH,, uint256 lockedAt,, bool active,) =
+            IEWBWhaleVaultBridgeView(vault).getLock(lockId);
+        if (lockedAt == 0) revert LockNotFound(lockId);
+        if (!active) revert LockNotActive(lockId);
+        if (tokenIds.length == 0) revert NoTokens(lockId);
+        if (faceETH != faceValueETH) revert CallbackFaceMismatch(faceETH, faceValueETH);
+        callbackFaceETH[lockId] = faceValueETH;
+        emit VaultLockNotified(lockId, faceValueETH, faceETH);
+    }
+
+    /// @notice Vault callback when the vault unlocks a lock. Only the wired
+    ///         vault may call it, and only while the vault still records the
+    ///         lock as active and the bridge records no USDC outstanding on it.
+    ///         It clears the notified face and emits `VaultUnlockNotified`.
+    function onUnlock(uint256 lockId) external {
+        if (msg.sender != vault) revert NotVault();
+        if (vault == address(0)) revert NotConfigured();
+        if (outstandingByLock[lockId] != 0) revert DebtOutstanding();
+        (uint256[] memory tokenIds, uint256 faceETH,, uint256 lockedAt,, bool active,) =
+            IEWBWhaleVaultBridgeView(vault).getLock(lockId);
+        tokenIds;
+        faceETH;
+        if (lockedAt == 0) revert LockNotFound(lockId);
+        if (!active) revert LockNotActive(lockId);
+        callbackFaceETH[lockId] = 0;
+        emit VaultUnlockNotified(lockId);
+    }
 
     /// @notice The debt and repayment fields of one loan, as recorded.
     function loanSummary(uint256 loanId)

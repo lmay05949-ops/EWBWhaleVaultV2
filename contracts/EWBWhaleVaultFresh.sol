@@ -40,11 +40,15 @@ pragma solidity ^0.8.19;
 ///        (`lockMintingRights`). A guessed or predicted token ID is never
 ///        booked: `reserveRight` holds no token ID, and `bindRight` reads the
 ///        actual owner with `ownerOf`.
-///      - Each bound right gets its ERC-6551 account from the canonical
-///        registry (0x000000006551c19487814612e58FE06813775758). The account
-///        must have code and must return `token()` bound to this chain, this
-///        collection and this token ID, or the lock is refused. The account
-///        exists only while `accountImplementation` has code; the constructor
+///      - Each bound right has its own ERC-6551 account from the canonical
+///        registry (0x000000006551c19487814612e58FE06813775758), created for
+///        the actual token ID before binding. The account must already have code
+///        and return `token()` bound to this chain, this collection and this
+///        token ID, and its own WETH balance (`WETH.balanceOf(account)`) must
+///        cover the right's own face (22 / 315 / 315) at the moment the right
+///        is bound, or the binding is refused (`BackingShort`). Backing is
+///        never pooled: a balance at another account does not count. Accounts
+///        exist only while `accountImplementation` has code; the constructor
 ///        refuses an implementation with no code (F-8).
 ///      - Liquidation is held in the ERC-6551 account: `liquidateLock` moves
 ///        nothing and names the token's own account as the recipient. WETH
@@ -88,22 +92,32 @@ interface IERC6551AccountFresh {
     function token() external view returns (uint256 chainId, address tokenContract, uint256 tokenId);
 }
 
+/// @notice The credit bridge's own interface, matching the deployed bridge's ABI
+///         in EWB-Lock-Adapter/abi/EWBCreditBridge.json: `whaleVault()` points
+///         back at the vault, `deployedForLock(lockId)` is the credit deployed
+///         against a lock (ETH wei), `ltvBps()` is the bridge's discretionary
+///         LTV, and `onLock`/`onUnlock` are the vault's callbacks.
 interface IEWBCreditBridgeGuard {
     function whaleVault() external view returns (address);
 
-    function onLock(uint256 lockId, uint256 faceETH) external;
+    function onLock(uint256 lockId, uint256 faceValueETH) external;
 
     function onUnlock(uint256 lockId) external;
 
-    function outstandingDebt(uint256 lockId) external view returns (uint256);
+    function deployedForLock(uint256 lockId) external view returns (uint256);
 
-    function requiredFaceETH(uint256 lockId) external view returns (uint256);
+    function ltvBps() external view returns (uint256);
+}
+
+interface IERC20BackingFresh {
+    function balanceOf(address account) external view returns (uint256);
 }
 
 contract EWBWhaleVaultFresh {
     address public constant OWNER = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address public constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
+    address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     uint256 public constant CHAIN_ID = 1;
     bytes32 public constant ACCOUNT_SALT = bytes32(0);
 
@@ -213,6 +227,7 @@ contract EWBWhaleVaultFresh {
     error AccountImplementationNotDeployed(address implementation);
     error AccountNotDeployed(address account);
     error AccountNotBound(address account, uint256 tokenId);
+    error BackingShort(address account, uint256 balanceWETH, uint256 requiredWETH);
     error LockNotFound(uint256 lockId);
     error LockNotActive(uint256 lockId);
     error LockNotBound(uint256 lockId);
@@ -372,6 +387,7 @@ contract EWBWhaleVaultFresh {
 
         uint256 faceUSD = (lock.faceValueETH * _ethUsd()) / 1e18;
         address account = _boundAccount(tokenId);
+        _requireBacking(account, lock.faceValueETH);
 
         tokenAccount[tokenId] = account;
         tokenIdLocked[tokenId] = true;
@@ -679,30 +695,28 @@ contract EWBWhaleVaultFresh {
         if (holder != OWNER) revert TokenNotOwnedByVaultOwner(tokenId, holder);
     }
 
-    /// @dev Bind one token to its lock: get or create its ERC-6551 account and
-    ///      record the token-to-lock links.
+    /// @dev Bind one token to its lock: require its ERC-6551 account to exist
+    ///      and hold the right's own WETH backing, then record the links.
     function _recordToken(uint256 lockId, uint256 tokenId) private returns (address account) {
         account = _boundAccount(tokenId);
+        _requireBacking(account, _tierFaceETH(tokenTiers[tokenId].tier));
         tokenAccount[tokenId] = account;
         tokenIdLocked[tokenId] = true;
         tokenIdToLockId[tokenId] = lockId;
         _locks[lockId].tokenIds.push(tokenId);
     }
 
-    /// @dev Read the token's ERC-6551 account from the canonical registry,
-    ///      creating it if it has no code yet, and check `token()` binding.
-    function _boundAccount(uint256 tokenId) private returns (address account) {
+    /// @dev Read the token's ERC-6551 account from the canonical registry and
+    ///      require it to be deployed and bound. The account must exist before
+    ///      the right is bound: its own WETH backing is checked at that
+    ///      account, not pooled across rights.
+    function _boundAccount(uint256 tokenId) private view returns (address account) {
         if (accountImplementation.code.length == 0) {
             revert AccountImplementationNotDeployed(accountImplementation);
         }
         account = IERC6551RegistryFresh(REGISTRY).account(
             accountImplementation, ACCOUNT_SALT, CHAIN_ID, COLLECTION, tokenId
         );
-        if (account == address(0) || account.code.length == 0) {
-            account = IERC6551RegistryFresh(REGISTRY).createAccount(
-                accountImplementation, ACCOUNT_SALT, CHAIN_ID, COLLECTION, tokenId
-            );
-        }
         if (account == address(0) || account.code.length == 0) {
             revert AccountNotDeployed(account);
         }
@@ -715,24 +729,39 @@ contract EWBWhaleVaultFresh {
         }
     }
 
+    /// @dev Each right's own WETH backing: the balance at its own ERC-6551
+    ///      account must cover its own face. One account's WETH never backs
+    ///      another right.
+    function _requireBacking(address account, uint256 requiredWETH) private view {
+        uint256 balance = IERC20BackingFresh(WETH).balanceOf(account);
+        if (balance < requiredWETH) revert BackingShort(account, balance, requiredWETH);
+    }
+
     function _debtOf(uint256 lockId) private view returns (uint256) {
         address bridge = creditBridge;
         if (bridge == address(0)) return 0;
         (bool ok, bytes memory data) = bridge.staticcall(
-            abi.encodeWithSelector(IEWBCreditBridgeGuard.outstandingDebt.selector, lockId)
+            abi.encodeWithSelector(IEWBCreditBridgeGuard.deployedForLock.selector, lockId)
         );
         if (!ok || data.length < 32) revert CreditBridgeUnavailable(lockId);
         return abi.decode(data, (uint256));
     }
 
+    /// @dev The face the bridge's own record requires: the credit it deployed
+    ///      against the lock (`deployedForLock`) covered at its own
+    ///      discretionary `ltvBps`. Zero when the bridge records no credit.
     function _requiredFace(uint256 lockId) private view returns (uint256) {
         address bridge = creditBridge;
         if (bridge == address(0)) return 0;
+        uint256 deployed = _debtOf(lockId);
+        if (deployed == 0) return 0;
         (bool ok, bytes memory data) = bridge.staticcall(
-            abi.encodeWithSelector(IEWBCreditBridgeGuard.requiredFaceETH.selector, lockId)
+            abi.encodeWithSelector(IEWBCreditBridgeGuard.ltvBps.selector)
         );
         if (!ok || data.length < 32) revert CreditBridgeUnavailable(lockId);
-        return abi.decode(data, (uint256));
+        uint256 ltv = abi.decode(data, (uint256));
+        if (ltv == 0 || ltv > 10000) revert CreditBridgeUnavailable(lockId);
+        return (deployed * 10000 + ltv - 1) / ltv;
     }
 
     function _onLock(uint256 lockId, uint256 faceETH) private {

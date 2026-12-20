@@ -636,10 +636,12 @@ contract EWBCreditBridgeTest {
     function testWhaleVaultOutstandingDebtAndRequiredFaceViews() public {
         require(bridge.whaleVault() == address(vault), "whaleVault is not the vault");
         require(bridge.outstandingDebt(1) == 0, "debt before finance");
+        require(bridge.deployedForLock(1) == 0, "deployed before finance");
         require(bridge.requiredFaceETH(1) == 0, "required face before finance");
 
         uint256 loanId = bridge.finance(1, BORROWER, 100_000 * ONE_USDC);
         require(bridge.outstandingDebt(1) == 100_000 * ONE_USDC, "outstanding debt");
+        require(bridge.deployedForLock(1) == 50 ether, "deployed ETH");
 
         // 100,000 USDC at 3,000 bps LTV and 2,000 USD/ETH needs
         // ceil(100000e6 * 1e4 * 1e36 / (2000e18 * 3000 * 1e6)) = 166.666…7 ETH.
@@ -651,13 +653,41 @@ contract EWBCreditBridgeTest {
         vm.prank(BORROWER);
         bridge.repay(loanId, 100_000 * ONE_USDC);
         require(bridge.outstandingDebt(1) == 0, "debt after repay");
+        require(bridge.deployedForLock(1) == 0, "deployed after repay");
         require(bridge.requiredFaceETH(1) == 0, "required face after repay");
     }
 
-    function testVaultCallbacksAreCallable() public {
+    /// The callbacks are meaningful: only the wired vault may call them, the
+    /// lock's face is read back from the vault, the notified face is recorded,
+    /// and an unlock notification is refused while USDC is outstanding.
+    function testVaultCallbacksAreMeaningful() public {
+        vm.prank(OTHER);
+        vm.expectPartialRevert(EWBCreditBridge.NotVault.selector);
         bridge.onLock(1, FACE_ETH);
+
+        vm.prank(address(vault));
+        vm.expectPartialRevert(EWBCreditBridge.CallbackFaceMismatch.selector);
+        bridge.onLock(1, FACE_ETH - 1 ether);
+
+        vm.prank(address(vault));
+        bridge.onLock(1, FACE_ETH);
+        require(bridge.callbackFaceETH(1) == FACE_ETH, "callback face not recorded");
+
+        vm.prank(OTHER);
+        vm.expectPartialRevert(EWBCreditBridge.NotVault.selector);
         bridge.onUnlock(1);
-        require(bridge.whaleVault() == address(vault), "vault after callbacks");
+
+        _financeDefault();
+        vm.prank(address(vault));
+        vm.expectPartialRevert(EWBCreditBridge.DebtOutstanding.selector);
+        bridge.onUnlock(1);
+
+        _fundBorrower(BORROWER, MAX_PRINCIPAL);
+        vm.prank(BORROWER);
+        bridge.repay(1, MAX_PRINCIPAL);
+        vm.prank(address(vault));
+        bridge.onUnlock(1);
+        require(bridge.callbackFaceETH(1) == 0, "callback face not cleared");
     }
 
     /// LTV is the owner's discretionary setting and is locked while USDC is

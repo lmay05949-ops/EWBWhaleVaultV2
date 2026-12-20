@@ -81,19 +81,55 @@ contract MockCollectionFresh {
 }
 
 contract MockChainlinkFeed {
-    uint8 public decimals;
+    uint8 public decimals = 8;
+    uint80 private _roundId;
     int256 private _answer;
+    uint256 private _startedAt;
     uint256 private _updatedAt;
+    uint80 private _answeredInRound;
 
     constructor(uint8 decimals_, int256 answer_, uint256 updatedAt_) {
-        decimals = decimals_;
+        _roundId = 1;
         _answer = answer_;
+        _startedAt = updatedAt_;
         _updatedAt = updatedAt_;
+        _answeredInRound = 1;
+    }
+
+    function description() external pure returns (string memory) {
+        return "Mock ETH / USD";
+    }
+
+    function version() external pure returns (uint256) {
+        return 4;
     }
 
     function set(int256 answer_, uint256 updatedAt_) external {
         _answer = answer_;
+        _startedAt = updatedAt_;
         _updatedAt = updatedAt_;
+    }
+
+    function setRound(
+        uint80 roundId_,
+        int256 answer_,
+        uint256 startedAt_,
+        uint256 updatedAt_,
+        uint80 answeredInRound_
+    ) external {
+        _roundId = roundId_;
+        _answer = answer_;
+        _startedAt = startedAt_;
+        _updatedAt = updatedAt_;
+        _answeredInRound = answeredInRound_;
+    }
+
+    function getRoundData(uint80)
+        external
+        view
+        returns (uint80, int256, uint256, uint256, uint80)
+    {
+        return (_roundId, _answer, _startedAt, _updatedAt, _answeredInRound);
     }
 
     function latestRoundData()
@@ -101,7 +137,7 @@ contract MockChainlinkFeed {
         view
         returns (uint80, int256, uint256, uint256, uint80)
     {
-        return (1, _answer, _updatedAt, _updatedAt, 1);
+        return (_roundId, _answer, _startedAt, _updatedAt, _answeredInRound);
     }
 }
 
@@ -189,32 +225,32 @@ contract MockWETHFresh {
 
 contract MockCreditBridgeGuard {
     address public whaleVault;
-    mapping(uint256 => uint256) private _debt;
-    mapping(uint256 => uint256) private _required;
+    uint256 private _ltvBps = 3000;
+    mapping(uint256 => uint256) private _deployed;
     bool private _failOnLock;
     bool private _failOnUnlock;
-    bool private _failDebtRead;
-    bool private _failRequiredRead;
+    bool private _failDeployedRead;
+    bool private _failLtvRead;
 
     function setWhaleVault(address vault_) external {
         whaleVault = vault_;
     }
 
-    function setDebt(uint256 lockId, uint256 amount) external {
-        _debt[lockId] = amount;
+    function setDeployed(uint256 lockId, uint256 ethAmount) external {
+        _deployed[lockId] = ethAmount;
     }
 
-    function setRequired(uint256 lockId, uint256 amount) external {
-        _required[lockId] = amount;
+    function setLtvBps(uint256 bps) external {
+        _ltvBps = bps;
     }
 
-    function setFailures(bool onLock, bool onUnlock, bool debtRead, bool requiredRead)
+    function setFailures(bool onLock, bool onUnlock, bool deployedRead, bool ltvRead)
         external
     {
         _failOnLock = onLock;
         _failOnUnlock = onUnlock;
-        _failDebtRead = debtRead;
-        _failRequiredRead = requiredRead;
+        _failDeployedRead = deployedRead;
+        _failLtvRead = ltvRead;
     }
 
     function onLock(uint256, uint256) external {
@@ -225,14 +261,14 @@ contract MockCreditBridgeGuard {
         if (_failOnUnlock) revert("bridge onUnlock failed");
     }
 
-    function outstandingDebt(uint256 lockId) external view returns (uint256) {
-        if (_failDebtRead) revert("debt read failed");
-        return _debt[lockId];
+    function deployedForLock(uint256 lockId) external view returns (uint256) {
+        if (_failDeployedRead) revert("deployed read failed");
+        return _deployed[lockId];
     }
 
-    function requiredFaceETH(uint256 lockId) external view returns (uint256) {
-        if (_failRequiredRead) revert("required read failed");
-        return _required[lockId];
+    function ltvBps() external view returns (uint256) {
+        if (_failLtvRead) revert("ltv read failed");
+        return _ltvBps;
     }
 }
 
@@ -328,6 +364,30 @@ contract ThreeRightsRemediationTest {
         _assign(tokenId, tier);
     }
 
+    /// @dev Open the token's ERC-6551 account through the registry and give it
+    ///      its own WETH balance, before the right is bound.
+    function _openAndFund(uint256 tokenId, uint256 amount) private returns (address account) {
+        account = IERC6551RegistryFresh(REGISTRY).createAccount(
+            address(implementation), bytes32(0), 1, COLLECTION, tokenId
+        );
+        require(account.code.length != 0, "mock account has no code");
+        MockWETHFresh(WETH).setBalance(account, amount);
+    }
+
+    function _tierFace(uint8 tier) private pure returns (uint256) {
+        if (tier == 0) return 315 ether;
+        if (tier == 1) return 22 ether;
+        if (tier == 2) return 10 ether;
+        return 1 ether;
+    }
+
+    /// @dev A right ready to bind: minted to the admin, tiered, its account
+    ///      opened and funded with its own WETH.
+    function _prepare(uint256 tokenId, uint8 tier) private {
+        _mintAndAssign(tokenId, tier);
+        _openAndFund(tokenId, _tierFace(tier));
+    }
+
     function _assignThree(uint256 a, uint256 b, uint256 c) private {
         uint256[] memory ids = new uint256[](3);
         uint8[] memory tiers = new uint8[](3);
@@ -361,10 +421,9 @@ contract ThreeRightsRemediationTest {
     /// floors, each with its own ERC-6551 account bound to the token.
     function testThreeRightsLockWithPerTierFloors() public {
         uint256[3] memory tokenIds = [uint256(1001), 1002, 1003];
-        _mintAndAssign(tokenIds[0], 1);
-        _mintAndAssign(tokenIds[1], 0);
-        _mintAndAssign(tokenIds[2], 0);
-        _assignThree(tokenIds[0], tokenIds[1], tokenIds[2]);
+        _prepare(tokenIds[0], 1);
+        _prepare(tokenIds[1], 0);
+        _prepare(tokenIds[2], 0);
 
         uint256[3] memory expectedFace = [uint256(22 ether), 315 ether, 315 ether];
         address[3] memory accounts;
@@ -405,8 +464,8 @@ contract ThreeRightsRemediationTest {
     /// and 315 ETH rights each fail the unchanged ±5% rule; per-tier floors
     /// pass. A single batch floor of 217.33 ETH is not needed at all.
     function testOneFloorCannotPriceBothTiers() public {
-        _mintAndAssign(1010, 1);
-        _mintAndAssign(1011, 0);
+        _prepare(1010, 1);
+        _prepare(1011, 0);
 
         _setTier(1, 4.29 ether);
         _setTier(0, 4.29 ether);
@@ -425,12 +484,12 @@ contract ThreeRightsRemediationTest {
     /// The ±5% rule keeps the audit's ranges: 22 ETH accepts 20.9–23.1 ETH and
     /// 315 ETH accepts 299.25–330.75 ETH, each boundary face-relative.
     function testDeviationBoundaries() public {
-        _mintAndAssign(1020, 1);
-        _mintAndAssign(1021, 0);
+        _prepare(1020, 1);
+        _prepare(1021, 0);
 
         _setTier(1, 20.9 ether);
         require(_lockOne(1020, "22 ETH at 20.9 floor") == 1, "20.9 floor rejected");
-        _mintAndAssign(1022, 1);
+        _prepare(1022, 1);
         _setTier(1, 23.1 ether);
         require(_lockOne(1022, "22 ETH at 23.1 floor") == 2, "23.1 floor rejected");
 
@@ -442,7 +501,7 @@ contract ThreeRightsRemediationTest {
         _setTier(0, 299.25 ether);
         require(_lockOne(1021, "315 ETH at 299.25 floor") == 3, "299.25 floor rejected");
 
-        _mintAndAssign(1024, 0);
+        _prepare(1024, 0);
         _setTier(0, 330.75 ether);
         require(_lockOne(1024, "315 ETH at 330.75 floor") == 4, "330.75 floor rejected");
 
@@ -499,7 +558,7 @@ contract ThreeRightsRemediationTest {
     }
 
     function testNoTwapCapAndTwapDeviation() public {
-        _mintAndAssign(1033, 0);
+        _prepare(1033, 0);
 
         // The live 50 ETH no-TWAP cap would block the 315 ETH floor. The
         // fresh cap is 500 ETH by default; a floor above it is refused.
@@ -539,6 +598,37 @@ contract ThreeRightsRemediationTest {
         require(_lockOne(1033, "315 ETH with 5% TWAP cross-check") == 1, "lock with twap");
     }
 
+    function testChainlinkRoundValidation() public {
+        _prepare(1330, 1);
+
+        // answeredInRound < roundId: the answer was not carried in this round.
+        feed.setRound(10, int256(ETH_USD_ANSWER), NOW, NOW, 9);
+        vm.expectRevert(EWBFloorOracleFresh.Unavailable.selector);
+        _lockOne(1330, "stale round");
+
+        // Incomplete round: updatedAt or startedAt is zero.
+        feed.setRound(10, int256(ETH_USD_ANSWER), NOW, 0, 10);
+        vm.expectRevert(EWBFloorOracleFresh.Unavailable.selector);
+        _lockOne(1330, "round not complete");
+        feed.setRound(10, int256(ETH_USD_ANSWER), 0, NOW, 10);
+        vm.expectRevert(EWBFloorOracleFresh.Unavailable.selector);
+        _lockOne(1330, "round not started");
+
+        // Round id zero is not a Chainlink round.
+        feed.setRound(0, int256(ETH_USD_ANSWER), NOW, NOW, 0);
+        vm.expectRevert(EWBFloorOracleFresh.Unavailable.selector);
+        _lockOne(1330, "zero round");
+
+        // A round updated in the future.
+        feed.setRound(10, int256(ETH_USD_ANSWER), NOW + 1, NOW + 1, 10);
+        vm.expectRevert(EWBFloorOracleFresh.Unavailable.selector);
+        _lockOne(1330, "future round");
+
+        // A complete, current round passes.
+        feed.setRound(10, int256(ETH_USD_ANSWER), NOW, NOW, 10);
+        require(_lockOne(1330, "valid round") == 1, "valid round refused");
+    }
+
     function testOracleIsOwnerOnly() public {
         vm.prank(OTHER);
         vm.expectRevert(EWBFloorOracleFresh.NotOwner.selector);
@@ -548,7 +638,7 @@ contract ThreeRightsRemediationTest {
     // ── Duplicate IDs, exclusion and tiers ──────────────────────────────
 
     function testDuplicateTokenIdsAreRejected() public {
-        _mintAndAssign(1040, 0);
+        _prepare(1040, 0);
 
         uint256[] memory ids = new uint256[](2);
         ids[0] = 1040;
@@ -654,7 +744,7 @@ contract ThreeRightsRemediationTest {
     }
 
     function testPurposeAndExpiry() public {
-        _mintAndAssign(1070, 1);
+        _prepare(1070, 1);
 
         uint256[] memory ids = new uint256[](1);
         ids[0] = 1070;
@@ -677,7 +767,7 @@ contract ThreeRightsRemediationTest {
     }
 
     function testLocksAreOwnerOnlyAndPauseBlocksNewOnes() public {
-        _mintAndAssign(1075, 1);
+        _prepare(1075, 1);
         uint256[] memory ids = new uint256[](1);
         ids[0] = 1075;
 
@@ -717,14 +807,15 @@ contract ThreeRightsRemediationTest {
         vault.lockMintingRights(three, "above per-lock max", EXPIRY);
 
         // The agreed [22, 315, 315] batch is 652 ETH: within the per-lock max
-        // and within the total limit, priced per tier.
+        // and within the total limit, priced per tier, each right backed by its
+        // own account's WETH.
         uint256[] memory batch = new uint256[](3);
         for (uint256 i = 0; i < 3; i++) {
-            uint256 id = 1090 + i;
-            _mintToken(id, OWNER);
-            batch[i] = id;
+            batch[i] = 1090 + i;
         }
-        _assignThree(batch[0], batch[1], batch[2]);
+        _prepare(batch[0], 1);
+        _prepare(batch[1], 0);
+        _prepare(batch[2], 0);
         vm.prank(OWNER);
         uint256 batchId = vault.lockMintingRights(batch, "the three agreed rights", EXPIRY);
         require(batchId == 1, "batch lock id");
@@ -732,14 +823,13 @@ contract ThreeRightsRemediationTest {
         require(faceETH == 652 ether, "batch face is not 652 ETH");
         require(vault.totalLockedFaceETH() == 652 ether, "total after batch");
 
-        // The total limit is 6,391 ETH: eight more 2x315 locks (5,040) reach
-        // 5,692; a ninth reaches 6,322; a tenth would reach 6,952 and is
-        // refused.
+        // The total limit is 6,391 ETH: nine 2x315 locks add 5,670 (6,322 in
+        // total); a tenth would add 630 and reach 6,952 and is refused.
         uint256 nextToken = 2000;
         for (uint256 round = 0; round < 10; round++) {
             uint256[] memory pair = new uint256[](2);
             for (uint256 k = 0; k < 2; k++) {
-                _mintAndAssign(nextToken, 0);
+                _prepare(nextToken, 0);
                 pair[k] = nextToken;
                 nextToken++;
             }
@@ -775,8 +865,10 @@ contract ThreeRightsRemediationTest {
         vm.expectPartialRevert(EWBWhaleVaultFresh.LockNotBound.selector);
         vault.liquidateLock(lockId);
 
-        // The token is minted after the reservation; the guess is never booked.
+        // The token is minted after the reservation and its account funded;
+        // the guess is never booked.
         _mintAndAssign(1100, 1);
+        _openAndFund(1100, 22 ether);
         vm.prank(OWNER);
         vault.bindRight(lockId, 1100);
 
@@ -834,10 +926,11 @@ contract ThreeRightsRemediationTest {
         vm.expectPartialRevert(EWBWhaleVaultFresh.ExcludedTokenId.selector);
         vault.bindRight(lockId, 640);
 
-        // Bind the actual admin-held token; a second reservation cannot bind
-        // the same token id.
+        // Bind the actual admin-held token, backed by its own account's WETH;
+        // a second reservation cannot bind the same token id.
         _mintToken(1127, OWNER);
         _assign(1127, 1);
+        _openAndFund(1127, 22 ether);
         vm.prank(OWNER);
         vault.bindRight(lockId, 1127);
 
@@ -877,10 +970,10 @@ contract ThreeRightsRemediationTest {
     }
 
     function testUnlockRefusedWhileDebtOutstanding() public {
-        _mintAndAssign(1120, 1);
+        _prepare(1120, 1);
         uint256 lockId = _lockOne(1120, "22 ETH right");
 
-        bridge.setDebt(lockId, 1_000e6);
+        bridge.setDeployed(lockId, 5 ether);
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultFresh.DebtOutstanding.selector);
         vault.unlockMintingRights(lockId);
@@ -890,7 +983,7 @@ contract ThreeRightsRemediationTest {
         vault.liquidateLock(lockId);
         require(vault.lockLiquidated(lockId), "not liquidated");
 
-        bridge.setDebt(lockId, 0);
+        bridge.setDeployed(lockId, 0);
         vm.prank(OWNER);
         vault.unlockMintingRights(lockId);
         require(!vault.isMintingRightLocked(1120), "token still locked");
@@ -907,7 +1000,7 @@ contract ThreeRightsRemediationTest {
     }
 
     function testBridgeFailuresAreSurfacedNotSwallowed() public {
-        _mintAndAssign(1130, 1);
+        _prepare(1130, 1);
 
         bridge.setFailures(true, false, false, false);
         vm.expectPartialRevert(EWBWhaleVaultFresh.CreditBridgeCallFailed.selector);
@@ -932,10 +1025,11 @@ contract ThreeRightsRemediationTest {
     }
 
     function testRevalueRefusedBelowBridgeRequirement() public {
-        _mintAndAssign(1140, 0);
+        _prepare(1140, 0);
         uint256 lockId = _lockOne(1140, "315 ETH right");
 
-        bridge.setRequired(lockId, 100 ether);
+        // 30 ETH deployed at the bridge's 3,000 bps LTV requires 100 ETH face.
+        bridge.setDeployed(lockId, 30 ether);
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultFresh.FaceBelowBridgeRequirement.selector);
         vault.revalueLock(lockId, 90 ether);
@@ -961,7 +1055,7 @@ contract ThreeRightsRemediationTest {
     }
 
     function testLiquidationRequiresExpiryOrDebtAndHoldsInAccount() public {
-        _mintAndAssign(1150, 1);
+        _prepare(1150, 1);
         uint256 lockId = _lockOneAt(1150, NOW + 10);
 
         vm.prank(OWNER);
@@ -1004,15 +1098,23 @@ contract ThreeRightsRemediationTest {
         tiers[0] = 1;
         vm.prank(OWNER);
         badVault.setTokenTiers(ids, tiers);
+        IERC6551RegistryFresh(REGISTRY).createAccount(
+            address(bad), bytes32(0), 1, COLLECTION, 1160
+        );
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultFresh.AccountNotBound.selector);
         badVault.lockMintingRights(ids, "bad binding", EXPIRY);
     }
 
-    function testVaultRequiresTheRegistryToCreateTheAccount() public {
-        // With registry code removed, account creation returns nothing and the
-        // lock is refused rather than recorded without an account.
+    function testVaultRequiresTheDeployedAccount() public {
+        // The vault requires the account to exist; it does not create it.
         _mintAndAssign(1170, 1);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.AccountNotDeployed.selector);
+        _lockOne(1170, "no account");
+
+        // With registry code removed, the account lookup returns nothing and
+        // the lock is refused rather than recorded without an account.
+        _openAndFund(1170, 22 ether);
         vm.etch(REGISTRY, hex"00");
         vm.expectRevert();
         _lockOne(1170, "no registry");
@@ -1040,8 +1142,9 @@ contract ThreeRightsRemediationTest {
         require(!before.confirmed, "confirmed before deploy");
         require(before.account == predicted, "predicted account");
 
-        // Lock the token: the vault creates the account and records the lock.
-        _mintAndAssign(1001, 1);
+        // The account exists and holds its own 22 WETH; the lock is recorded
+        // with the backing already in place.
+        _prepare(1001, 1);
         _lockOne(1001, "22 ETH right");
 
         EWBBackingVerifier.RightRead memory backed = verifier.readRight(1001, 22 ether);
@@ -1073,9 +1176,9 @@ contract ThreeRightsRemediationTest {
 
     function testThreeRightBackingIsSummedOnlyWhenAllConfirmed() public {
         uint256[3] memory ids = [uint256(1201), 1202, 1203];
-        _mintAndAssign(ids[0], 1);
-        _mintAndAssign(ids[1], 0);
-        _mintAndAssign(ids[2], 0);
+        _prepare(ids[0], 1);
+        _prepare(ids[1], 0);
+        _prepare(ids[2], 0);
         uint256[3] memory amounts = [uint256(22 ether), 315 ether, 315 ether];
 
         EWBBackingVerifier verifier = new EWBBackingVerifier(address(implementation));
@@ -1109,6 +1212,50 @@ contract ThreeRightsRemediationTest {
         verifier.readThree(dup);
     }
 
+    function testBindingRequiresEachRightsOwnWeth() public {
+        vm.prank(OWNER);
+        uint256 right1 = vault.reserveRight(1, "22 ETH right", EXPIRY);
+        vm.prank(OWNER);
+        uint256 right2 = vault.reserveRight(0, "315 ETH right", EXPIRY);
+
+        _mintAndAssign(1301, 1);
+        _mintAndAssign(1302, 0);
+        // Right 2's account holds 630 WETH; right 1's holds none: another
+        // right's balance does not back right 1.
+        address acc2 = _openAndFund(1302, 630 ether);
+        require(acc2.code.length != 0, "account");
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.BackingShort.selector);
+        vault.bindRight(right1, 1301);
+
+        // Its own account holds 21 WETH: short of 22.
+        _openAndFund(1301, 21 ether);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.BackingShort.selector);
+        vault.bindRight(right1, 1301);
+
+        // Its own account holds exactly 22 WETH: binds. Right 2 binds on its
+        // own 630 WETH in its own account.
+        _openAndFund(1301, 22 ether);
+        vm.prank(OWNER);
+        vault.bindRight(right1, 1301);
+        vm.prank(OWNER);
+        vault.bindRight(right2, 1302);
+        require(vault.lockBound(right1) && vault.lockBound(right2), "binding");
+        require(vault.totalLockedFaceETH() == 337 ether, "total after binding");
+        require(
+            vault.tokenAccount(1301) != vault.tokenAccount(1302), "shared backing account"
+        );
+
+        // A direct lock also requires the right's own WETH before it records.
+        _mintAndAssign(1303, 0);
+        _openAndFund(1303, 314 ether);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.BackingShort.selector);
+        _lockOne(1303, "314 WETH backing");
+        _openAndFund(1303, 315 ether);
+        require(_lockOne(1303, "315 WETH backing") == 3, "lock after funding");
+    }
+
     function testOwnerIsTheAgreedAdministrator() public {
         require(vault.owner() == OWNER, "vault owner is not the administrator");
         require(vault.owner() == 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf, "agreed admin");
@@ -1119,13 +1266,20 @@ contract ThreeRightsRemediationTest {
 
 // ── Mainnet-fork suite: the real collection, registry and WETH ──────────
 
+interface ILiveOracleETHUSDFresh {
+    function ETH_USD_FEED() external view returns (address);
+    function getETHUSDPrice() external view returns (uint256);
+}
+
 contract ThreeRightsForkRemediationTest {
     VmRemediation private constant vm =
         VmRemediation(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     address private constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
+    address private constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
     address private constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     address private constant OWNER = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
+    address private constant LIVE_ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
 
     uint256 private constant ETH_USD_ANSWER = 152131320601;
     bytes32 private constant MINT_TOPIC = keccak256("Mint(uint256)");
@@ -1235,7 +1389,9 @@ contract ThreeRightsForkRemediationTest {
         uint256[3] memory ids = _mintThreeFresh(collection, price);
         _assignThreeTiers(vault, ids);
         for (uint256 i = 0; i < 3; i++) {
-            _lockAndFund(vault, collection, ids[i], i == 0 ? 22 ether : 315 ether);
+            _lockAndFund(
+                vault, implementation, collection, ids[i], i == 0 ? 22 ether : 315 ether
+            );
         }
         require(vault.totalLockedFaceETH() == 652 ether, "total face not 652 ETH");
 
@@ -1354,27 +1510,56 @@ contract ThreeRightsForkRemediationTest {
 
     function _lockAndFund(
         EWBWhaleVaultFresh vault,
+        EWBTokenBoundAccount implementation,
         IExposedWallsFresh collection,
         uint256 tokenId,
         uint256 amount
     ) private {
-        uint256[] memory one = new uint256[](1);
-        one[0] = tokenId;
-        vm.prank(OWNER);
-        vault.lockMintingRights(one, "EWB fresh right", block.timestamp + 365 days);
-        require(collection.ownerOf(tokenId) == OWNER, "collection owner changed");
-        address account = vault.tokenAccount(tokenId);
+        // Open the token's canonical ERC-6551 account and fund it with its own
+        // WETH before the right is bound, as the vault requires.
+        address account = IERC6551RegistryFresh(REGISTRY).createAccount(
+            address(implementation), bytes32(0), 1, COLLECTION, tokenId
+        );
         require(account.code.length != 0, "account has no code");
         (uint256 chainId, address tokenContract, uint256 boundId) =
             IERC6551TokenFresh(account).token();
         require(chainId == 1 && tokenContract == COLLECTION && boundId == tokenId, "binding");
 
-        // Fund the account with WETH by depositing from the account itself.
         vm.deal(account, amount);
         vm.prank(OWNER);
         EWBTokenBoundAccount(payable(account)).execute(
             WETH, amount, abi.encodeWithSelector(bytes4(keccak256("deposit()"))), 0
         );
         require(IERC20Fresh(WETH).balanceOf(account) == amount, "weth not funded");
+
+        uint256[] memory one = new uint256[](1);
+        one[0] = tokenId;
+        vm.prank(OWNER);
+        vault.lockMintingRights(one, "EWB fresh right", block.timestamp + 365 days);
+        require(collection.ownerOf(tokenId) == OWNER, "collection owner changed");
+        require(vault.tokenAccount(tokenId) == account, "lock account");
+    }
+
+    /// The fresh oracle reads the real Chainlink ETH/USD feed through the
+    /// canonical AggregatorV3 interface.
+    function testForkFreshOracleReadsTheRealChainlinkFeed() public {
+        if (!_fork()) return;
+        address feedAddress;
+        try ILiveOracleETHUSDFresh(LIVE_ORACLE).ETH_USD_FEED() returns (address f) {
+            feedAddress = f;
+        } catch {
+            return;
+        }
+        if (feedAddress.code.length == 0) return;
+
+        EWBFloorOracleFresh freshOracle = new EWBFloorOracleFresh(feedAddress);
+        vm.prank(OWNER);
+        freshOracle.setChainlinkMaxAge(30 days);
+        uint256 freshUsd = freshOracle.getETHUSDPrice();
+        require(freshUsd > 0, "fresh oracle read zero");
+
+        try ILiveOracleETHUSDFresh(LIVE_ORACLE).getETHUSDPrice() returns (uint256 liveUsd) {
+            require(freshUsd == liveUsd, "fresh ETH/USD differs from the live oracle");
+        } catch {}
     }
 }
