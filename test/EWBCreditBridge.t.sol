@@ -407,17 +407,14 @@ contract EWBCreditBridgeTest {
                 address borrower,
                 uint256 principal,
                 uint256 outstanding,
-                ,
-                ,
-                ,
+                uint256 repaid,
+                uint256 recovered,
+                uint256 writtenOff
             ) = _loanSummary(1);
             require(lockId == 1, "lock id in loan");
             require(borrower == BORROWER, "borrower in loan");
             require(principal == 100_000 * ONE_USDC, "principal");
             require(outstanding == 100_000 * ONE_USDC, "outstanding");
-        }
-        {
-            (, , , , uint256 repaid, uint256 recovered, uint256 writtenOff) = _loanSummary(1);
             require(repaid == 0 && recovered == 0 && writtenOff == 0, "zero payment fields");
         }
         {
