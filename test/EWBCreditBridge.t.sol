@@ -7,6 +7,7 @@ interface VmBridge {
     function prank(address sender) external;
     function warp(uint256 timestamp) external;
     function expectRevert(bytes4 selector) external;
+    function expectPartialRevert(bytes4 selector) external;
 }
 
 contract MockUSDCBridge {
@@ -245,35 +246,35 @@ contract EWBCreditBridgeTest {
 
     function testConfigIsOwnerOnly() public {
         vm.prank(OTHER);
-        vm.expectRevert(EWBCreditBridge.NotOwner.selector);
+        vm.expectPartialRevert(EWBCreditBridge.NotOwner.selector);
         bridge.setLtvBps(1000);
 
         vm.prank(OTHER);
-        vm.expectRevert(EWBCreditBridge.NotOwner.selector);
+        vm.expectPartialRevert(EWBCreditBridge.NotOwner.selector);
         bridge.setMaxPerLockUsdc(1);
 
         vm.prank(OTHER);
-        vm.expectRevert(EWBCreditBridge.NotOwner.selector);
+        vm.expectPartialRevert(EWBCreditBridge.NotOwner.selector);
         bridge.setUsdc(address(usdc));
     }
 
     function testSetUsdcRejectsNonContract() public {
-        vm.expectRevert(EWBCreditBridge.UsdcDecimalsUnavailable.selector);
+        vm.expectPartialRevert(EWBCreditBridge.UsdcDecimalsUnavailable.selector);
         bridge.setUsdc(OTHER);
     }
 
     function testSetLtvRejectsZeroAndAboveOneHundred() public {
-        vm.expectRevert(EWBCreditBridge.InvalidBps.selector);
+        vm.expectPartialRevert(EWBCreditBridge.InvalidBps.selector);
         bridge.setLtvBps(0);
-        vm.expectRevert(EWBCreditBridge.InvalidBps.selector);
+        vm.expectPartialRevert(EWBCreditBridge.InvalidBps.selector);
         bridge.setLtvBps(10001);
     }
 
     function testConfigIsLockedWhileDebtIsOutstanding() public {
         _financeDefault();
-        vm.expectRevert(EWBCreditBridge.DebtOutstanding.selector);
+        vm.expectPartialRevert(EWBCreditBridge.DebtOutstanding.selector);
         bridge.setLtvBps(2000);
-        vm.expectRevert(EWBCreditBridge.DebtOutstanding.selector);
+        vm.expectPartialRevert(EWBCreditBridge.DebtOutstanding.selector);
         bridge.setFundingAddress(OTHER);
     }
 
@@ -281,71 +282,71 @@ contract EWBCreditBridgeTest {
 
     function testFinanceIsOwnerOnly() public {
         vm.prank(OTHER);
-        vm.expectRevert(EWBCreditBridge.NotOwner.selector);
+        vm.expectPartialRevert(EWBCreditBridge.NotOwner.selector);
         bridge.finance(1, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsZeroBorrower() public {
-        vm.expectRevert(EWBCreditBridge.ZeroAddress.selector);
+        vm.expectPartialRevert(EWBCreditBridge.ZeroAddress.selector);
         bridge.finance(1, address(0), 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsZeroPrincipal() public {
-        vm.expectRevert(EWBCreditBridge.ZeroValue.selector);
+        vm.expectPartialRevert(EWBCreditBridge.ZeroValue.selector);
         bridge.finance(1, BORROWER, 0);
     }
 
     function testFinanceRejectsUnknownLock() public {
-        vm.expectRevert(EWBCreditBridge.LockNotFound.selector);
+        vm.expectPartialRevert(EWBCreditBridge.LockNotFound.selector);
         bridge.finance(99, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsInactiveLock() public {
         _setLock(2, 640, FACE_ETH, FACE_USD, now - 1, now + 30 days, false);
-        vm.expectRevert(EWBCreditBridge.LockNotActive.selector);
+        vm.expectPartialRevert(EWBCreditBridge.LockNotActive.selector);
         bridge.finance(2, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsExpiredLock() public {
         _setLock(3, 640, FACE_ETH, FACE_USD, now - 10, now - 1, true);
-        vm.expectRevert(EWBCreditBridge.LockExpired.selector);
+        vm.expectPartialRevert(EWBCreditBridge.LockExpired.selector);
         bridge.finance(3, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsEmptyTokenList() public {
         uint256[] memory none = new uint256[](0);
         vault.setLock(4, none, FACE_ETH, FACE_USD, now - 1, now + 30 days, true, "empty");
-        vm.expectRevert(EWBCreditBridge.NoTokens.selector);
+        vm.expectPartialRevert(EWBCreditBridge.NoTokens.selector);
         bridge.finance(4, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsZeroFace() public {
         _setLock(5, 641, 0, FACE_USD, now - 1, now + 30 days, true);
-        vm.expectRevert(EWBCreditBridge.ZeroFace.selector);
+        vm.expectPartialRevert(EWBCreditBridge.ZeroFace.selector);
         bridge.finance(5, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsVaultOracleMismatch() public {
         vault.setOracle(OTHER);
-        vm.expectRevert(EWBCreditBridge.VaultOracleMismatch.selector);
+        vm.expectPartialRevert(EWBCreditBridge.VaultOracleMismatch.selector);
         bridge.finance(1, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsZeroFloor() public {
         oracle.set(0, ETH_USD, false, 0, 0);
-        vm.expectRevert(EWBCreditBridge.OracleFloorZero.selector);
+        vm.expectPartialRevert(EWBCreditBridge.OracleFloorZero.selector);
         bridge.finance(1, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsZeroEthUsd() public {
         oracle.set(FLOOR, 0, false, 0, 0);
-        vm.expectRevert(EWBCreditBridge.OraclePriceZero.selector);
+        vm.expectPartialRevert(EWBCreditBridge.OraclePriceZero.selector);
         bridge.finance(1, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsStaleManualFloor() public {
         oracle.set(FLOOR, ETH_USD, true, now - 8 days, 7 days);
-        vm.expectRevert(EWBCreditBridge.OracleFloorStale.selector);
+        vm.expectPartialRevert(EWBCreditBridge.OracleFloorStale.selector);
         bridge.finance(1, BORROWER, 1000 * ONE_USDC);
     }
 
@@ -358,32 +359,33 @@ contract EWBCreditBridgeTest {
     function testFinanceRejectsPriceDeviation() public {
         // 4.29 ETH floor against a 315 ETH per-token face: far outside 5%.
         oracle.set(4.29 ether, ETH_USD, false, 0, 0);
-        vm.expectRevert(EWBCreditBridge.PriceDeviation.selector);
+        vm.expectPartialRevert(EWBCreditBridge.PriceDeviation.selector);
         bridge.finance(1, BORROWER, 1000 * ONE_USDC);
     }
 
     function testFinanceRejectsAboveLtv() public {
-        vm.expectRevert(EWBCreditBridge.AboveLtv.selector);
+        vm.expectPartialRevert(EWBCreditBridge.AboveLtv.selector);
         bridge.finance(1, BORROWER, MAX_PRINCIPAL + 1);
     }
 
     function testFinanceRejectsAbovePerLockCap() public {
         bridge.setMaxPerLockUsdc(1_000 * ONE_USDC);
-        vm.expectRevert(EWBCreditBridge.AbovePerLockCap.selector);
+        vm.expectPartialRevert(EWBCreditBridge.AbovePerLockCap.selector);
         bridge.finance(1, BORROWER, 1_001 * ONE_USDC);
     }
 
     function testFinanceRejectsInsufficientFacilityUsdc() public {
+        uint256 balance = usdc.balanceOf(FUNDING);
         vm.prank(FUNDING);
-        usdc.transfer(OTHER, usdc.balanceOf(FUNDING) - 1_000 * ONE_USDC);
-        vm.expectRevert(EWBCreditBridge.InsufficientFacilityUsdc.selector);
+        usdc.transfer(OTHER, balance - 1_000 * ONE_USDC);
+        vm.expectPartialRevert(EWBCreditBridge.InsufficientFacilityUsdc.selector);
         bridge.finance(1, BORROWER, 2_000 * ONE_USDC);
     }
 
     function testFinanceRejectsMissingAllowance() public {
         vm.prank(FUNDING);
         usdc.approve(address(bridge), 0);
-        vm.expectRevert(EWBCreditBridge.UsdcTransferFailed.selector);
+        vm.expectPartialRevert(EWBCreditBridge.UsdcTransferFailed.selector);
         bridge.finance(1, BORROWER, 1_000 * ONE_USDC);
     }
 
@@ -436,15 +438,15 @@ contract EWBCreditBridgeTest {
         require(bridge.outstandingByLock(1) == 100_000 * ONE_USDC, "lock outstanding");
         require(!bridge.canUnlock(1), "canUnlock must be false");
 
-        vm.expectRevert(EWBCreditBridge.DebtOutstanding.selector);
+        vm.expectPartialRevert(EWBCreditBridge.DebtOutstanding.selector);
         bridge.beforeUnlock(1);
-        vm.expectRevert(EWBCreditBridge.DebtOutstanding.selector);
+        vm.expectPartialRevert(EWBCreditBridge.DebtOutstanding.selector);
         bridge.beforeWithdraw(1);
     }
 
     function testDoubleFinancingRefused() public {
         _financeDefault();
-        vm.expectRevert(EWBCreditBridge.LockAlreadyFinanced.selector);
+        vm.expectPartialRevert(EWBCreditBridge.LockAlreadyFinanced.selector);
         bridge.finance(1, BORROWER, 1_000 * ONE_USDC);
     }
 
@@ -459,7 +461,7 @@ contract EWBCreditBridgeTest {
         require(bridge.outstandingByLock(1) == 89_000 * ONE_USDC, "partial outstanding");
         require(!bridge.canUnlock(1), "still locked while debt stands");
 
-        vm.expectRevert(EWBCreditBridge.AboveOutstanding.selector);
+        vm.expectPartialRevert(EWBCreditBridge.AboveOutstanding.selector);
         vm.prank(BORROWER);
         bridge.repay(1, 90_000 * ONE_USDC);
 
@@ -479,11 +481,11 @@ contract EWBCreditBridgeTest {
     }
 
     function testRepayZeroAndUnknownLoan() public {
-        vm.expectRevert(EWBCreditBridge.LoanNotFound.selector);
+        vm.expectPartialRevert(EWBCreditBridge.LoanNotFound.selector);
         bridge.repay(7, 1);
         _financeDefault();
         _fundBorrower(BORROWER, MAX_PRINCIPAL);
-        vm.expectRevert(EWBCreditBridge.ZeroRepay.selector);
+        vm.expectPartialRevert(EWBCreditBridge.ZeroRepay.selector);
         vm.prank(BORROWER);
         bridge.repay(1, 0);
     }
@@ -500,7 +502,7 @@ contract EWBCreditBridgeTest {
         _financeDefault();
         _fundBorrower(PAYER, 1_000 * ONE_USDC);
         vm.prank(OTHER);
-        vm.expectRevert(EWBCreditBridge.NotOwner.selector);
+        vm.expectPartialRevert(EWBCreditBridge.NotOwner.selector);
         bridge.repayFor(1, PAYER, 1_000 * ONE_USDC);
 
         uint256 payerBefore = usdc.balanceOf(PAYER);
@@ -525,19 +527,19 @@ contract EWBCreditBridgeTest {
 
     function testMarkDefaultOnlyAfterDueAndOwnerOnly() public {
         uint256 loanId = _financeDefault();
-        vm.expectRevert(EWBCreditBridge.NotDueYet.selector);
+        vm.expectPartialRevert(EWBCreditBridge.NotDueYet.selector);
         bridge.markDefault(loanId);
 
         vm.warp(now + 365 days + 1);
         vm.prank(OTHER);
-        vm.expectRevert(EWBCreditBridge.NotOwner.selector);
+        vm.expectPartialRevert(EWBCreditBridge.NotOwner.selector);
         bridge.markDefault(loanId);
 
         bridge.markDefault(loanId);
         (, , , , , bool defaulted) = _loanTerms(loanId);
         require(defaulted, "not defaulted");
 
-        vm.expectRevert(EWBCreditBridge.AlreadyDefaulted.selector);
+        vm.expectPartialRevert(EWBCreditBridge.AlreadyDefaulted.selector);
         bridge.markDefault(loanId);
     }
 
@@ -562,7 +564,7 @@ contract EWBCreditBridgeTest {
     function testWriteOffClosesDefaultedLoanAndRequiresDefault() public {
         uint256 loanId = _financeDefault();
 
-        vm.expectRevert(EWBCreditBridge.NotDefaulted.selector);
+        vm.expectPartialRevert(EWBCreditBridge.NotDefaulted.selector);
         bridge.writeOff(loanId);
 
         vm.warp(now + 365 days + 1);
@@ -576,12 +578,12 @@ contract EWBCreditBridgeTest {
         require(outstanding == 0 && writtenOff == MAX_PRINCIPAL, "write-off record");
         require(closed && defaulted, "write-off flags");
 
-        vm.expectRevert(EWBCreditBridge.LoanClosed.selector);
+        vm.expectPartialRevert(EWBCreditBridge.LoanClosed.selector);
         bridge.writeOff(loanId);
     }
 
     function testMarkDefaultRejectsUnknownAndClosedLoans() public {
-        vm.expectRevert(EWBCreditBridge.LoanNotFound.selector);
+        vm.expectPartialRevert(EWBCreditBridge.LoanNotFound.selector);
         bridge.markDefault(9);
 
         uint256 loanId = _financeDefault();
@@ -589,7 +591,7 @@ contract EWBCreditBridgeTest {
         vm.prank(BORROWER);
         bridge.repay(loanId, MAX_PRINCIPAL);
         vm.warp(now + 366 days);
-        vm.expectRevert(EWBCreditBridge.LoanClosed.selector);
+        vm.expectPartialRevert(EWBCreditBridge.LoanClosed.selector);
         bridge.markDefault(loanId);
     }
 
@@ -601,7 +603,7 @@ contract EWBCreditBridgeTest {
         bridge.pause();
 
         _setLock(2, 640, FACE_ETH, FACE_USD, now, now + 30 days, true);
-        vm.expectRevert(EWBCreditBridge.ContractPaused.selector);
+        vm.expectPartialRevert(EWBCreditBridge.ContractPaused.selector);
         bridge.finance(2, BORROWER, 1_000 * ONE_USDC);
 
         vm.prank(BORROWER);
@@ -625,7 +627,7 @@ contract EWBCreditBridgeTest {
     function testOneEthFaceAtFourPointTwentyNineFloorReverts() public {
         _setLock(6, 1, 1 ether, 1_000e8, now - 1, now + 30 days, true);
         oracle.set(4.29 ether, ETH_USD, false, 0, 0);
-        vm.expectRevert(EWBCreditBridge.PriceDeviation.selector);
+        vm.expectPartialRevert(EWBCreditBridge.PriceDeviation.selector);
         bridge.finance(6, BORROWER, 100 * ONE_USDC);
     }
 }

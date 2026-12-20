@@ -131,7 +131,7 @@
     loanCount: '0xce63094d', totalPrincipalUsdc: '0xd05d8753',
     totalOutstandingUsdc: '0xf0f58184', totalRepaidUsdc: '0x8978f858',
     totalRecoveredUsdc: '0x1ddbaca6', totalWrittenOffUsdc: '0x895c7894',
-    loans: '0xe1ec3c68', outstandingByLock: '0xb4091fd8',
+    loanSummary: '0x5181c325', loanTerms: '0xb10b8a2c', outstandingByLock: '0xb4091fd8',
     lastLoanByLock: '0xd6e2745b', canUnlock: '0xd94a7af5',
     getLock: '0xd68f4dd1', balanceOf: '0x70a08231',
     allowance: '0xdd62ed3e', decimals: '0x313ce567'
@@ -168,9 +168,9 @@
     for (var i = 0; i + 2 <= body.length; i += 2) out += String.fromCharCode(parseInt(body.slice(i, i + 2), 16));
     return out;
   }
-  function decLoan(hex) {
+  function decLoanSummary(hex) {
     var w = words(hex);
-    if (w.length < 13) throw new Error('short loans() return (' + w.length + ' words)');
+    if (w.length < 7) throw new Error('short loanSummary() return (' + w.length + ' words)');
     return {
       lockId: BigInt('0x' + w[0]).toString(),
       borrower: '0x' + w[1].slice(24),
@@ -178,13 +178,19 @@
       outstandingUsdc: BigInt('0x' + w[3]).toString(),
       repaidUsdc: BigInt('0x' + w[4]).toString(),
       recoveredUsdc: BigInt('0x' + w[5]).toString(),
-      writtenOffUsdc: BigInt('0x' + w[6]).toString(),
-      faceValueETH: BigInt('0x' + w[7]).toString(),
-      faceValueUSD: BigInt('0x' + w[8]).toString(),
-      fundedAt: BigInt('0x' + w[9]).toString(),
-      dueAt: BigInt('0x' + w[10]).toString(),
-      closed: BigInt('0x' + w[11]) !== 0n,
-      defaulted: BigInt('0x' + w[12]) !== 0n
+      writtenOffUsdc: BigInt('0x' + w[6]).toString()
+    };
+  }
+  function decLoanTerms(hex) {
+    var w = words(hex);
+    if (w.length < 6) throw new Error('short loanTerms() return (' + w.length + ' words)');
+    return {
+      faceValueETH: BigInt('0x' + w[0]).toString(),
+      faceValueUSD: BigInt('0x' + w[1]).toString(),
+      fundedAt: BigInt('0x' + w[2]).toString(),
+      dueAt: BigInt('0x' + w[3]).toString(),
+      closed: BigInt('0x' + w[4]) !== 0n,
+      defaulted: BigInt('0x' + w[5]) !== 0n
     };
   }
   function decLock(hex) {
@@ -502,8 +508,16 @@
       return;
     }
     for (var id = 1; id <= n; id++) {
-      var r = await call('Loans', 'loans(' + id + ')', S.bridge, 'loans', [{ type: 'uint256', value: id }], decLoan, String(id));
-      S.loans.push({ id: id, ok: r.ok, detail: r.detail, value: r.ok ? r.decoded : null });
+      var a = await call('Loans', 'loanSummary(' + id + ')', S.bridge, 'loanSummary', [{ type: 'uint256', value: id }], decLoanSummary, String(id));
+      var b = await call('Loans', 'loanTerms(' + id + ')', S.bridge, 'loanTerms', [{ type: 'uint256', value: id }], decLoanTerms, String(id));
+      if (a.ok && b.ok) {
+        var v = {};
+        Object.keys(a.decoded).forEach(function (k) { v[k] = a.decoded[k]; });
+        Object.keys(b.decoded).forEach(function (k) { v[k] = b.decoded[k]; });
+        S.loans.push({ id: id, ok: true, detail: '', value: v });
+      } else {
+        S.loans.push({ id: id, ok: false, detail: !a.ok ? a.detail : b.detail, value: null });
+      }
     }
   }
 

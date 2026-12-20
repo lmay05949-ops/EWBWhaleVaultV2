@@ -212,6 +212,7 @@ contract EWBCreditBridge {
 
     function setUsdc(address usdc_) external onlyOwner noDebt {
         if (usdc_ == address(0)) revert ZeroAddress();
+        if (usdc_.code.length == 0) revert UsdcDecimalsUnavailable();
         try IERC20BridgeView(usdc_).decimals() returns (uint8 d) {
             if (d == 0) revert InvalidDecimals();
             usdcDecimals = d;
