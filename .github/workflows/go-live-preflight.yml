@@ -1,0 +1,34 @@
+name: Go-live preflight (read-only)
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      vault:
+        description: Fresh EWB Whale Vault address (leave empty if not deployed)
+        required: false
+      bridge:
+        description: EWB Credit Bridge address (leave empty if not deployed)
+        required: false
+      funding:
+        description: USDC funding address (leave empty if not set)
+        required: false
+      borrower:
+        description: Borrower wallet (defaults to the agreed administrator)
+        required: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Read the pinned Mainnet state (no wallet, no transaction)
+        run: bash scripts/go-live-preflight.sh
+        env:
+          RPC_URL: https://ethereum-rpc.publicnode.com
+          VAULT_ADDRESS: ${{ inputs.vault || vars.GO_LIVE_VAULT_ADDRESS || '' }}
+          BRIDGE_ADDRESS: ${{ inputs.bridge || vars.GO_LIVE_BRIDGE_ADDRESS || '' }}
+          FUNDING_ADDRESS: ${{ inputs.funding || vars.GO_LIVE_FUNDING_ADDRESS || '' }}
+          BORROWER_ADDRESS: ${{ inputs.borrower || vars.GO_LIVE_BORROWER_ADDRESS || '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf' }}
+          ORACLE_ADDRESS: ${{ vars.GO_LIVE_ORACLE_ADDRESS || '0x5a82a37899219f58cBd21D7F1873554eb5A21bEe' }}

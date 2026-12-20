@@ -1,0 +1,250 @@
+#!/usr/bin/env bash
+# Read-only go-live preflight for the three-right EWB flow.
+#
+# No wallet, no private key, no transaction: only eth_chainId, eth_blockNumber,
+# eth_getCode, eth_call and eth_getBalance at ONE pinned Mainnet block. Any read
+# that reverts or fails prints "Unavailable" (never 0). An address that is not
+# supplied, or has no code at the pinned block, prints "NOT DEPLOYED".
+#
+# Exit code: 0 when every supplied check passes (undeployed items are INFO,
+# not failures), 1 when a supplied address fails a check.
+
+set -uo pipefail
+
+RPC_URL="${RPC_URL:-https://ethereum-rpc.publicnode.com}"
+
+OWNER="0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
+COLLECTION="0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4"
+REGISTRY="0x000000006551c19487814612e58FE06813775758"
+WETH="0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+USDC="0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+ORACLE="${ORACLE_ADDRESS:-0x5a82a37899219f58cBd21D7F1873554eb5A21bEe}"
+VAULT_ADDRESS="${VAULT_ADDRESS:-}"
+BRIDGE_ADDRESS="${BRIDGE_ADDRESS:-}"
+FUNDING_ADDRESS="${FUNDING_ADDRESS:-}"
+BORROWER_ADDRESS="${BORROWER_ADDRESS:-}"
+
+OLD_VAULT="0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529"
+OLD_BRIDGE="0xb4145e014A8338531f136FE73ECFed0dd452BA57"
+
+FAILS=0
+
+pass() { echo "PASS  $*"; }
+fail() { echo "FAIL  $*"; FAILS=$((FAILS + 1)); }
+info() { echo "INFO  $*"; }
+
+read_call() {
+    local to="$1"
+    shift
+    local out
+    if ! out=$(cast call "$to" "$@" --rpc-url "$RPC_URL" --block "$BLOCK" 2>/dev/null); then
+        echo "Unavailable"
+        return 0
+    fi
+    echo "$out"
+}
+
+word_to_addr() {
+    echo "0x${1: -40}" | tr 'A-Z' 'a-z'
+}
+
+word_to_dec() {
+    if [[ "$1" == 0x* ]]; then
+        cast to-dec "$1" 2>/dev/null || echo "Unavailable"
+    else
+        echo "$1"
+    fi
+}
+
+code_len() {
+    local code
+    if ! code=$(cast code "$1" --rpc-url "$RPC_URL" --block "$BLOCK" 2>/dev/null); then
+        echo "-1"
+        return 0
+    fi
+    if [[ "$code" == "0x" ]]; then
+        echo "0"
+        return 0
+    fi
+    echo $(((${#code} - 2) / 2))
+}
+
+check_addr() { # label actual expected
+    local actual
+    actual=$(word_to_addr "$2")
+    if [[ "$actual" == "$(echo "$3" | tr 'A-Z' 'a-z')" ]]; then
+        pass "$1 = $3"
+    else
+        fail "$1 = $2 (expected $3)"
+    fi
+}
+
+check_dec() { # label raw expected
+    local actual
+    actual=$(word_to_dec "$2")
+    if [[ "$actual" == "$3" ]]; then
+        pass "$1 = $3"
+    else
+        fail "$1 = $actual (expected $3)"
+    fi
+}
+
+echo "== EWB go-live preflight (read-only) =="
+echo "rpc: $RPC_URL"
+
+CHAIN_ID=$(cast chain-id --rpc-url "$RPC_URL" 2>/dev/null || echo "Unavailable")
+if [[ "$CHAIN_ID" == "1" ]]; then
+    pass "chain id = 1"
+else
+    fail "chain id = $CHAIN_ID (expected 1)"
+fi
+
+LATEST=$(cast block-number --rpc-url "$RPC_URL" 2>/dev/null || echo "0")
+if [[ "$LATEST" =~ ^[0-9]+$ && "$LATEST" -gt 100 ]]; then
+    BLOCK=$((LATEST - 10))
+else
+    echo "FAIL  could not read the block number"
+    exit 1
+fi
+TIMESTAMP=$(cast block "$BLOCK" --field timestamp --rpc-url "$RPC_URL" 2>/dev/null || echo "Unavailable")
+echo "pinned block: $BLOCK"
+echo "pinned timestamp: $TIMESTAMP"
+echo ""
+
+echo "-- Fixed Mainnet contracts --"
+for pair in "registry:$REGISTRY" "collection:$COLLECTION" "WETH:$WETH" "USDC:$USDC" "oracle:$ORACLE"; do
+    name="${pair%%:*}"
+    addr="${pair#*:}"
+    len=$(code_len "$addr")
+    if [[ "$len" -gt 0 ]]; then
+        pass "$name $addr has code ($len bytes)"
+    else
+        fail "$name $addr has no code at block $BLOCK"
+    fi
+done
+
+check_dec "USDC.decimals()" "$(read_call "$USDC" 'decimals()(uint8)')" "6"
+SYMBOL=$(read_call "$WETH" 'symbol()(string)')
+info "WETH.symbol() = $SYMBOL"
+
+echo ""
+echo "-- Collection 0x0c06...e3A4 --"
+info "owner() = $(word_to_addr "$(read_call "$COLLECTION" 'owner()(address)')")"
+info "paused() = $(word_to_dec "$(read_call "$COLLECTION" 'paused()(bool)')")"
+info "totalSupply() = $(word_to_dec "$(read_call "$COLLECTION" 'totalSupply()(uint256)')")"
+info "tokenPoolCount() = $(word_to_dec "$(read_call "$COLLECTION" 'tokenPoolCount()(uint256)')")"
+
+echo ""
+echo "-- Oracle --"
+ORACLE_ETH_USD=$(read_call "$ORACLE" 'getETHUSDPrice()(uint256)')
+info "oracle $ORACLE getETHUSDPrice() = $(word_to_dec "$ORACLE_ETH_USD")"
+info "oracle getFloorPriceETH() = $(word_to_dec "$(read_call "$ORACLE" 'getFloorPriceETH()(uint256)')")"
+info "oracle manualFloorETH() = $(word_to_dec "$(read_call "$ORACLE" 'manualFloorETH()(uint256)')")"
+info "oracle manualFloorSetAt() = $(word_to_dec "$(read_call "$ORACLE" 'manualFloorSetAt()(uint256)')")"
+info "oracle manualFloorMaxAge() = $(word_to_dec "$(read_call "$ORACLE" 'manualFloorMaxAge()(uint256)')")"
+info "oracle chainlinkMaxAge() = $(word_to_dec "$(read_call "$ORACLE" 'chainlinkMaxAge()(uint256)')")"
+info "oracle maxManualFloorNoTwap() = $(word_to_dec "$(read_call "$ORACLE" 'maxManualFloorNoTwap()(uint256)')")"
+for tier in 0 1 2 3; do
+    info "oracle getTierFloorETH($tier) = $(word_to_dec "$(read_call "$ORACLE" 'getTierFloorETH(uint8)(uint256)' "$tier")")"
+done
+info "oracle owner() = $(word_to_addr "$(read_call "$ORACLE" 'owner()(address)')")"
+
+echo ""
+echo "-- Existing verified route (context only, not the fresh vault) --"
+info "0x7048...7529 owner() = $(word_to_addr "$(read_call "$OLD_VAULT" 'owner()(address)')")"
+info "0x7048...7529 tiersLocked() = $(word_to_dec "$(read_call "$OLD_VAULT" 'tiersLocked()(bool)')")"
+info "0x7048...7529 lockCount() = $(word_to_dec "$(read_call "$OLD_VAULT" 'lockCount()(uint256)')")"
+info "0x7048...7529 creditBridge() = $(word_to_addr "$(read_call "$OLD_VAULT" 'creditBridge()(address)')")"
+info "0xb414...BA57 whaleVault() = $(word_to_addr "$(read_call "$OLD_BRIDGE" 'whaleVault()(address)')")"
+
+echo ""
+echo "-- Fresh vault VAULT_ADDRESS --"
+if [[ -z "$VAULT_ADDRESS" ]]; then
+    info "fresh vault: NOT DEPLOYED (no VAULT_ADDRESS supplied)"
+else
+    VAULT_LEN=$(code_len "$VAULT_ADDRESS")
+    if [[ "$VAULT_LEN" -le 0 ]]; then
+        info "fresh vault $VAULT_ADDRESS: NOT DEPLOYED (no code at block $BLOCK)"
+    else
+        pass "fresh vault $VAULT_ADDRESS has code ($VAULT_LEN bytes)"
+        check_addr "vault.owner()" "$(read_call "$VAULT_ADDRESS" 'owner()(address)')" "$OWNER"
+        check_addr "vault.oracle()" "$(read_call "$VAULT_ADDRESS" 'oracle()(address)')" "$ORACLE"
+        check_dec "vault.tiersLocked()" "$(read_call "$VAULT_ADDRESS" 'tiersLocked()(bool)')" "0"
+        info "vault.paused() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'paused()(bool)')")"
+        info "vault.lockCount() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'lockCount()(uint256)')")"
+        info "vault.totalLockedFaceETH() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'totalLockedFaceETH()(uint256)')")"
+        info "vault.TOTAL_CREDIT_ETH() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'TOTAL_CREDIT_ETH()(uint256)')")"
+        info "vault.MAX_LOCK_FACE_ETH() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'MAX_LOCK_FACE_ETH()(uint256)')")"
+        info "vault.SNAPSHOT_MAX_DEV_BPS() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'SNAPSHOT_MAX_DEV_BPS()(uint256)')")"
+        info "vault accountImplementation() = $(word_to_addr "$(read_call "$VAULT_ADDRESS" 'accountImplementation()(address)')")"
+        info "vault EXCLUDED_TOKEN_ID_A() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'EXCLUDED_TOKEN_ID_A()(uint256)')")"
+        info "vault EXCLUDED_TOKEN_ID_B() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'EXCLUDED_TOKEN_ID_B()(uint256)')")"
+        VAULT_BRIDGE=$(read_call "$VAULT_ADDRESS" 'creditBridge()(address)')
+        if [[ -n "$BRIDGE_ADDRESS" ]]; then
+            check_addr "vault.creditBridge()" "$VAULT_BRIDGE" "$BRIDGE_ADDRESS"
+        else
+            info "vault.creditBridge() = $(word_to_addr "$VAULT_BRIDGE")"
+        fi
+    fi
+fi
+
+echo ""
+echo "-- Credit bridge BRIDGE_ADDRESS --"
+if [[ -z "$BRIDGE_ADDRESS" ]]; then
+    info "credit bridge: NOT DEPLOYED (no BRIDGE_ADDRESS supplied)"
+else
+    BRIDGE_LEN=$(code_len "$BRIDGE_ADDRESS")
+    if [[ "$BRIDGE_LEN" -le 0 ]]; then
+        info "credit bridge $BRIDGE_ADDRESS: NOT DEPLOYED (no code at block $BLOCK)"
+    else
+        pass "credit bridge $BRIDGE_ADDRESS has code ($BRIDGE_LEN bytes)"
+        BRIDGE_WHALE=$(read_call "$BRIDGE_ADDRESS" 'whaleVault()(address)')
+        if [[ -n "$VAULT_ADDRESS" ]]; then
+            check_addr "bridge.whaleVault() back-pointer" "$BRIDGE_WHALE" "$VAULT_ADDRESS"
+        else
+            info "bridge.whaleVault() = $(word_to_addr "$BRIDGE_WHALE")"
+        fi
+        check_addr "bridge.oracle()" "$(read_call "$BRIDGE_ADDRESS" 'oracle()(address)')" "$ORACLE"
+        check_addr "bridge.usdc()" "$(read_call "$BRIDGE_ADDRESS" 'usdc()(address)')" "$USDC"
+        info "bridge.fundingAddress() = $(word_to_addr "$(read_call "$BRIDGE_ADDRESS" 'fundingAddress()(address)')")"
+        info "bridge.ltvBps() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'ltvBps()(uint256)')")"
+        info "bridge.maxPerLockUsdc() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'maxPerLockUsdc()(uint256)')")"
+        info "bridge.termSeconds() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'termSeconds()(uint256)')")"
+        info "bridge.maxDeviationBps() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'maxDeviationBps()(uint256)')")"
+        info "bridge.paused() = $(word_to_dec "$(read_call "$BRIDGE_ADDRESS" 'paused()(bool)')")"
+        info "bridge.owner() = $(word_to_addr "$(read_call "$BRIDGE_ADDRESS" 'owner()(address)')")"
+    fi
+fi
+
+echo ""
+echo "-- USDC funding address FUNDING_ADDRESS --"
+if [[ -z "$FUNDING_ADDRESS" ]]; then
+    info "funding address: not supplied"
+else
+    info "USDC.balanceOf(funding) = $(word_to_dec "$(read_call "$USDC" 'balanceOf(address)(uint256)' "$FUNDING_ADDRESS")")"
+    if [[ -n "$BRIDGE_ADDRESS" ]]; then
+        info "USDC.allowance(funding, bridge) = $(word_to_dec "$(read_call "$USDC" 'allowance(address,address)(uint256)' "$FUNDING_ADDRESS" "$BRIDGE_ADDRESS")")"
+    else
+        info "USDC.allowance(funding, bridge) = Unavailable (no BRIDGE_ADDRESS supplied)"
+    fi
+fi
+
+echo ""
+echo "-- Borrower BORROWER_ADDRESS --"
+if [[ -z "$BORROWER_ADDRESS" ]]; then
+    info "borrower address: not supplied"
+else
+    info "borrower USDC.balanceOf = $(word_to_dec "$(read_call "$USDC" 'balanceOf(address)(uint256)' "$BORROWER_ADDRESS")")"
+    info "borrower ETH balance = $(cast balance "$BORROWER_ADDRESS" --rpc-url "$RPC_URL" --block "$BLOCK" 2>/dev/null || echo Unavailable)"
+fi
+
+echo ""
+echo "-- Summary --"
+echo "block: $BLOCK"
+echo "timestamp: $TIMESTAMP"
+echo "failures: $FAILS"
+
+if [[ "$FAILS" -gt 0 ]]; then
+    exit 1
+fi
+exit 0

@@ -87,7 +87,40 @@ Fixed terms: right 1 = 22 ETH face / 22 WETH backing; right 2 = 315 ETH /
 315 WETH; right 3 = 315 ETH / 315 WETH; total 652 ETH / 652 WETH; 636 and 640
 excluded; backing separate per right; WETH is 1:1 ETH by `withdraw`, not USDC.
 
-## 3. What does not exist yet
+## 3. The four requested Mainnet addresses
+
+Asked for on Mainnet: fresh EWB Whale Vault, EWB Credit Bridge, ERC-6551 account
+implementation, Fresh Floor Oracle. **All four are Not deployed** — they exist as
+reviewed source and passing tests in this repository only (105/105 Forge tests
+on commit `7358c5b`, job `156290551720`, Mainnet fork block 26672777). No
+deployment address or Etherscan link exists for any of them.
+
+| Requested contract | Mainnet address | Status |
+| --- | --- | --- |
+| Fresh EWB Whale Vault (`contracts/EWBWhaleVaultFresh.sol`) | — | **Not deployed** |
+| EWB Credit Bridge (the corrected bridge with `whaleVault()`, `deployedForLock()`, `ltvBps()`, callbacks; `contracts/EWBCreditBridge.sol`) | — | **Not deployed** |
+| ERC-6551 account implementation (`contracts/EWBTokenBoundAccount.sol`) | — | **Not deployed** (the recorded predicted `0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC` had 0 code bytes at block 26672361) |
+| Fresh Floor Oracle (`contracts/EWBFloorOracleFresh.sol`) | — | **Not deployed** |
+
+Existing verified Mainnet contracts, for context only — **not** the four above:
+
+- EWBWhaleVault (verified, Sourcify matchId 51382923): `0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529` — `tiersLocked()` is true, no WETH custody, no ERC-6551 binding, `creditBridge()` points at unverified `0x6EF4…9D41`; it cannot take the three fresh tiers.
+- EWB Credit Bridge (verified, Sourcify 51561995): `0xb4145e014A8338531f136FE73ECFed0dd452BA57` — its immutable `whaleVault()` is `0x2E4C…2738D`, not the whale vault, and it holds 0 ETH; not the bridge for this flow.
+- Live Floor Oracle: `0x5a82a37899219f58cBd21D7F1873554eb5A21bEe` (single manual floor, no TWAP pool).
+- Collection: `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4`; ERC-6551 registry: `0x000000006551c19487814612e58FE06813775758`; WETH: `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2`; USDC: `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`.
+
+Read-only preflight: `scripts/go-live-preflight.sh` and
+`.github/workflows/go-live-preflight.yml` read, at one pinned Mainnet block,
+the fixed contracts, the collection, the oracle, the existing route and — once
+supplied as `GO_LIVE_VAULT_ADDRESS` / `GO_LIVE_BRIDGE_ADDRESS` /
+`GO_LIVE_FUNDING_ADDRESS` repository variables or workflow inputs — the fresh
+vault's owner, oracle, `tiersLocked`, limits and `creditBridge`, the bridge's
+`whaleVault()` back-pointer, oracle, USDC, funding address, LTV, per-lock cap
+and term, and the funding address's USDC balance and allowance. Missing code
+prints `NOT DEPLOYED`; a failed read prints `Unavailable`, never zero. It
+sends no transaction and needs no wallet or key.
+
+## 4. What does not exist yet
 
 - No escrow or fresh vault deployment address.
 - The recorded ERC-6551 implementation `0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC`
@@ -96,7 +129,7 @@ excluded; backing separate per right; WETH is 1:1 ETH by `withdraw`, not USDC.
 - No three fresh token IDs, no three account addresses, no WETH backing, no
   transaction hashes. Nothing has been signed, minted, locked or sent.
 
-## 4. "Debt tokens" — the distinction
+## 5. "Debt tokens" — the distinction
 
 **By "debt tokens" we mean (a): the on-chain USDC debt/loan records the credit
 bridge creates. We do not mean a new ERC-20 debt token. The bridge mints none.**
