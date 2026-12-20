@@ -1,10 +1,46 @@
-# Developer prompt — lock the token and mint it to the wallet
+# Developer prompt — lock the token and send mint my tokens
 
-Please lock the three fresh EWB minting rights in the V1 vault and mint the new
-rights to my wallet `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`, subject to the
-checks and rules below. This is the instruction for the next phase: verify, prepare
-and then execute the locking and minting path. It is not a claim that anything has
-been deployed, signed, sent or minted. No funds have moved.
+Please get me to the point where the three fresh EWB minting rights are locked
+in the vault and the mint is sent to my wallet
+`0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`, subject to the checks and rules
+below. This is the instruction for the next phase: verify, prepare, and only then
+lock and send the mint after my explicit approval. It is not a claim that anything
+has been deployed, signed, sent or minted. No funds have moved.
+
+## Current assessment (read-only; 2026-12-19)
+
+| Item | Verified vault `0x7048…07529` | Clone `0x7B9f…9A08` |
+| --- | --- | --- |
+| Contract code | Present, 17,126 bytes (verified interface) | Source unverified |
+| `lockCount()` | 0 | 2 |
+| `totalLockedFaceETH()` | 0 | 630 ETH |
+| `tiersLocked()` | **true** | false |
+| Existing IDs | none reported | locks list **636, 640** (each 630 ETH; lock 1 inactive, lock 2 active) |
+| `TOTAL_CREDIT_ETH()` | 6,391 ETH (semantic enforcement to verify) | 6,391 ETH |
+
+This evidence informs the specification but does **not** establish that the three
+fresh rights can be minted yet. Before preparing the final signing package:
+
+1. Inspect the verified vault source and establish exactly what `tiersLocked()`
+   prevents. Because the verified vault reports `tiersLocked() = true` and no locks,
+   a **fresh verified deployment** may be required to assign tiers to the three new
+   token IDs; do not assume `setTokenTiers` can still be called.
+2. Confirm the intended fresh deployment and its owner.
+3. Obtain the EWB rights collection's **mint ABI/source** and verify its mint
+   authorisation. The vault ABI has no mint function and cannot establish minting;
+   tokens **636 and 640 remain excluded** because the clone's two locks use them.
+4. Verify the canonical WETH contract and the three separate account/escrow
+   balances at one pinned block; verify the ERC-6551 implementation and account
+   code before counting any backing, printing `Not deployed` where code is empty.
+5. Confirm how `TOTAL_CREDIT_ETH()` is enforced and that the 652 ETH face-value
+   allocation (22 + 315 + 315) is permitted. Do not treat it as available
+   collateral until the source confirms the limit.
+6. Resolve the original **EWBWhaleVaultV1 repository-access blocker** (no V1
+   repository was reachable on GitHub; the supplied ABI and live reads do not
+   replace the collection source or deployment evidence).
+
+Every item above must be read with its block, timestamp and source contract; an
+unavailable read stays `Unavailable`, never zero. Nothing is inferred.
 
 ## Scope
 
