@@ -1220,10 +1220,11 @@ contract ThreeRightsRemediationTest {
 
         _mintAndAssign(1301, 1);
         _mintAndAssign(1302, 0);
-        // Right 2's account holds 630 WETH; right 1's holds none: another
-        // right's balance does not back right 1.
+        // Right 2's account holds 630 WETH; right 1's account exists with no
+        // WETH: another right's balance does not back right 1.
         address acc2 = _openAndFund(1302, 630 ether);
         require(acc2.code.length != 0, "account");
+        _openAndFund(1301, 0);
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultFresh.BackingShort.selector);
         vault.bindRight(right1, 1301);
