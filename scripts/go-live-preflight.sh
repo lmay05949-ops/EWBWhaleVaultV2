@@ -167,6 +167,12 @@ for tier in 0 1 2 3; do
     info "oracle getTierFloorETH($tier) = $(word_to_dec "$(read_call "$ORACLE" 'getTierFloorETH(uint8)(uint256)' "$tier")")"
 done
 info "oracle owner() = $(word_to_addr "$(read_call "$ORACLE" 'owner()(address)')")"
+FEED=$(word_to_addr "$(read_call "$ORACLE" 'ETH_USD_FEED()(address)')")
+info "oracle ETH_USD_FEED() = $FEED"
+if [[ "$FEED" == 0x* && ${#FEED} -eq 42 ]]; then
+    info "feed.decimals() = $(word_to_dec "$(read_call "$FEED" 'decimals()(uint8)')")"
+    info "feed.description() = $(read_call "$FEED" 'description()(string)')"
+fi
 
 echo ""
 echo "-- Existing verified route (context only, not the fresh vault) --"
@@ -246,6 +252,84 @@ else
     else
         info "USDC.allowance(funding, bridge) = Unavailable (no BRIDGE_ADDRESS supplied)"
     fi
+fi
+
+echo ""
+echo "-- Deployment package (read-only: creation bytecode hashes and gas estimate) --"
+DEPLOYER="${DEPLOYER_ADDRESS:-0xc82A59594560A3010F336ebe2e9CC4794DCD46cf}"
+for entry in "EWBTokenBoundAccount:contracts/EWBTokenBoundAccount.sol" "EWBFloorOracleFresh:contracts/EWBFloorOracleFresh.sol" "EWBWhaleVaultFresh:contracts/EWBWhaleVaultFresh.sol" "EWBCreditBridge:contracts/EWBCreditBridge.sol" "EWBBackingVerifier:contracts/EWBBackingVerifier.sol"; do
+    name="${entry%%:*}"
+    file="${entry#*:}"
+    if code=$(forge inspect "$file:$name" bytecode 2>/dev/null); then
+        if [[ -n "$code" && "$code" != "0x" ]]; then
+            hash=$(printf '%s' "$code" | sha256sum | awk '{print $1}')
+            bytes=$(((${#code} - 2) / 2))
+            info "$name creation bytecode sha256=$hash size=$bytes"
+        else
+            fail "$name creation bytecode is empty"
+        fi
+    else
+        fail "$name creation bytecode unavailable"
+    fi
+done
+
+TOKEN_CODE=$(forge inspect "contracts/EWBTokenBoundAccount.sol:EWBTokenBoundAccount" bytecode 2>/dev/null || echo "")
+ORACLE_CODE=$(forge inspect "contracts/EWBFloorOracleFresh.sol:EWBFloorOracleFresh" bytecode 2>/dev/null || echo "")
+VAULT_CODE=$(forge inspect "contracts/EWBWhaleVaultFresh.sol:EWBWhaleVaultFresh" bytecode 2>/dev/null || echo "")
+BRIDGE_CODE=$(forge inspect "contracts/EWBCreditBridge.sol:EWBCreditBridge" bytecode 2>/dev/null || echo "")
+
+ORACLE_ENC=""
+if [[ "$FEED" == 0x* && ${#FEED} -eq 42 ]]; then
+    ORACLE_ENC=$(cast abi-encode "constructor(address)" "$FEED" 2>/dev/null || echo "")
+fi
+VAULT_ENC=$(cast abi-encode "constructor(address,address)" "$ORACLE" "$WETH" 2>/dev/null || echo "")
+
+TOTAL_GAS=0
+GAS_KNOWN=1
+estimate_create() { # label initcode
+    local label="$1"
+    local initcode="$2"
+    local out
+    if [[ -z "$initcode" || "$initcode" == "0x" ]]; then
+        info "$label deployment gas estimate = Unavailable"
+        GAS_KNOWN=0
+        return 0
+    fi
+    if out=$(cast estimate --create "$initcode" --from "$DEPLOYER" --rpc-url "$RPC_URL" --block "$BLOCK" 2>/dev/null); then
+        out=$(clean "$out")
+        if [[ "$out" =~ ^[0-9]+$ ]]; then
+            info "$label deployment gas estimate = $out"
+            TOTAL_GAS=$((TOTAL_GAS + out))
+            return 0
+        fi
+    fi
+    info "$label deployment gas estimate = Unavailable"
+    GAS_KNOWN=0
+}
+
+estimate_create "EWBTokenBoundAccount" "$TOKEN_CODE"
+estimate_create "EWBCreditBridge" "$BRIDGE_CODE"
+estimate_create "EWBFloorOracleFresh" "${ORACLE_CODE}${ORACLE_ENC#0x}"
+estimate_create "EWBWhaleVaultFresh" "${VAULT_CODE}${VAULT_ENC#0x}"
+
+GAS_PRICE=$(clean "$(cast gas-price --rpc-url "$RPC_URL" 2>/dev/null || echo Unavailable)")
+DEPLOYER_BAL=$(clean "$(cast balance "$DEPLOYER" --rpc-url "$RPC_URL" --block "$BLOCK" 2>/dev/null || echo Unavailable)")
+info "deployer $DEPLOYER ETH balance = $DEPLOYER_BAL"
+info "gas price = $GAS_PRICE"
+if [[ "$GAS_KNOWN" -eq 1 && "$GAS_PRICE" =~ ^[0-9]+$ && "$DEPLOYER_BAL" =~ ^[0-9]+$ ]]; then
+    python3 - "$TOTAL_GAS" "$GAS_PRICE" "$DEPLOYER_BAL" <<'PY'
+import sys
+gas, price, bal = int(sys.argv[1]), int(sys.argv[2]), int(sys.argv[3])
+cost = gas * price
+print(f"INFO  total deployment gas estimate = {gas}")
+print(f"INFO  deployment cost at this gas price = {cost} wei ({cost / 1e18:.9f} ETH)")
+if bal >= cost:
+    print(f"PASS  deployer ETH covers the four deployments ({bal - cost} wei spare)")
+else:
+    print(f"INFO  deployer ETH shortfall = {cost - bal} wei ({(cost - bal) / 1e18:.9f} ETH); fund before sending")
+PY
+else
+    info "deployer ETH cover = Unavailable (gas estimate, gas price or balance unavailable)"
 fi
 
 echo ""
