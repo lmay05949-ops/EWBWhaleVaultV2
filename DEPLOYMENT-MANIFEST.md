@@ -19,8 +19,9 @@ preflight job `156313290444` (no key, no transaction). Commands:
   with env `EWB_MAX_PER_LOCK_USDC` (**required — no default**, an
   owner-approved lending parameter), and optional `EWB_FUNDING_ADDRESS`
   (if unset the script emits `Skipped` and the bridge cannot finance until
-  `setFundingAddress` is called), `EWB_LTV_BPS` (3000), `EWB_MAX_DEVIATION_BPS`
-  (500, set explicitly by the script), `EWB_TERM_SECONDS` (365 days),
+  `setFundingAddress` is called), `EWB_LTV_BPS` (8200 = 82%, owner-set; the
+  bridge constructor's own default is 3000 and the script overrides it),
+  `EWB_MAX_DEVIATION_BPS` (500, set explicitly by the script), `EWB_TERM_SECONDS` (365 days),
   `EWB_ORACLE_FEED` (recorded Chainlink feed). The script checks
   `block.chainid == 1` and, outside simulation, that the sender is the
   administrator; it validates each parameter (LTV 1–10000, deviation 1–10000,
@@ -30,7 +31,7 @@ preflight job `156313290444` (no key, no transaction). Commands:
 
 After deployment the preflight checks the exact configured values against the
 approved expectations (`EXPECT_LTV_BPS`, `EXPECT_MAX_PER_LOCK_USDC`,
-`EXPECT_TERM_SECONDS`, `EXPECT_MAX_DEVIATION_BPS`, defaulting in CI to 3000 /
+`EXPECT_TERM_SECONDS`, `EXPECT_MAX_DEVIATION_BPS`, defaulting in CI to 8200 /
 100000000000 / 31536000 / 500): each prints PASS or FAIL once
 `BRIDGE_ADDRESS` is supplied.
 
@@ -77,8 +78,9 @@ implementation)` — constructor argument is #1's address.
      (0), and `finance` reverts `NotConfigured` while it is 0; the deploy
      script has **no default** and requires `EWB_MAX_PER_LOCK_USDC` (owner
      approves 100,000 or 200,000 USDC).
-   - `setLtvBps(3000)` (constructor default; set explicitly by the script),
-     `setTermSeconds(365 days)` (default; set explicitly by the script),
+   - `setLtvBps(8200)` (82%, owner-set; the bridge constructor default of 3000
+     is overridden explicitly by the script), `setTermSeconds(365 days)`
+     (default; set explicitly by the script),
      `setMaxDeviationBps(500)` (5%; set explicitly by the script and asserted
      against the approved expectation by the preflight).
    - All of these are owner-only and refused while USDC is outstanding.
@@ -104,7 +106,7 @@ Wiring checks after configuration (read-only):
   `TOTAL_CREDIT_ETH() == 6391 ether`, `SNAPSHOT_MAX_DEV_BPS() == 500`.
 - bridge: `owner() == 0xc82A…46cf`, `vault() == vault`,
   `whaleVault() == vault`, `oracle() == oracle`, `usdc() == USDC`,
-  `fundingAddress() == FUNDING`, `ltvBps() == 3000`,
+  `fundingAddress() == FUNDING`, `ltvBps() == 8200`,
   `maxPerLockUsdc() > 0`, `termSeconds() == 365 days`, `paused() == false`.
 - oracle: `getTierFloorETH(0) == 315 ether`, `getTierFloorETH(1) == 22 ether`,
   both fresh (`readTierFloor(tier).available` / age within `manualFloorMaxAge`),
@@ -137,10 +139,18 @@ Before the first `finance` call:
    `balanceOf(funding)` and reverts `InsufficientFacilityUsdc` if short.
 4. The approved principal for each loan must be at or below the LTV cap:
    `maxCreditUsdc = faceETH × ETH/USD / 1e18 × ltvBps / 10000` at 6 USDC
-   decimals (for a 315 ETH face at 3000 bps and 1537.52 ETH/USD that is
-   145,295.92 USDC ceiling before the per-lock cap), and at or below
+   decimals. At the owner-set **82% LTV (8200 bps)** and the block 26673116
+   price 1545.57 ETH/USD: a 315 ETH face is at most
+   315 × 1545.57 × 0.82 = 399,177.42 USDC and a 22 ETH face is at most
+   22 × 1545.57 × 0.82 = 27,880.08 USDC, each also subject to
    `maxPerLockUsdc`. `finance` also requires the oracle floor fresh and within
    ±5% of the per-token face and the lock active.
+
+   Note: the 82% LTV leaves only 18% of the priced face as the liquidation
+   buffer (at 315 ETH × 1545.57 = 486,854.55 USD, a 399,177 USDC loan is liquidated
+   once the priced value falls below about 486,854 USD, i.e. a ~18% price fall).
+   The owner set this value; the contract accepts any LTV from 1 to 10000 bps
+   and locks it while USDC is outstanding.
 
 ## 5. Gas funding for the deployment wallet
 
@@ -240,9 +250,10 @@ successfully (cap 100,000 USDC, deviation 500 explicit, funding skipped).
 - Fresh vault, corrected bridge and funding address: **NOT DEPLOYED** (no
   addresses supplied).
 - Loan-size ceiling at this block's oracle price (a computed bound, not a
-  quote): a 315 ETH face at 3000 bps LTV is at most
-  315 × 1545.57 × 0.30 = 146,056.365 USDC; the 22 ETH face at 3000 bps is at
-  most 10,200.762 USDC, each also subject to `maxPerLockUsdc`.
+  quote): at the owner-set 82% LTV (8200 bps), a 315 ETH face is at most
+  315 × 1545.57 × 0.82 = 399,177.42 USDC and the 22 ETH face at most
+  22 × 1545.57 × 0.82 = 27,880.08 USDC, each also subject to
+  `maxPerLockUsdc`.
 
 The existing verified route (context only): `0x7048…7529` owner `0xc82A…46cf`,
 `tiersLocked()` true, `lockCount()` 0, `creditBridge()` `0x6EF4…9D41`;
@@ -257,9 +268,12 @@ The existing verified route (context only): `0x7048…7529` owner `0xc82A…46cf
 2. **Per-lock cap decision (owner)**: the script has **no default** for
    `EWB_MAX_PER_LOCK_USDC`; the owner approves either 100,000 USDC
    (`100000000000`) or 200,000 USDC (`200000000000`), or another value. CI's
-   dry run uses 100,000 USDC. LTV 3000 bps and term 365 days are constructor
-   defaults and are set explicitly by the script; max deviation 500 bps (5%) is
-   set explicitly by the script and checked in post-deployment verification.
+   dry run uses 100,000 USDC. **LTV is set to 82% (8200 bps)** — owner's
+   choice, set explicitly by the script (the constructor's 3000 default is
+   overridden); term 365 days; max deviation 500 bps (5%); all checked in
+   post-deployment verification. With 82% LTV the per-lock cap binds first:
+   the 315 ETH rights cap at 399,177 USDC by LTV and at the cap chosen
+   (100,000 or 200,000 USDC).
 3. **Gas funding**: the deployment wallet must hold enough ETH (it is short
    0.000394086 ETH for the four creations at block 26673116; the script dry
    run estimates 0.001631215293401597 ETH for the four creations plus

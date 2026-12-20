@@ -137,11 +137,15 @@ the same lock reverts `LockAlreadyFinanced`.
 
 1. **Per-lock cap** (`setMaxPerLockUsdc`): **required at deployment** — the
    deploy script has no default; the owner chooses 100,000 USDC (used in the CI
-   dry run) or 200,000 USDC. LTV 3000 bps, term 365 days and max deviation
-   500 bps are the set values and are checked by the preflight against the
-   approved expectations. The admin wallet is also short ~0.000394 ETH for the
-   four creations (script dry run: 0.001631215293401597 ETH including
-   configuration).
+   dry run) or 200,000 USDC. **LTV is 82% (8200 bps, owner-set)** — the script
+   sets it explicitly and overrides the constructor's 3000 default; term 365
+   days; max deviation 500 bps (5%); all checked by the preflight against the
+   approved expectations. At 82% LTV the ceilings at the last block's price
+   (1545.57 ETH/USD) are ~399,177 USDC for a 315 ETH right and ~27,880 USDC for
+   the 22 ETH right, so the per-lock cap binds first. Note the 82% LTV leaves a
+   ~18% price buffer before liquidation. The admin wallet is also short
+   ~0.000394 ETH for the four creations (script dry run:
+   0.001631215293401597 ETH including configuration).
 2. **Funding address** (`setFundingAddress`): **can be configured after
    deployment**, before any `finance` call; financing is not needed to reserve
    or bind rights. Not named yet; the administrator wallet is not assumed to be

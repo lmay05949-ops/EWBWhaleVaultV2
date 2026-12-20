@@ -17,7 +17,7 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 - Preflight on the same commit: job `156313290444`, block **26673116**,
   timestamp **1797788087**, 0 failures; the deployment script dry run passed
   with `EWB_MAX_PER_LOCK_USDC=100000000000` (100,000 USDC), explicit
-  `EWB_MAX_DEVIATION_BPS=500`, LTV 3000, term 365 days, and funding skipped
+  `EWB_MAX_DEVIATION_BPS=500`, LTV 8200 (owner-set 82%), term 365 days, and funding skipped
   (emitted `Skipped`). Dry-run estimate: 11,239,387 gas, 0.001631215293401597
   ETH required at max fee 0.145133831 gwei; predicted addresses unchanged
   (`0xCe3f…f0FC`, `0xFa12…22D6`, `0xD0f2…6288`, `0xb84F…0C99`).
