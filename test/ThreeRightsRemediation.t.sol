@@ -810,6 +810,44 @@ contract ThreeRightsRemediationTest {
         vault.bindRight(lockId, 1111);
     }
 
+    function testBindRejectsForeignMintedAndAlreadyBoundToken() public {
+        vm.prank(OWNER);
+        uint256 lockId = vault.reserveRight(1, "22 ETH right", EXPIRY);
+
+        // A token minted to another address cannot be bound to the admin's
+        // reservation, even with the right tier: the vault reads ownerOf.
+        _mintAndAssign(1125, 1);
+        MockCollectionFresh(COLLECTION).mintTo(OTHER, 1125);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.TokenNotOwnedByVaultOwner.selector);
+        vault.bindRight(lockId, 1125);
+
+        // An unminted ID is refused.
+        _assign(1126, 1);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.TokenNotMinted.selector);
+        vault.bindRight(lockId, 1126);
+
+        // 640 is excluded even when the admin holds it.
+        _mintToken(640, OWNER);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.ExcludedTokenId.selector);
+        vault.bindRight(lockId, 640);
+
+        // Bind the actual admin-held token; a second reservation cannot bind
+        // the same token id.
+        _mintToken(1127, OWNER);
+        _assign(1127, 1);
+        vm.prank(OWNER);
+        vault.bindRight(lockId, 1127);
+
+        vm.prank(OWNER);
+        uint256 second = vault.reserveRight(1, "second 22 ETH right", EXPIRY);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.TokenIdAlreadyLocked.selector);
+        vault.bindRight(second, 1127);
+    }
+
     // ── Credit bridge wiring and debt guards ────────────────────────────
 
     function testCreditBridgeIsVerifiedAndSetOnce() public {

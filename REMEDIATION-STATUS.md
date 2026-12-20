@@ -6,11 +6,38 @@ repository; the live contracts `0x0c06…e3A4` (collection), `0x7048…07529`
 (verified vault), `0x7B9f…9A08` (unverified clone) and `0x5a82…1bEe` (oracle)
 are unchanged.
 
+## 0. Test report
+
+- Verified code commit: `5fa3876` on `main`
+  (`fe0c296` + `5fa3876`). A later docs-only or test-only commit is named
+  beside its own result below.
+- GitHub Actions run: **Forge tests passed — 101 of 101 tests, 0 failed, 0
+  skipped**, job `156278085060`, on a Mainnet fork at block **26672596**
+  (`FORK_RPC_URL` set; fork tests were not skipped).
+- Suites in that run: `EWBTokenBoundAccountTest` 6, `EWBCreditBridgeTest` 40,
+  `ForkTwoLocksTest` 6, `ThreeRightsRemediationTest` 26,
+  `EWB6551Test` 11, `ThreeRightsForkRemediationTest` 2,
+  `EWBDrawdownDelegateeForkTest` 10.
+- The two fork remediation tests that passed against the real chain were
+  `testForkCollectionMintAndPausedBehaviour` (the real collection
+  `0x0c06…e3A4`: public mint while unpaused, paused revert, owner-only
+  airdrop, random IDs, no vault check) and
+  `testForkThreeRightsInERC6551EndToEnd` (three actual minted IDs locked at 22
+  / 315 / 315 ETH, each in its own canonical-registry ERC-6551 account funded
+  with its own WETH, the 652 WETH backing confirmed, and 1 WETH withdrawn as
+  1 ETH inside the account).
+- The fork is a simulation: nothing was broadcast. The job also printed these
+  creation-bytecode hashes for the existing contracts:
+  `EWBTokenBoundAccount 7f45c44d…02ac6`, `EWBDrawdownDelegatee f8800e8e…6bf40`,
+  `EWBRingFence6551 dfcf42a6…6f0964`. The new remediation contracts are not
+  in that hash list yet; a source-and-bytecode review for them is still to
+  be done.
+
 ## 1. What each finding now has
 
 | Finding | Fix | Source | Proof in tests |
 | --- | --- | --- | --- |
-| F-1 the collection does not enforce the vault lock | The collection is not replaced and not claimed to enforce the lock. The fresh vault reserves a right before mint and binds it to the **actual** minted token ID, so no guessed ID is booked; minting stays the collection's random-ID public mint. Collection-owner cooperation (pause or airdrop) is still an operational step, not a code change. | `EWBWhaleVaultFresh.reserveRight` / `bindRight`; `REMEDIATION-SPEC.md` R3 | `testForkCollectionMintAndPausedBehaviour`, `testReserveBeforeMintThenBindActualId` |
+| F-1 the collection does not enforce the vault lock | The collection is not replaced and not claimed to enforce the lock. The fresh vault reserves a right before mint and binds it to the **actual** minted token ID, so no guessed ID is booked; minting stays the collection's random-ID public mint. Collection-owner cooperation (pause or airdrop) is still an operational step, not a code change. | `EWBWhaleVaultFresh.reserveRight` / `bindRight`; `REMEDIATION-SPEC.md` R3 | `testForkCollectionMintAndPausedBehaviour`, `testReserveBeforeMintThenBindActualId`, `testBindRejectsForeignMintedAndAlreadyBoundToken` |
 | F-2 verified vault `tiersLocked == true` | A fresh source is provided; tiers are unlocked at construction and can be frozen with `lockTiers()`. | `EWBWhaleVaultFresh.setTokenTiers` / `lockTiers` | `testThreeRightsLockWithPerTierFloors`, `testInvalidTierIsRejected` |
 | F-3 single 4.29 ETH floor cannot price 22 and 315 ETH | Each right is priced against **its own tier floor** from `oracle.getTierFloorETH(tier)`. The ±5% rule is unchanged and face-relative: 22 ETH accepts 20.9–23.1 ETH, 315 ETH accepts 299.25–330.75 ETH. Missing, stale or zero floor reverts `Unavailable()` and is never read as zero. The fresh oracle keeps a floor per tier and its no-TWAP cap defaults to 500 ETH so the 315 ETH floor can be set; a TWAP source, when configured, is cross-checked at ±5%. | `EWBWhaleVaultFresh._checkFace` / `_tierFloor`; `EWBFloorOracleFresh` | `testOneFloorCannotPriceBothTiers`, `testDeviationBoundaries`, `testMissingStaleAndZeroFloorRevertsUnavailable`, `testStaleOrZeroEthUsdRevertsUnavailable`, `testNoTwapCapAndTwapDeviation` |
 | F-4 duplicate token IDs double-count face | Duplicates are rejected within one call and across calls. | `EWBWhaleVaultFresh._validateBatch`, `setTokenTiers`, `tokenIdLocked` | `testDuplicateTokenIdsAreRejected` |
@@ -68,6 +95,32 @@ its own ERC-6551 account and its own WETH backing, never pooled.
 - `test/EWBCreditBridge.t.sol` covers the bridge guard views
   (`whaleVault`, `outstandingDebt`, `requiredFaceETH`, callbacks).
 
+## 3a. Open review points
+
+These are recorded, not hidden:
+
+- **The oracle floor values are inputs, not evidence.** The fresh oracle
+  checks that a floor exists, is fresh and is within ±5% of the right's face,
+  and cross-checks ±5% against a TWAP when one is configured. It does not
+  establish that 22 ETH or 315 ETH is the market floor: the 500 ETH no-TWAP
+  cap only permits those values to be recorded. Before they are set on chain,
+  the 22 ETH and 315 ETH floors need their own valuation evidence (a dated
+  valuation report or market comparables), recorded beside the setter
+  transaction.
+- **A reservation does not reserve a token in the collection.** The collection
+  has no vault reference (F-1) and allocates random token IDs. `reserveRight`
+  records a right with no token ID; `bindRight` then accepts only the actual
+  minted ID, read with `ownerOf`, held by the admin wallet, carrying the
+  reserved tier, outside 636 and 640, and not already bound or locked
+  (`testBindRejectsForeignMintedAndAlreadyBoundToken`). Another mint cannot
+  take over a bound ID, but while a right is only reserved the collection can
+  still mint any ID to any address; a token minted to someone else simply
+  cannot be bound to the reservation.
+- **The new remediation bytecodes are not in the CI hash list.** The job
+  prints creation-bytecode hashes for three existing contracts only; a
+  source-and-bytecode review of `EWBWhaleVaultFresh`, `EWBFloorOracleFresh`
+  and `EWBBackingVerifier` is the next step after a passing full run.
+
 ## 4. What is still required before anything is signed (R6)
 
 1. **Deploy the fresh contracts** (not done here, no sender or key involved):
@@ -101,3 +154,20 @@ its own ERC-6551 account and its own WETH backing, never pooled.
 7. **Review on Etherscan** each exact transaction (target, function, arguments,
    value, chain ID 1, nonce, gas) before signing; no private key or seed
    phrase is shared, and status stays **HOLD** until then.
+
+Acceptance gates on record:
+
+- Full Forge suite passes on the reviewed code commit (passed on `5fa3876`,
+  101/101, job `156278085060`, fork block 26672596).
+- Exact deployed bytecode and source match the reviewed commits.
+- Fresh vault constructor parameters and administrator roles verified on chain.
+- Oracle floor values and freshness verified on chain, with valuation evidence
+  recorded beside the setter transaction.
+- Credit bridge back-pointer and callbacks verified on chain.
+- ERC-6551 implementation deployed and verified; all three accounts
+  independently verified.
+- WETH backing independently confirmed: 22 + 315 + 315.
+- Collection mint and binding sequence proven safe.
+- Final Etherscan calldata independently reviewed.
+- The agreed 22 / 315 / 315 configuration stays unchanged; no gate is
+  bypassed to obtain a green deployment.
