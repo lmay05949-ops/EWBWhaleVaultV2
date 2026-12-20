@@ -9,20 +9,22 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
-- Verified code commit: **`aa9c999`** on `main` (the source baseline
-  `b612090` plus the deploy-script/preflight hardening; no contract Solidity
-  changed after `b612090`).
+- Verified code commit: **`8968f8b`** on `main` (source baseline `b612090`;
+  scripts and docs after it). It carries the owner-set **LTV 82% (8200 bps)**
+  in the deploy script and preflight expectations, the reserve-first
+  controlling procedure for tokens 4283 (22 ETH), 5919 and 6037 (315 ETH
+  each) with 6234 spare, and the candidate-token check.
 - GitHub Actions run: **Forge tests passed — 113 of 113 tests, 0 failed, 0
-  skipped**, job `156313290406`, on a Mainnet fork at block **26673117**.
-- Preflight on the same commit: job `156313290444`, block **26673116**,
-  timestamp **1797788087**, 0 failures; the deployment script dry run passed
-  with `EWB_MAX_PER_LOCK_USDC=100000000000` (100,000 USDC), explicit
-  `EWB_MAX_DEVIATION_BPS=500`, LTV 8200 (owner-set 82%), term 365 days, and funding skipped
-  (emitted `Skipped`). Dry-run estimate: 11,239,387 gas, 0.001631215293401597
-  ETH required at max fee 0.145133831 gwei; predicted addresses unchanged
-  (`0xCe3f…f0FC`, `0xFa12…22D6`, `0xD0f2…6288`, `0xb84F…0C99`).
-  Creation gas at block 26673116: 8,146,332 total (shortfall 0.000394086 ETH
-  against the wallet).
+  skipped**, job `156328874091`, Mainnet fork run.
+- Preflight on the same commit: job `156328874756`, block **26673350**,
+  timestamp **1797790895**, 0 failures; tokens 4283, 5919, 6037, 6234 all read
+  `ownerOf = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`; the deployment
+  script dry run passed with `EWB_LTV_BPS=8200`, `EWB_MAX_DEVIATION_BPS=500`,
+  `EWB_MAX_PER_LOCK_USDC=100000000000` (100,000 USDC, dry-run input only) and
+  funding skipped. Dry-run estimate: 11,243,255 gas, 0.00137447931141667 ETH
+  at max fee 0.122249234 gwei; predicted addresses unchanged (`0xCe3f…f0FC`,
+  `0xFa12…22D6`, `0xD0f2…6288`, `0xb84F…0C99`). Creation gas at block
+  26673350: 8,146,332 total (shortfall 0.000344310 ETH against the wallet).
 
 ## 3d. Adviser operational notes — addressed in `aa9c999`
 
