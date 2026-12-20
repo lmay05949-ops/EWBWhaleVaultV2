@@ -425,7 +425,11 @@ contract EWBWhaleVaultFresh {
             if (n == 1) lock.account = account;
         }
 
-        emit MintingRightsLocked(lockId, tokenIds, faceETH, faceUSD, purpose, expiresAt);
+        uint256[] memory eventIds = new uint256[](n);
+        for (uint256 i = 0; i < n; i++) {
+            eventIds[i] = tokenIds[i];
+        }
+        emit MintingRightsLocked(lockId, eventIds, faceETH, faceUSD, purpose, expiresAt);
         _onLock(lockId, faceETH);
     }
 
@@ -751,7 +755,10 @@ contract EWBWhaleVaultFresh {
     function _reason(bytes memory data) private pure returns (string memory) {
         if (data.length < 68) return "";
         // Error(string) selector: 0x08c379a0.
-        if (data[0] != 0x08 || data[1] != 0xc3 || data[2] != 0x79 || data[3] != 0xa0) {
+        if (
+            data[0] != bytes1(0x08) || data[1] != bytes1(0xc3) || data[2] != bytes1(0x79)
+                || data[3] != bytes1(0xa0)
+        ) {
             return "";
         }
         bytes memory body = new bytes(data.length - 4);

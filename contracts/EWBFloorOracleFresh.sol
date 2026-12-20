@@ -229,7 +229,8 @@ contract EWBFloorOracleFresh {
         if (answer <= 0 || updatedAt == 0) revert Unavailable();
         if (updatedAt > block.timestamp) revert Unavailable();
         if (block.timestamp - updatedAt > chainlinkMaxAge) revert Unavailable();
-        uint256 scaled = uint256(answer) * (10 ** (18 - _ethUsdDecimals));
+        uint256 scale = uint256(10) ** (uint256(18 - _ethUsdDecimals));
+        uint256 scaled = uint256(answer) * scale;
         if (scaled == 0) revert Unavailable();
         return scaled;
     }

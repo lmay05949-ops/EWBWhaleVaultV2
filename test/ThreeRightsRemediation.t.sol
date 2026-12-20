@@ -416,6 +416,7 @@ contract ThreeRightsRemediationTest {
         _lockOne(1011, "315 ETH right at 4.29 ETH floor");
 
         _setTier(1, 22 ether);
+        _setTier(0, 315 ether);
         require(_lockOne(1010, "22 ETH right at its tier floor") == 1, "22 ETH right");
         require(_lockOne(1011, "315 ETH right at its tier floor") == 2, "315 ETH right");
         require(vault.totalLockedFaceETH() == 337 ether, "total face");
@@ -770,6 +771,7 @@ contract ThreeRightsRemediationTest {
         require(!vault.lockBound(lockId), "must not be bound before mint");
         require(vault.lockAccount(lockId) == address(0), "account before bind");
         require(vault.totalLockedFaceETH() == 22 ether, "reserved face counted");
+        vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultFresh.LockNotBound.selector);
         vault.liquidateLock(lockId);
 
