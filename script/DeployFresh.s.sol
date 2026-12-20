@@ -50,7 +50,7 @@ contract DeployFresh {
     uint256 public constant CHAIN_ID = 1;
     address public constant ADMIN = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
-    address public constant CHAINLINK_ETH_USD = 0x5f4eC3Df9cbd43714FE2740f5e3616155c5b8419;
+    address public constant CHAINLINK_ETH_USD = 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419;
     uint256 public constant EPIC_FLOOR_ETH = 315 ether;
     uint256 public constant SUPER_RARE_FLOOR_ETH = 22 ether;
 
