@@ -176,6 +176,11 @@ Stop and do not sign if any of these differs from the reviewed values:
   price not 0.1 ETH, or collection owner other than recorded;
 - vault `tiersLocked()` already true for the fresh-tier call; tier values not
   `[1,0,0]`; r1/r2/r3 include 636 or 640; any fresh ID not owned by `0xc82A…`;
+- oracle floor not within ±5% of the batch average face (`SNAPSHOT_MAX_DEV_BPS`
+  500), the batch average is used rather than each token's floor, or a floor above
+  50 ETH is proposed while `ewbPool()` is zero (`MAX_MANUAL_FLOOR_NO_TWAP`);
+  current `manualFloorETH()` is 4.29 ETH; see `DEEP-AUDIT-THREE-RIGHTS.md`; no duplicate
+  token ID in one lock call (the deployed `lockMintingRights` does not reject `[x,x]`);
 - implementation or account code empty when it is being used as backing or funding
   a WETH amount; any WETH balance below 22 / 315 / 315 or pooled between rights;
 - any `mint` amount/value/ID/function or target address that was not in the
