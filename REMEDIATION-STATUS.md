@@ -8,14 +8,16 @@ are unchanged.
 
 ## 0. Test report
 
-- Verified code commit: `5fa3876` on `main`
-  (`fe0c296` + `5fa3876`). A later docs-only or test-only commit is named
-  beside its own result below.
-- GitHub Actions run: **Forge tests passed — 101 of 101 tests, 0 failed, 0
-  skipped**, job `156278085060`, on a Mainnet fork at block **26672596**
+- Verified code commit: **`32b0fb6`** on `main` (the full chain
+  `fe0c296` → `5fa3876` → `32b0fb6`). `5fa3876` alone had already passed
+  101/101 in job `156278085060` at fork block 26672596; this commit adds one
+  binding test and the record below supersedes it. Nothing after `32b0fb6` is
+  source or test code.
+- GitHub Actions run: **Forge tests passed — 102 of 102 tests, 0 failed, 0
+  skipped**, job `156279800775`, on a Mainnet fork at block **26672620**
   (`FORK_RPC_URL` set; fork tests were not skipped).
 - Suites in that run: `EWBTokenBoundAccountTest` 6, `EWBCreditBridgeTest` 40,
-  `ForkTwoLocksTest` 6, `ThreeRightsRemediationTest` 26,
+  `ForkTwoLocksTest` 6, `ThreeRightsRemediationTest` 27,
   `EWB6551Test` 11, `ThreeRightsForkRemediationTest` 2,
   `EWBDrawdownDelegateeForkTest` 10.
 - The two fork remediation tests that passed against the real chain were
@@ -157,7 +159,8 @@ These are recorded, not hidden:
 
 Acceptance gates on record:
 
-- Full Forge suite passes on the reviewed code commit (passed on `5fa3876`,
+- Full Forge suite passes on the reviewed code commit (passed on `32b0fb6`,
+  102/102, job `156279800775`, fork block 26672620; earlier `5fa3876`,
   101/101, job `156278085060`, fork block 26672596).
 - Exact deployed bytecode and source match the reviewed commits.
 - Fresh vault constructor parameters and administrator roles verified on chain.
