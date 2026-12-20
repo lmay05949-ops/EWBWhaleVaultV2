@@ -100,7 +100,7 @@ contract EWBCreditBridge {
     bool public paused;
 
     uint256 public loanCount;
-    mapping(uint256 => Loan) public loans;
+    mapping(uint256 => Loan) private _loans;
     mapping(uint256 => uint256) public outstandingByLock;
     mapping(uint256 => uint256) public lastLoanByLock;
 
@@ -280,7 +280,7 @@ contract EWBCreditBridge {
 
         {
             uint256 openLoanId = lastLoanByLock[lockId];
-            if (openLoanId != 0 && !loans[openLoanId].closed) {
+            if (openLoanId != 0 && !_loans[openLoanId].closed) {
                 revert LockAlreadyFinanced(lockId, openLoanId);
             }
         }
@@ -305,7 +305,7 @@ contract EWBCreditBridge {
             closed: false,
             defaulted: false
         });
-        loans[loanId] = loan;
+        _loans[loanId] = loan;
         lastLoanByLock[lockId] = loanId;
         outstandingByLock[lockId] += principalUsdc;
         totalPrincipalUsdc += principalUsdc;
@@ -345,7 +345,7 @@ contract EWBCreditBridge {
     /// @notice Mark an unpaid, past-due loan as defaulted. A record only: this
     ///         contract moves no collateral and no ETH.
     function markDefault(uint256 loanId) external onlyOwner {
-        Loan storage loan = loans[loanId];
+        Loan storage loan = _loans[loanId];
         if (loan.lockId == 0) revert LoanNotFound(loanId);
         if (loan.closed) revert LoanClosed(loanId);
         if (loan.defaulted) revert AlreadyDefaulted(loanId);
@@ -357,7 +357,7 @@ contract EWBCreditBridge {
     /// @notice Close a defaulted loan when the collateral is to be taken under
     ///         the separate agreement, writing off the remaining USDC. Owner-only.
     function writeOff(uint256 loanId) external onlyOwner nonReentrant {
-        Loan storage loan = loans[loanId];
+        Loan storage loan = _loans[loanId];
         if (loan.lockId == 0) revert LoanNotFound(loanId);
         if (loan.closed) revert LoanClosed(loanId);
         if (!loan.defaulted) revert NotDefaulted(loanId);
@@ -389,6 +389,56 @@ contract EWBCreditBridge {
 
     function canUnlock(uint256 lockId) external view returns (bool) {
         return outstandingByLock[lockId] == 0;
+    }
+
+    /// @notice The debt and repayment fields of one loan, as recorded.
+    function loanSummary(uint256 loanId)
+        external
+        view
+        returns (
+            uint256 lockId,
+            address borrower,
+            uint256 principalUsdc,
+            uint256 outstandingUsdc,
+            uint256 repaidUsdc,
+            uint256 recoveredUsdc,
+            uint256 writtenOffUsdc
+        )
+    {
+        Loan storage loan = _loans[loanId];
+        return (
+            loan.lockId,
+            loan.borrower,
+            loan.principalUsdc,
+            loan.outstandingUsdc,
+            loan.repaidUsdc,
+            loan.recoveredUsdc,
+            loan.writtenOffUsdc
+        );
+    }
+
+    /// @notice The valuation, dates and status fields of one loan, as recorded.
+    function loanTerms(uint256 loanId)
+        external
+        view
+        returns (
+            uint256 faceValueETH,
+            uint256 faceValueUSD,
+            uint256 fundedAt,
+            uint256 dueAt,
+            bool closed,
+            bool defaulted
+        )
+    {
+        Loan storage loan = _loans[loanId];
+        return (
+            loan.faceValueETH,
+            loan.faceValueUSD,
+            loan.fundedAt,
+            loan.dueAt,
+            loan.closed,
+            loan.defaulted
+        );
     }
 
     /// @notice The USDC amount this lock could be financed for at the current
@@ -535,7 +585,7 @@ contract EWBCreditBridge {
     }
 
     function _repay(uint256 loanId, address payer, uint256 amountUsdc) private {
-        Loan storage loan = loans[loanId];
+        Loan storage loan = _loans[loanId];
         if (loan.lockId == 0) revert LoanNotFound(loanId);
         if (loan.closed) revert LoanClosed(loanId);
         if (amountUsdc == 0) revert ZeroRepay();

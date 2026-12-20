@@ -221,6 +221,22 @@ contract EWBCreditBridgeTest {
         return bridge.finance(1, BORROWER, MAX_PRINCIPAL);
     }
 
+    function _loanSummary(uint256 loanId)
+        private
+        view
+        returns (uint256, address, uint256, uint256, uint256, uint256, uint256)
+    {
+        return bridge.loanSummary(loanId);
+    }
+
+    function _loanTerms(uint256 loanId)
+        private
+        view
+        returns (uint256, uint256, uint256, uint256, bool, bool)
+    {
+        return bridge.loanTerms(loanId);
+    }
+
     // ── Configuration ────────────────────────────────────────────────────
 
     function testUsdcDecimalsReadIsSix() public {
@@ -394,36 +410,27 @@ contract EWBCreditBridgeTest {
                 ,
                 ,
                 ,
-                ,
-                ,
-                ,
-                ,
-                ,
-            ) = bridge.loans(1);
+            ) = _loanSummary(1);
             require(lockId == 1, "lock id in loan");
             require(borrower == BORROWER, "borrower in loan");
             require(principal == 100_000 * ONE_USDC, "principal");
             require(outstanding == 100_000 * ONE_USDC, "outstanding");
         }
         {
-            (, , , , uint256 repaid, uint256 recovered, uint256 writtenOff, , , , , , ) =
-                bridge.loans(1);
+            (, , , , uint256 repaid, uint256 recovered, uint256 writtenOff) = _loanSummary(1);
             require(repaid == 0 && recovered == 0 && writtenOff == 0, "zero payment fields");
         }
         {
-            (, , , , , , , uint256 faceETH, uint256 faceUSD, , , , ) =
-                bridge.loans(1);
+            (uint256 faceETH, uint256 faceUSD, , , , ) = _loanTerms(1);
             require(faceETH == FACE_ETH && faceUSD == FACE_USD, "face snapshot");
         }
         {
-            (, , , , , , , , , uint256 fundedAt, uint256 dueAt, , ) =
-                bridge.loans(1);
+            (, , uint256 fundedAt, uint256 dueAt, , ) = _loanTerms(1);
             require(fundedAt == now, "funded at");
             require(dueAt == now + 365 days, "due at");
         }
         {
-            (, , , , , , , , , , , bool closed, bool defaulted) =
-                bridge.loans(1);
+            (, , , , bool closed, bool defaulted) = _loanTerms(1);
             require(!closed && !defaulted, "loan open");
         }
 
@@ -469,7 +476,8 @@ contract EWBCreditBridgeTest {
         bridge.beforeUnlock(1);
         bridge.beforeWithdraw(1);
 
-        (, , , , uint256 repaid, , , , , , , bool closed, ) = bridge.loans(1);
+        (, , , , uint256 repaid, , ) = _loanSummary(1);
+        (, , , , bool closed, ) = _loanTerms(1);
         require(repaid == MAX_PRINCIPAL && closed, "loan not closed");
     }
 
@@ -529,7 +537,7 @@ contract EWBCreditBridgeTest {
         bridge.markDefault(loanId);
 
         bridge.markDefault(loanId);
-        (, , , , , , , , , , , , bool defaulted) = bridge.loans(loanId);
+        (, , , , , bool defaulted) = _loanTerms(loanId);
         require(defaulted, "not defaulted");
 
         vm.expectRevert(EWBCreditBridge.AlreadyDefaulted.selector);
@@ -549,8 +557,8 @@ contract EWBCreditBridgeTest {
         require(bridge.totalOutstandingUsdc() == 0, "outstanding zero");
         require(bridge.canUnlock(1), "unlock after recovery");
 
-        (, , , , uint256 repaid, uint256 recovered, , , , , , bool closed, ) =
-            bridge.loans(loanId);
+        (, , , , uint256 repaid, uint256 recovered, ) = _loanSummary(loanId);
+        (, , , , bool closed, ) = _loanTerms(loanId);
         require(repaid == 0 && recovered == MAX_PRINCIPAL && closed, "recovered record");
     }
 
@@ -566,8 +574,8 @@ contract EWBCreditBridgeTest {
         require(bridge.totalWrittenOffUsdc() == MAX_PRINCIPAL, "total written off");
         require(bridge.totalOutstandingUsdc() == 0, "outstanding zero after write-off");
         require(bridge.canUnlock(1), "unlock after write-off");
-        (, , , uint256 outstanding, , , uint256 writtenOff, , , , , bool closed, bool defaulted) =
-            bridge.loans(loanId);
+        (, , , uint256 outstanding, , , uint256 writtenOff) = _loanSummary(loanId);
+        (, , , , bool closed, bool defaulted) = _loanTerms(loanId);
         require(outstanding == 0 && writtenOff == MAX_PRINCIPAL, "write-off record");
         require(closed && defaulted, "write-off flags");
 
