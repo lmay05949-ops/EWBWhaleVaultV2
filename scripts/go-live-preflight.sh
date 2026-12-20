@@ -44,16 +44,35 @@ read_call() {
     echo "$out"
 }
 
+clean() {
+    # Drop cast's trailing annotation (" [1.5e21]") and any quotes.
+    local v="${1%% *}"
+    echo "${v//\"/}"
+}
+
 word_to_addr() {
-    echo "0x${1: -40}" | tr 'A-Z' 'a-z'
+    local v
+    v=$(clean "$1")
+    if [[ "$v" == 0x* ]]; then
+        if [[ ${#v} -gt 42 ]]; then
+            echo "0x${v: -40}" | tr 'A-Z' 'a-z'
+        else
+            echo "$v" | tr 'A-Z' 'a-z'
+        fi
+    else
+        echo "$v" | tr 'A-Z' 'a-z'
+    fi
 }
 
 word_to_dec() {
-    if [[ "$1" == 0x* ]]; then
-        cast to-dec "$1" 2>/dev/null || echo "Unavailable"
-    else
-        echo "$1"
-    fi
+    local v
+    v=$(clean "$1")
+    case "$v" in
+        0x*) cast to-dec "$v" 2>/dev/null || echo "Unavailable" ;;
+        true) echo "1" ;;
+        false) echo "0" ;;
+        *) echo "$v" ;;
+    esac
 }
 
 code_len() {

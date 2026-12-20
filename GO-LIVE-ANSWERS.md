@@ -129,7 +129,41 @@ sends no transaction and needs no wallet or key.
 - No three fresh token IDs, no three account addresses, no WETH backing, no
   transaction hashes. Nothing has been signed, minted, locked or sent.
 
-## 5. "Debt tokens" — the distinction
+## 5. Read-only preflight result (Mainnet)
+
+Run by `.github/workflows/go-live-preflight.yml` on commit `43b21be`, job
+`156300713769`: **0 failures**. Read-only at one pinned Mainnet block; no
+wallet, no key, no transaction.
+
+- Block **26672930**, timestamp **1797785855**, chain id 1.
+- Fixed contracts have code: registry `0x0000…5758` (571 bytes), collection
+  `0x0c06…e3A4` (12,260 bytes), WETH `0xC02a…6Cc2` (3,124 bytes), USDC
+  `0xA0b8…eB48` (2,186 bytes), live oracle `0x5a82…1bEe` (6,404 bytes).
+  `USDC.decimals()` = 6; `WETH.symbol()` = "WETH".
+- Collection: `owner()` `0xCbe253E5363C13bff96974BDA6fA0cc25D949696`,
+  `paused()` false, `totalSupply()` 681, `tokenPoolCount()` 9,319.
+- Live oracle `0x5a82…1bEe` (not the fresh oracle): `getETHUSDPrice()`
+  1537.51807505 (18 dec), `getFloorPriceETH()` / `manualFloorETH()` 4.29 ETH,
+  `manualFloorSetAt()` 1797585323 (age 200,532 s, fresh against
+  `manualFloorMaxAge()` 604,800), `chainlinkMaxAge()` 3600, `owner()`
+  `0xc82A…46cf`. `getTierFloorETH(0..3)` and `maxManualFloorNoTwap()` read
+  `Unavailable` on the live oracle (it has no per-tier floor getters).
+- Existing verified route (context only): `0x7048…7529` `owner()`
+  `0xc82A…46cf`, `tiersLocked()` true, `lockCount()` 0, `creditBridge()`
+  `0x6EF4276FC86d0Bf3DCC0321eeA18fbe6400e9D41`; `0xb414…BA57`
+  `whaleVault()` `0x2E4C26B33Ae96823e1c37cDbCB28dF0169A2738D`.
+- Fresh EWB Whale Vault: **NOT DEPLOYED** (no address supplied).
+- Corrected EWB Credit Bridge: **NOT DEPLOYED** (no address supplied).
+- Borrower `0xc82A…46cf`: USDC balance 1,324,975 base units (1.324975 USDC);
+  ETH balance 0.000193226908279146 ETH.
+- Not checkable yet (contracts not deployed): fresh vault `owner`/`oracle`/
+  `tiersLocked`/limits/`creditBridge`, bridge `whaleVault()` back-pointer,
+  bridge oracle/USDC/funding address/LTV/per-lock cap/term, funding address
+  USDC balance and allowance. The script prints these as `NOT DEPLOYED` /
+  `Unavailable` until `GO_LIVE_VAULT_ADDRESS` and `GO_LIVE_BRIDGE_ADDRESS`
+  (and optionally `GO_LIVE_FUNDING_ADDRESS`) are supplied.
+
+## 6. "Debt tokens" — the distinction
 
 **By "debt tokens" we mean (a): the on-chain USDC debt/loan records the credit
 bridge creates. We do not mean a new ERC-20 debt token. The bridge mints none.**
