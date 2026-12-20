@@ -16,6 +16,9 @@ on:
       borrower:
         description: Borrower wallet (defaults to the agreed administrator)
         required: false
+      tokens:
+        description: Candidate token IDs to check on the collection (space separated)
+        required: false
 
 jobs:
   preflight:
@@ -36,6 +39,7 @@ jobs:
           EXPECT_MAX_DEVIATION_BPS: ${{ vars.GO_LIVE_EXPECT_MAX_DEVIATION_BPS || '500' }}
           EXPECT_MAX_PER_LOCK_USDC: ${{ vars.GO_LIVE_EXPECT_MAX_PER_LOCK_USDC || '100000000000' }}
           EXPECT_TERM_SECONDS: ${{ vars.GO_LIVE_EXPECT_TERM_SECONDS || '31536000' }}
+          CHECK_TOKEN_IDS: ${{ inputs.tokens || vars.GO_LIVE_CHECK_TOKEN_IDS || '4283 5919 6037 6234' }}
       - name: Deployment script dry run (no broadcast, no key)
         run: |
           forge script script/DeployFresh.s.sol:DeployFresh \

@@ -27,6 +27,7 @@ EXPECT_LTV_BPS="${EXPECT_LTV_BPS:-}"
 EXPECT_MAX_PER_LOCK_USDC="${EXPECT_MAX_PER_LOCK_USDC:-}"
 EXPECT_TERM_SECONDS="${EXPECT_TERM_SECONDS:-}"
 EXPECT_MAX_DEVIATION_BPS="${EXPECT_MAX_DEVIATION_BPS:-}"
+CHECK_TOKEN_IDS="${CHECK_TOKEN_IDS:-}"
 
 OLD_VAULT="0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529"
 OLD_BRIDGE="0xb4145e014A8338531f136FE73ECFed0dd452BA57"
@@ -164,6 +165,35 @@ info "owner() = $(word_to_addr "$(read_call "$COLLECTION" 'owner()(address)')")"
 info "paused() = $(word_to_dec "$(read_call "$COLLECTION" 'paused()(bool)')")"
 info "totalSupply() = $(word_to_dec "$(read_call "$COLLECTION" 'totalSupply()(uint256)')")"
 info "tokenPoolCount() = $(word_to_dec "$(read_call "$COLLECTION" 'tokenPoolCount()(uint256)')")"
+
+echo ""
+echo "-- Candidate token IDs CHECK_TOKEN_IDS --"
+if [[ -z "$CHECK_TOKEN_IDS" ]]; then
+    info "no candidate token IDs supplied"
+else
+    OWNER_LC=$(echo "$OWNER" | tr 'A-Z' 'a-z')
+    for tid in $CHECK_TOKEN_IDS; do
+        if [[ ! "$tid" =~ ^[0-9]+$ ]]; then
+            continue
+        fi
+        OWNER_WORD=$(read_call "$COLLECTION" 'ownerOf(uint256)(address)' "$tid")
+        if [[ "$OWNER_WORD" == "Unavailable" ]]; then
+            info "token $tid ownerOf = Unavailable (unminted or read failed)"
+        else
+            OWNER_ADDR=$(word_to_addr "$OWNER_WORD")
+            TAG=""
+            if [[ "$tid" == "636" || "$tid" == "640" ]]; then
+                TAG=" EXCLUDED"
+            fi
+            if [[ "$OWNER_ADDR" == "$OWNER_LC" ]]; then
+                pass "token $tid ownerOf = $OWNER_ADDR (administrator wallet)$TAG"
+            else
+                info "token $tid ownerOf = $OWNER_ADDR (not the administrator)$TAG"
+            fi
+        fi
+        info "token $tid tokenURI = $(clean "$(read_call "$COLLECTION" 'tokenURI(uint256)(string)' "$tid")")"
+    done
+fi
 
 echo ""
 echo "-- Oracle --"
