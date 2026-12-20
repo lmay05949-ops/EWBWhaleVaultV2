@@ -630,4 +630,54 @@ contract EWBCreditBridgeTest {
         vm.expectPartialRevert(EWBCreditBridge.PriceDeviation.selector);
         bridge.finance(6, BORROWER, 100 * ONE_USDC);
     }
+
+    // ── Fresh vault guard views ──────────────────────────────────────────
+
+    function testWhaleVaultOutstandingDebtAndRequiredFaceViews() public {
+        require(bridge.whaleVault() == address(vault), "whaleVault is not the vault");
+        require(bridge.outstandingDebt(1) == 0, "debt before finance");
+        require(bridge.requiredFaceETH(1) == 0, "required face before finance");
+
+        uint256 loanId = bridge.finance(1, BORROWER, 100_000 * ONE_USDC);
+        require(bridge.outstandingDebt(1) == 100_000 * ONE_USDC, "outstanding debt");
+
+        // 100,000 USDC at 3,000 bps LTV and 2,000 USD/ETH needs
+        // ceil(100000e6 * 1e4 * 1e36 / (2000e18 * 3000 * 1e6)) = 166.666…7 ETH.
+        require(
+            bridge.requiredFaceETH(1) == 166_666_666_666_666_666_667, "required face"
+        );
+
+        _fundBorrower(BORROWER, 100_000 * ONE_USDC);
+        vm.prank(BORROWER);
+        bridge.repay(loanId, 100_000 * ONE_USDC);
+        require(bridge.outstandingDebt(1) == 0, "debt after repay");
+        require(bridge.requiredFaceETH(1) == 0, "required face after repay");
+    }
+
+    function testVaultCallbacksAreCallable() public {
+        bridge.onLock(1, FACE_ETH);
+        bridge.onUnlock(1);
+        require(bridge.whaleVault() == address(vault), "vault after callbacks");
+    }
+
+    /// LTV is the owner's discretionary setting and is locked while USDC is
+    /// outstanding: the same 100,000 USDC loan needs more face at a lower LTV
+    /// and less at a higher one, and the requirement follows each loan.
+    function testRequiredFaceFollowsTheDiscretionaryLtv() public {
+        bridge.setLtvBps(2000);
+        uint256 loanId = bridge.finance(1, BORROWER, 100_000 * ONE_USDC);
+        require(bridge.requiredFaceETH(1) == 250 ether, "20% LTV requirement");
+
+        vm.expectPartialRevert(EWBCreditBridge.DebtOutstanding.selector);
+        bridge.setLtvBps(1000);
+
+        _fundBorrower(BORROWER, 100_000 * ONE_USDC);
+        vm.prank(BORROWER);
+        bridge.repay(loanId, 100_000 * ONE_USDC);
+
+        bridge.setLtvBps(5000);
+        uint256 secondLoan = bridge.finance(1, BORROWER, 100_000 * ONE_USDC);
+        require(secondLoan == 2, "second loan");
+        require(bridge.requiredFaceETH(1) == 100 ether, "50% LTV requirement");
+    }
 }

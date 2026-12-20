@@ -392,6 +392,49 @@ contract EWBCreditBridge {
         return outstandingByLock[lockId] == 0;
     }
 
+    /// @notice The vault this bridge is wired to. The fresh vault's
+    ///         `setCreditBridge` reads this and accepts the bridge only when it
+    ///         points back at the vault.
+    function whaleVault() external view returns (address) {
+        return vault;
+    }
+
+    /// @notice The USDC still outstanding on a lock's open loan; zero when no
+    ///         loan is open or the last one is closed. The fresh vault reads
+    ///         this before unlocking, liquidating or revaluing a lock.
+    function outstandingDebt(uint256 lockId) external view returns (uint256) {
+        return outstandingByLock[lockId];
+    }
+
+    /// @notice The minimum face value (ETH wei) that keeps the lock's open loan
+    ///         within LTV at the current oracle ETH/USD price, rounded up. Zero
+    ///         when the lock has no open loan. The LTV is the owner's
+    ///         discretionary `ltvBps` setting, not a fixed ratio; it is locked
+    ///         while USDC is outstanding, so it cannot move under an open
+    ///         loan. The fresh vault refuses a revaluation below this value.
+    function requiredFaceETH(uint256 lockId) external view returns (uint256) {
+        uint256 openLoanId = lastLoanByLock[lockId];
+        if (openLoanId == 0) return 0;
+        Loan storage loan = _loans[openLoanId];
+        if (loan.closed || loan.outstandingUsdc == 0) return 0;
+        if (oracle == address(0) || ltvBps == 0 || usdcDecimals == 0) {
+            revert NotConfigured();
+        }
+        uint256 ethUsd = IEWBGorillaOracleBridgeView(oracle).getETHUSDPrice();
+        if (ethUsd == 0) revert OraclePriceZero();
+        uint256 numerator = loan.outstandingUsdc * 10000 * 1e18 * 1e18;
+        uint256 denominator = ltvBps * ethUsd * (uint256(10) ** usdcDecimals);
+        return (numerator + denominator - 1) / denominator;
+    }
+
+    /// @notice Vault callbacks. This bridge reads the vault when it finances;
+    ///         the callbacks exist so the fresh vault's surfaced call has a
+    ///         selector to reach. A callback that fails reverts the vault's
+    ///         call, so it is never swallowed.
+    function onLock(uint256, uint256) external {}
+
+    function onUnlock(uint256) external {}
+
     /// @notice The debt and repayment fields of one loan, as recorded.
     function loanSummary(uint256 loanId)
         external
