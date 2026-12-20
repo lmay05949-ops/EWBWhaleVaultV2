@@ -4,7 +4,8 @@ Status: **HOLD**. Nothing here has been deployed, signed, minted, transferred
 or approved on chain. Everything below is source and fork-tested code in this
 repository; the live contracts `0x0c06…e3A4` (collection), `0x7048…07529`
 (verified vault), `0x7B9f…9A08` (unverified clone) and `0x5a82…1bEe` (oracle)
-are unchanged.
+are unchanged. The pinned values and the per-token ERC-6551 allocation rule
+are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
