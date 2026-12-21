@@ -8,6 +8,7 @@ import "../contracts/EWBWhaleVaultFresh.sol";
 import "../contracts/EWBTokenBoundAccount.sol";
 import "../contracts/CircleMintSettlementGate.sol";
 import "../contracts/UsdcEscrowLeg.sol";
+import "../contracts/EWBCreditBridge.sol";
 
 interface VmFresh {
     function prank(address sender) external;
@@ -256,4 +257,50 @@ contract FreshLockForkTest {
         uint256 lockId = _lock(vault, impl, 9332, 0);
         require(gate.gatesReady(lockId) == layer.lockConfirmed(lockId), "gate summary differs");
     }
+
+    // The real EWBCreditBridge, financed on the fork: a non-zero
+    // outstandingDebt(lockId) blocks the gate while the lock still reads
+    // confirmed.
+    function testForkA4NonZeroDebtBlocks() public {
+        _fork();
+        if (block.chainid != 1) return;
+        (, EWBWhaleVaultFresh vault, SelectiveLayerPull layer,, EWBTokenBoundAccount impl) =
+            _route();
+
+        EWBCreditBridge bridge = new EWBCreditBridge();
+        vm.prank(OWNER);
+        bridge.setVault(address(vault));
+        vm.prank(OWNER);
+        bridge.setOracle(vault.oracle());
+        vm.prank(OWNER);
+        bridge.setUsdc(USDC);
+        vm.prank(OWNER);
+        bridge.setFundingAddress(OWNER);
+        vm.prank(OWNER);
+        bridge.setLtvBps(3000);
+        vm.prank(OWNER);
+        bridge.setMaxPerLockUsdc(1000e6);
+
+        vm.prank(OWNER);
+        CircleMintSettlementGate gate =
+            new CircleMintSettlementGate(OWNER, address(layer), address(bridge), 1000e6);
+
+        uint256 lockId = _lock(vault, impl, 9332, 0);
+        require(layer.lockConfirmed(lockId), "the lock does not read confirmed");
+        require(bridge.outstandingDebt(lockId) == 0, "debt before is not zero");
+        require(gate.gatesReady(lockId), "the gate is not ready before the draw");
+
+        vm.prank(OWNER);
+        IUsdcApprove(USDC).approve(address(bridge), 1000e6);
+        vm.prank(OWNER);
+        bridge.finance(lockId, OWNER, 1000000);
+
+        require(bridge.outstandingDebt(lockId) > 0, "no debt was recorded");
+        require(layer.lockConfirmed(lockId), "the lock stopped reading confirmed");
+        require(!gate.gatesReady(lockId), "a non-zero debt still reads ready");
+    }
+}
+
+interface IUsdcApprove {
+    function approve(address spender, uint256 amount) external returns (bool);
 }
