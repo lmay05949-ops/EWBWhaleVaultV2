@@ -1,0 +1,145 @@
+name: Broadcast context (local Mainnet fork, no Mainnet transaction)
+
+# Proves the deploy-script gates in REAL `forge script` contexts on a LOCAL
+# anvil fork of Mainnet (chain id 1): no key of the administrator wallet is
+# used, nothing is sent to Mainnet and no funds move. The administrator is
+# impersonated on the local fork and `--unlocked` sends from that address.
+# Foundry is pinned to v1.11.0, the version the recorded preflights run
+# (the isContext context numbers in DeployFresh.s.sol are that version's).
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  broadcast-context:
+    runs-on: ubuntu-latest
+    env:
+      RPC_URL: https://ethereum-rpc.publicnode.com
+      LOCAL_RPC: http://127.0.0.1:8545
+      ADMIN: "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
+      OTHER: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+      OTHER_KEY: "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
+      EWB_ORACLE_FEED: "0x5f4eC3Df9cbd43714fe2740f5e3616155c5b8419"
+      EWB_LTV_BPS: "8100"
+      EWB_MAX_DEVIATION_BPS: "500"
+      EWB_MAX_PER_LOCK_USDC: "100000000000"
+      EWB_TERM_SECONDS: "31536000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Start a local Mainnet fork
+        run: |
+          forge --version
+          cast --version
+          anvil --fork-url "$RPC_URL" --port 8545 --chain-id 1 > anvil.log 2>&1 &
+          for i in $(seq 1 60); do
+            if cast chain-id --rpc-url "$LOCAL_RPC" >/dev/null 2>&1; then
+              echo "local fork ready: chain $(cast chain-id --rpc-url "$LOCAL_RPC")"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat anvil.log
+          exit 1
+      - name: Fund and impersonate the administrator on the LOCAL fork only
+        run: |
+          cast rpc --rpc-url "$LOCAL_RPC" anvil_impersonateAccount "$ADMIN" >/dev/null
+          cast rpc --rpc-url "$LOCAL_RPC" anvil_setBalance "$ADMIN" 0x21e19e0c9bab2400000 >/dev/null
+          echo "local admin balance $(cast balance "$ADMIN" --rpc-url "$LOCAL_RPC")"
+      - name: "1. broadcast from a non-admin sender is refused"
+        run: |
+          set +e
+          out=$(forge script script/DeployFresh.s.sol:DeployFresh \
+            --rpc-url "$LOCAL_RPC" --broadcast --private-key "$OTHER_KEY" --sender "$OTHER" -vv 2>&1)
+          code=$?
+          echo "$out" | tail -n 30
+          set -e
+          if [ "$code" -eq 0 ]; then echo "FAIL: expected NotAdministrator"; exit 1; fi
+          echo "$out" | grep -q "NotAdministrator" || { echo "FAIL: no NotAdministrator in output"; exit 1; }
+          echo "PASS: broadcast from a non-admin sender reverted NotAdministrator"
+      - name: "2. broadcast with EWB_SIMULATE_FUND=true is refused"
+        run: |
+          set +e
+          out=$(EWB_SIMULATE_FUND=true forge script script/DeployFresh.s.sol:DeployFresh \
+            --rpc-url "$LOCAL_RPC" --broadcast --unlocked --sender "$ADMIN" -vv 2>&1)
+          code=$?
+          echo "$out" | tail -n 30
+          set -e
+          if [ "$code" -eq 0 ]; then echo "FAIL: expected SimulationFlagDuringBroadcast"; exit 1; fi
+          echo "$out" | grep -q "SimulationFlagDuringBroadcast" \
+            || { echo "FAIL: no SimulationFlagDuringBroadcast in output"; exit 1; }
+          echo "PASS: broadcast with the simulation flag reverted SimulationFlagDuringBroadcast"
+      - name: "3. broadcast from the administrator (no flag) succeeds"
+        run: |
+          forge script script/DeployFresh.s.sol:DeployFresh \
+            --rpc-url "$LOCAL_RPC" --broadcast --unlocked --sender "$ADMIN" -vv | tee broadcast.log
+          grep -q "ONCHAIN EXECUTION COMPLETE" broadcast.log || { echo "FAIL: broadcast did not complete"; exit 1; }
+          n=$(jq '[.transactions[] | select(.contractAddress != null)] | length' \
+            broadcast/DeployFresh.s.sol/1/run-latest.json)
+          echo "create transactions in broadcast: $n"
+          [ "$n" -ge 4 ] || { echo "FAIL: fewer than four creations"; exit 1; }
+      - name: "4. the four contracts read back on the local fork"
+        run: |
+          mapfile -t addrs < <(jq -r '.transactions[] | select(.contractAddress != null) | .contractAddress' \
+            broadcast/DeployFresh.s.sol/1/run-latest.json)
+          n=${#addrs[@]}
+          VAULT=${addrs[$((n - 2))]}
+          BRIDGE=${addrs[$((n - 1))]}
+          echo "vault $VAULT bridge $BRIDGE"
+          for a in "${addrs[@]:$((n - 4))}"; do
+            code=$(cast code "$a" --rpc-url "$LOCAL_RPC")
+            [ "$code" != "0x" ] || { echo "FAIL: no code at $a"; exit 1; }
+            echo "code at $a: $(((${#code} - 2) / 2)) bytes"
+          done
+          got_vault=$(cast call "$BRIDGE" 'whaleVault()(address)' --rpc-url "$LOCAL_RPC")
+          echo "bridge.whaleVault() = $got_vault"
+          [ "$(echo "$got_vault" | tr 'A-Z' 'a-z')" = "$(echo "$VAULT" | tr 'A-Z' 'a-z')" ] \
+            || { echo "FAIL: bridge.whaleVault() != vault"; exit 1; }
+          got_bridge=$(cast call "$VAULT" 'creditBridge()(address)' --rpc-url "$LOCAL_RPC")
+          echo "vault.creditBridge() = $got_bridge"
+          [ "$(echo "$got_bridge" | tr 'A-Z' 'a-z')" = "$(echo "$BRIDGE" | tr 'A-Z' 'a-z')" ] \
+            || { echo "FAIL: vault.creditBridge() != bridge"; exit 1; }
+          term=$(cast call "$BRIDGE" 'termSeconds()(uint256)' --rpc-url "$LOCAL_RPC")
+          echo "bridge.termSeconds() = $term"
+          [ "$(cast to-dec "$term")" = "31536000" ] || { echo "FAIL: bridge term != 365 days"; exit 1; }
+          owner=$(cast call "$BRIDGE" 'owner()(address)' --rpc-url "$LOCAL_RPC")
+          echo "bridge.owner() = $owner"
+          [ "$(echo "$owner" | tr 'A-Z' 'a-z')" = "$(echo "$ADMIN" | tr 'A-Z' 'a-z')" ] \
+            || { echo "FAIL: bridge.owner() != administrator"; exit 1; }
+          echo "PASS: all four contracts deployed and the links read back on the local fork"
+      - name: "5. resume: record what the resume context does with the flag"
+        run: |
+          # --resume does not simulate the script again: it only submits the
+          # prepared transactions. Record whether the flag is refused (the
+          # script re-ran in the resume context) or ignored (it did not run).
+          set +e
+          out=$(EWB_SIMULATE_FUND=true forge script script/DeployFresh.s.sol:DeployFresh \
+            --rpc-url "$LOCAL_RPC" --resume --unlocked --sender "$ADMIN" -vv 2>&1)
+          code=$?
+          set -e
+          echo "$out" | tail -n 30
+          if [ "$code" -eq 0 ]; then
+            echo "RESUME+FLAG: resume completed without re-running the script (flag had no effect)"
+          elif echo "$out" | grep -q "SimulationFlagDuringBroadcast"; then
+            echo "RESUME+FLAG: the script re-ran in the resume context and refused the flag"
+          else
+            echo "FAIL: resume failed for another reason"
+            exit 1
+          fi
+      - name: "6. resume without the flag completes"
+        run: |
+          forge script script/DeployFresh.s.sol:DeployFresh \
+            --rpc-url "$LOCAL_RPC" --resume --unlocked --sender "$ADMIN" -vv | tee resume.log
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: broadcast-context-logs
+          path: |
+            broadcast.log
+            resume.log
+            anvil.log
+          if-no-files-found: ignore

@@ -56,7 +56,10 @@ interface VmDeploy {
 ///                               unset the administrator stays the guardian
 ///                               (owner decision; setGuardian is owner-only)
 ///      - EWB_SIMULATE_FUND      true only for a simulation dry run: deals
-///                               the sender 1 ETH; refused in a broadcast run
+///                               the sender 1 ETH; refused in a broadcast, in
+///                               a resume, and in any context that is not
+///                               positively the dry-run context (pinned
+///                               Foundry 1.11.0)
 ///
 ///      The sender gate and the term validation live in DeployFreshRules so
 ///      they are testable on their own (test/DeployFreshGate.t.sol).
@@ -73,9 +76,13 @@ abstract contract DeployFreshRules {
     /// @notice The agreed loan and collateral term: 365 days, the vault's
     ///         `LOCK_TERM()`. The bridge term must equal it.
     uint256 public constant LOCK_TERM_SECONDS = 365 days;
-    /// @notice forge-std `VmSafe.ForgeContext.ScriptBroadcast` (the eighth
-    ///         enum entry, zero-based index 7), read by ABI signature.
-    uint8 public constant FORGE_CONTEXT_SCRIPT_BROADCAST = 7;
+    /// @notice Foundry 1.11.0 execution contexts (`Vm.ForgeContext` in
+    ///         crates/cheatcodes/spec/src/vm.rs): ScriptDryRun = 5,
+    ///         ScriptBroadcast = 6, ScriptResume = 7. Read by ABI signature
+    ///         (`isContext(uint8)`), because this script is self-contained.
+    uint8 public constant FORGE_CONTEXT_SCRIPT_DRY_RUN = 5;
+    uint8 public constant FORGE_CONTEXT_SCRIPT_BROADCAST = 6;
+    uint8 public constant FORGE_CONTEXT_SCRIPT_RESUME = 7;
 
     event Deployed(string name, address addr);
     event Configured(string name, uint256 value);
@@ -84,6 +91,7 @@ abstract contract DeployFreshRules {
     error WrongChain(uint256 chainId);
     error NotAdministrator(address sender);
     error SimulationFlagDuringBroadcast();
+    error SimulationNotInDryRun();
     error BroadcastContextUnavailable();
     error LinkMismatch(string field, address actual);
     error TermMismatch(uint256 bridgeTerm, uint256 vaultTerm);
@@ -93,6 +101,13 @@ abstract contract DeployFreshRules {
     function _checkCaller() internal {
         bool simulation = vm.envOr("EWB_SIMULATE_FUND", false);
         bool broadcasting = simulation && _isBroadcasting();
+        if (simulation && !broadcasting && !_isContext(FORGE_CONTEXT_SCRIPT_DRY_RUN)) {
+            // The flag is for a dry run only: any context that is not
+            // positively a dry run refuses it, so a shifted Foundry enum
+            // fails loudly instead of letting the flag through in a
+            // broadcast.
+            revert SimulationNotInDryRun();
+        }
         _requireCaller(simulation, broadcasting);
     }
 
@@ -115,8 +130,13 @@ abstract contract DeployFreshRules {
     ///      cheatcode cannot be read the run reverts instead of assuming
     ///      "not broadcasting".
     function _isBroadcasting() internal view returns (bool) {
+        return _isContext(FORGE_CONTEXT_SCRIPT_BROADCAST)
+            || _isContext(FORGE_CONTEXT_SCRIPT_RESUME);
+    }
+
+    function _isContext(uint8 context) internal view returns (bool) {
         (bool ok, bytes memory data) = address(vm).staticcall(
-            abi.encodeWithSignature("isContext(uint8)", FORGE_CONTEXT_SCRIPT_BROADCAST)
+            abi.encodeWithSignature("isContext(uint8)", context)
         );
         if (!ok || data.length < 32) revert BroadcastContextUnavailable();
         return abi.decode(data, (bool));

@@ -33,6 +33,10 @@ contract DeployFreshRulesHarness is DeployFreshRules {
     function isBroadcasting() external view returns (bool) {
         return _isBroadcasting();
     }
+
+    function isContext(uint8 context) external view returns (bool) {
+        return _isContext(context);
+    }
 }
 
 /// @notice The deployment-script gate: the administrator check is never
@@ -114,10 +118,15 @@ contract DeployFreshGateTest {
 
     // The flag is read and the context is read without reverting: a clean
     // checkCaller from the administrator passes in the test context, and the
-    // context reads as "not a broadcast". This also proves the isContext
-    // cheatcode used by the script is available.
+    // context reads as "not a broadcast" and "not a dry run". This also
+    // proves the isContext cheatcode used by the script is available and
+    // that the pinned context numbers (5 dry run, 6 broadcast, 7 resume)
+    // are the ones Foundry answers to.
     function testCheckCallerFromAdminPasses() public {
         require(!rules.isBroadcasting(), "test context read as a broadcast");
+        require(!rules.isContext(5), "test context read as the dry run context");
+        require(!rules.isContext(6), "test context read as the broadcast context");
+        require(!rules.isContext(7), "test context read as the resume context");
         vm.prank(ADMIN);
         rules.checkCaller();
     }

@@ -9,6 +9,29 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
+- Verified code commit: **`57a6075`** on `main` (preflight placeholder fix):
+  Forge job `156516050911` and preflight job `156516051014` both passed;
+  preflight block **26676085**, timestamp **1797823895**, 0 failures;
+  `EWBWhaleVaultLifecycle deployment gas estimate = 3951558`, total
+  creation estimate 9,362,714 gas, shortfall 0.000348831 ETH at 57,895,435
+  wei gas price; dry run `SIMULATION COMPLETE` (script gas 12,812,101,
+  required 0.001483524090700052 ETH). **Pinned Foundry: 1.11.0** (commit
+  `a85487150c92bfc121bd8e574288c60373253c0c`, built 2026-12-17) — now set
+  explicitly in all three workflows (`version: v1.11.0`).
+- Context fix after reading Foundry 1.11.0's own
+  `crates/cheatcodes/spec/src/vm.rs`: `ForgeContext` in 1.11.0 is
+  `TestGroup 0, Test 1, Coverage 2, Snapshot 3, ScriptGroup 4,
+  ScriptDryRun 5, ScriptBroadcast 6, ScriptResume 7, Unknown 8` — there is
+  no `Script` entry, and **7 is ScriptResume, not ScriptBroadcast** (the
+  earlier constant 7 would not have refused the flag in a real broadcast).
+  `DeployFreshRules` now refuses the flag in broadcast (6) and resume (7)
+  and refuses it in any context that is not positively the dry run (5)
+  (`SimulationNotInDryRun`), so a shifted enum fails loudly. New workflow
+  `.github/workflows/broadcast-context.yml` runs the script on a LOCAL
+  anvil Mainnet fork (admin impersonated, `--unlocked`, no Mainnet
+  transaction, no real key): non-admin broadcast refused, flag + broadcast
+  refused, admin broadcast succeeds and the four contracts and their links
+  read back on the fork, then resume recorded. Awaiting that run.
 - Verified code commit: **`b2bca7a`** on `main` (the gate fixes): Forge
   **138/138** (11 suites, 0 failed, 0 skipped), job `156514513801`, fork
   block 26676064; preflight job `156514513287`, block **26676064**,

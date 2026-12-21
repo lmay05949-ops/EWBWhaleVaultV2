@@ -26,6 +26,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
       - name: Read the pinned Mainnet state (no wallet, no transaction)
         run: bash scripts/go-live-preflight.sh
         env:
