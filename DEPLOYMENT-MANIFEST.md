@@ -162,7 +162,7 @@ Read-only preflight, job `156313290444` (commit `aa9c999`), at Mainnet block
 | --- | ---: |
 | `EWBTokenBoundAccount` | 787,299 |
 | `EWBFloorOracleFresh` (arg: the Chainlink feed) | 951,749 |
-| `EWBWhaleVaultFresh` (args: live oracle + WETH as placeholders, see §7) | 3,305,752 |
+| `EWBWhaleVaultLifecycle` (the number is the earlier `EWBWhaleVaultFresh` estimate, kept only as a placeholder — regenerate it from the exact deployment commit) | 3,305,752 |
 | `EWBCreditBridge` (tiered-oracle fix) | 3,101,532 |
 | **Total** | **8,146,332** |
 
