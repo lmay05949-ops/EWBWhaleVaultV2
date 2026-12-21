@@ -93,7 +93,7 @@ where Circle settlement is modelled, and it must be read-only.
   beneficiary.
 - It does **not** touch `AtomicErc6551Token.sol`, `SelectiveLayerPull.sol`,
   `EWBCreditBridge.sol`, the vault, the collection or the ERC-6551 registry. It
-  creates no ERC-6551 account and moves no USDC, no WETH and no NFT.
+  creates no ERC-6551 account and moves no USDC and no NFT.
 - It is not an ERC-20, not a vault, not a bridge; `USDC` allowance is only
   **read**.
 - The lock-confirmation-before-ERC-6551-creation order stays: the gate cannot

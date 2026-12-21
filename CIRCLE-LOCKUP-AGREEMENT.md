@@ -30,20 +30,21 @@ go-live follow successful verification; they never precede it.**
 - **Face is a valuation, not held assets.** The 22 / 315 / 315 ETH (652 ETH
   combined) is a **recorded valuation — not ETH held, not paid-up ETH, not
   USDC, and not cash collateral**.
-- **Backing — 652 ETH, individually segregated.** The backing target is
-  **652 ETH**, held as **22 ETH, 315 ETH and 315 ETH in the three separate
-  ERC-6551 accounts** — each account holds its own right's ETH, never pooled,
-  never one account backing another right, and never the wallet's. It is
-  verified only when each account's balance is read on chain; until then it is a
-  target, not verified backing.
+- **Backing — 652 ETH, native, individually segregated.** The backing target is
+  **652 native ETH**, held as **22 ETH, 315 ETH and 315 ETH in the three
+  separate ERC-6551 accounts** — each account holds its own right's native ETH,
+  never pooled, never one account backing another right, and never the wallet's.
+  The vault reads each account's own ETH balance at binding, and the account's
+  lien keeps that ETH in place while a debt stands. It is verified only when
+  each account's balance is read on chain; until then it is a target, not
+  verified backing.
 - **Existing rights excluded.** Token IDs **636 and 640** are excluded from this
   agreement and refused by the vault: they are the old pair's tokens, not any of
   the three fresh rights.
-- **Asset separation.** The account balances (held per right, withdrawable as
-  ETH), withdrawable ETH and USDC (in the escrow) are three distinct assets:
-  the account balance is not USDC and is not yet withdrawable ETH; the recorded
-  face is neither; the USDC credit is not the account balance. An un-withdrawn
-  balance cannot be spent as ETH or USDC.
+- **Asset separation.** The account balances (held per right in native ETH,
+  immediately spendable ETH), and USDC (in the escrow) are distinct assets:
+  the account ETH is not USDC; the recorded face is neither; the USDC credit
+  is not the account ETH. No token is wrapped, held or read on this route.
 - **Leg B — the USDC.** USDC `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`
   held in the escrow contract (`UsdcEscrowLeg`), read live before any release
   (`balanceOf(escrow) * 1e12 >= totalSupply`).
@@ -60,7 +61,7 @@ go-live follow successful verification; they never precede it.**
 | Extension ceiling | 730 days | lifecycle source — owner acceptance still open |
 | Face per right | **22 ETH / 315 ETH / 315 ETH** (three fresh rights) | vault tier table |
 | Total face | **652 ETH** (recorded valuation) | vault records |
-| Backing target | **652 ETH** — 22 / 315 / 315, one ERC-6551 account per right, never pooled | read per account |
+| Backing target | **652 native ETH** — 22 / 315 / 315, one ERC-6551 account per right, never pooled | read per account |
 | Not this agreement's face | 630 ETH — the V2 clone's two-lock record (2 × 315 ETH on 636/640) | clone record |
 | LTV | 8,100 bps (81 %) | deploy-workflow default, owner-set on the bridge, not a constant |
 | Floor deviation band | 500 bps (±5 % of the face) | vault rule |
