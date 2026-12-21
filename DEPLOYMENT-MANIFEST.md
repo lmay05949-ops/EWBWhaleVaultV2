@@ -53,7 +53,7 @@ owners are that constant, so one creator keeps every Etherscan record together.
 | --- | --- | --- | --- | --- |
 | 1 | `EWBTokenBoundAccount` | `contracts/EWBTokenBoundAccount.sol` | `constructor()` | none. Deploy first: the vault's constructor refuses an implementation with no code. |
 | 2 | `EWBFloorOracleFresh` | `contracts/EWBFloorOracleFresh.sol` | `constructor(address ethUsdFeed_)` | the Chainlink ETH/USD aggregator read from the live oracle's `ETH_USD_FEED()` (preflight §2 below). The constructor refuses an address with no code and a feed with more than 18 decimals. |
-| 3 | `EWBWhaleVaultFresh` | `contracts/EWBWhaleVaultFresh.sol` | `constructor(address oracle_, address accountImplementation_)` | `oracle_` = fresh oracle from #2; `accountImplementation_` = implementation from #1. Both must have code. |
+| 3 | `EWBWhaleVaultLifecycle` | `contracts/EWBWhaleVaultLifecycle.sol` | `constructor(address oracle_, address accountImplementation_)` | `oracle_` = fresh oracle from #2; `accountImplementation_` = implementation from #1. Both must have code. This is the vault `DeployFresh.s.sol` actually deploys; the earlier fresh vault (`EWBWhaleVaultFresh.sol`) is kept for its tests only and is not part of this deployment. |
 | 4 | `EWBCreditBridge` | `contracts/EWBCreditBridge.sol` | `constructor()` | none. Deploy from the administrator wallet so the bridge's `owner` is the administrator. |
 
 Optional (read helper, no role in the four): `EWBBackingVerifier(address
@@ -84,7 +84,7 @@ implementation)` — constructor argument is #1's address.
      `setMaxDeviationBps(500)` (5%; set explicitly by the script and asserted
      against the approved expectation by the preflight).
    - All of these are owner-only and refused while USDC is outstanding.
-3. **Fresh vault** (`EWBWhaleVaultFresh`, owner = administrator constant):
+3. **Lifecycle vault** (`EWBWhaleVaultLifecycle`, owner = administrator constant):
    - `setCreditBridge(bridge)` — one-time; requires the bridge to be a contract
      whose `whaleVault()` points back at the vault; it cannot be re-pointed.
 4. **Tiers and binding**: for the agreed existing-token allocation (4283 →
