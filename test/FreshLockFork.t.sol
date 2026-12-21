@@ -93,6 +93,11 @@ contract FreshLockForkTest {
         oracle.setTierFloor(0, EPIC_FACE);
         vm.prank(OWNER);
         oracle.setTierFloor(1, 22 ether);
+        // The fork's latest block can sit just past the feed's one-hour
+        // window (3,612 s old in one run), so the test widens the window on
+        // its own fresh oracle; the check itself is unchanged.
+        vm.prank(OWNER);
+        oracle.setChainlinkMaxAge(7 days);
 
         impl = new EWBTokenBoundAccount();
         vault = new EWBWhaleVaultFresh(address(oracle), address(impl));
@@ -311,7 +316,8 @@ contract FreshLockForkTest {
         address escrowAddress = layer.usdcEscrow();
         vm.prank(OWNER);
         ForkUsdcGorilla gorilla = new ForkUsdcGorilla(
-            "Fork USDC Gorilla", "GORILLA", escrowAddress, address(layer), lockId
+            "Fork USDC Gorilla", "GORILLA", escrowAddress, address(layer), address(token),
+            lockId
         );
 
         uint256 supply = gorilla.totalSupply();

@@ -37,6 +37,7 @@ contract ForkUsdcGorilla {
     uint256 public immutable totalSupply;
     address public immutable escrow;
     address public immutable layer;
+    address public immutable atomic;
     uint256 public immutable lockId;
 
     mapping(address => uint256) public balanceOf;
@@ -61,21 +62,26 @@ contract ForkUsdcGorilla {
     /// @param symbol_ the ticker shown in the wallet (owner-supplied)
     /// @param escrow_ the USDC escrow leg whose balance is the 1:1 backing
     /// @param layer_  the selective layer whose confirmed lock is the gate
+    /// @param atomic_ the AtomicErc6551Token whose own backing read must hold
     /// @param lockId_ the confirmed lock this token is backed by
     constructor(
         string memory name_,
         string memory symbol_,
         address escrow_,
         address layer_,
+        address atomic_,
         uint256 lockId_
     ) {
         if (msg.sender != OWNER) revert NotOwner();
         if (bytes(name_).length == 0 || bytes(symbol_).length == 0) {
             revert EmptyNameOrSymbol();
         }
-        if (escrow_ == address(0) || layer_ == address(0)) revert InvalidAddress();
+        if (escrow_ == address(0) || layer_ == address(0) || atomic_ == address(0)) {
+            revert InvalidAddress();
+        }
         if (escrow_.code.length == 0) revert NotAContract(escrow_);
         if (layer_.code.length == 0) revert NotAContract(layer_);
+        if (atomic_.code.length == 0) revert NotAContract(atomic_);
         if (lockId_ == 0) revert InvalidAddress();
         if (!ISelectiveLayer(layer_).lockConfirmed(lockId_)) {
             revert LockNotConfirmed(lockId_);
@@ -86,10 +92,18 @@ contract ForkUsdcGorilla {
         uint256 supply = usdcUnits * UNITS_PER_USDC;
         if (supply == 0) revert ZeroAmount();
 
+        (bool ok, bytes memory data) = atomic_.staticcall(
+            abi.encodeWithSignature("fullyBacked()")
+        );
+        if (!ok || data.length < 32 || !abi.decode(data, (bool))) {
+            revert BackingShort(usdcUnits, supply);
+        }
+
         name = name_;
         symbol = symbol_;
         escrow = escrow_;
         layer = layer_;
+        atomic = atomic_;
         lockId = lockId_;
         totalSupply = supply;
         balanceOf[OWNER] = supply;
@@ -157,6 +171,12 @@ contract ForkUsdcGorilla {
         }
         uint256 units = backingUnits();
         if (units < totalSupply) revert BackingShort(units, totalSupply);
+        (bool ok, bytes memory data) = atomic.staticcall(
+            abi.encodeWithSignature("fullyBacked()")
+        );
+        if (!ok || data.length < 32 || !abi.decode(data, (bool))) {
+            revert BackingShort(units, totalSupply);
+        }
     }
 }
 
