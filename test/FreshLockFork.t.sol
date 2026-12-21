@@ -185,8 +185,11 @@ contract FreshLockForkTest {
         (AtomicErc6551Token token, EWBWhaleVaultFresh vault, SelectiveLayerPull layer,,
             EWBTokenBoundAccount impl) = _route();
 
+        // The three fresh rights: 22 / 315 / 315 ETH face (652 ETH combined).
         uint256 lockA = _lock(vault, impl, 9332, 0);
         uint256 lockB = _lock(vault, impl, 9246, 0);
+        uint256 lockC = _lock(vault, impl, 8949, 1);
+        require(vault.totalLockedFaceETH() == 652 ether, "not the three-right 652 ETH face");
         require(layer.usdcEscrowCovered(), "leg B does not read covered");
 
         uint256 amount = ONE_UNIT / 4;
@@ -207,15 +210,20 @@ contract FreshLockForkTest {
         require(layer.pulledUnits(lockA) == amount, "slice A moved again");
         require(layer.trancheCount() == 2, "second tranche was not counted");
 
-        // A third tranche is refused and nothing moves.
-        uint256 lockC = _lock(vault, impl, 8949, 0);
-        uint256 ownerBeforeC = token.balanceOf(OWNER);
+        vm.prank(OWNER);
+        layer.pull(lockC, amount);
+        require(layer.pulledUnits(lockC) == amount, "slice C total is wrong");
+        require(layer.trancheCount() == 3, "third tranche was not counted");
+
+        // A fourth slice is refused and nothing moves.
+        uint256 lockD = _lock(vault, impl, 7951, 0);
+        uint256 ownerBeforeD = token.balanceOf(OWNER);
         vm.prank(OWNER);
         vm.expectRevert();
-        layer.pull(lockC, amount / 2);
-        require(layer.trancheCount() == 2, "a third tranche opened");
-        require(layer.pulledUnits(lockC) == 0, "the third slice moved");
-        require(token.balanceOf(OWNER) == ownerBeforeC, "the pull moved tokens");
+        layer.pull(lockD, amount / 2);
+        require(layer.trancheCount() == 3, "a fourth tranche opened");
+        require(layer.pulledUnits(lockD) == 0, "the fourth slice moved");
+        require(token.balanceOf(OWNER) == ownerBeforeD, "the pull moved tokens");
 
         // Leg B emptied: the pull is refused and nothing more moves.
         address escrow = layer.usdcEscrow();
@@ -227,7 +235,7 @@ contract FreshLockForkTest {
         vm.prank(OWNER);
         vm.expectRevert();
         layer.pull(lockA, amount);
-        require(token.balanceOf(OWNER) == ownerBeforeC, "an empty escrow still released");
+        require(token.balanceOf(OWNER) == ownerBeforeD, "an empty escrow still released");
     }
 
     function testForkA3SettlementGate() public {

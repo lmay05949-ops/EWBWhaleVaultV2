@@ -784,6 +784,16 @@ contract EWBWhaleVaultLifecycle {
         return _locks[lockId].state != State.Reserved && _locks[lockId].state != State.None;
     }
 
+    /// @notice The layer's gate read: a Defaulted or Resolved (post-default)
+    ///         lock reads liquidated. The vault has no separate liquidation
+    ///         flag — default is the seizure state, in which the lender's
+    ///         lien claim starts, and Resolved is only reached from Defaulted
+    ///         once the claim is fully accounted for.
+    function lockLiquidated(uint256 lockId) external view returns (bool) {
+        State s = _locks[lockId].state;
+        return s == State.Defaulted || s == State.Resolved;
+    }
+
     function getLock(uint256 lockId)
         external
         view

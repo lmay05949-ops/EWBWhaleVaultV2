@@ -20,10 +20,11 @@ pragma solidity 0.8.19;
 ///      - **Not an ERC-6551 account and it creates none.** It never calls the
 ///        registry, `createAccount`, the collection or the vault's
 ///        `bindRight`. Nothing here is deployed, created or signed.
-///      - **Two slices only (`MAX_TRANCHES = 2`):** the two fresh locks. A
-///        lock is a slice identifier; no lock ID and no token ID is written
-///        down here — the vault is read for the lock's own state, so nothing
-///        is guessed and the old pair (636, 640) is refused.
+///      - **Three slices only (`MAX_TRANCHES = 3`):** the three fresh rights
+///        (22 / 315 / 315 ETH, 652 ETH face). A lock is a slice identifier;
+///        no lock ID and no token ID is written down here — the vault is read
+///        for the lock's own state, so nothing is guessed and the old pair
+///        (636, 640) is refused.
 ///      - **What a slice is:** one fresh token, locked inside its **own**
 ///        ERC-6551 account by the vault (`lockMintingRights`): that account
 ///        holds the WETH backing for the right's face and is bound to the
@@ -60,10 +61,10 @@ pragma solidity 0.8.19;
 ///        than being read as zero. This contract never moves USDC and never
 ///        redeems; redeeming is the holder's own call.
 ///      - **The ETH value comes from the lock, not from a balance:** the face
-///        (315 ETH for the two fresh locks) is the vault's recorded
-///        valuation of the right — not ETH held, not WETH, not a debt. This
-///        contract reads no WETH: no WETH balance is checked, capped or
-///        reported as zero, and no WETH debt is opened (USDC only).
+///        (652 ETH across the three fresh rights) is the vault's recorded
+///        valuation of the right — not ETH held, not a debt. This contract
+///        reads no WETH: no WETH balance is checked, capped or reported as
+///        zero, and no WETH debt is opened (USDC only).
 ///      - **Kept outside:** Aave (E-Mode 0, the section-6c delegation cap),
 ///        AAVE, CRO, PERP, L1T, L2T and L3T do not back, gate or cap a
 ///        slice, and `EWBCreditBridge` is not called. Aave is not called.
@@ -80,8 +81,8 @@ contract SelectiveLayerPull {
     /// @dev 6-decimal USDC to the 18-decimal slice unit: 1 unit = 1 USDC.
     uint256 public constant UNITS_PER_USDC = 1e12;
 
-    /// @notice The two fresh locks, as slices; nothing outside these two.
-    uint256 public constant MAX_TRANCHES = 2;
+    /// @notice The three fresh rights, as slices; nothing outside these three.
+    uint256 public constant MAX_TRANCHES = 3;
 
     /// @notice The ±5 % band the vault itself keeps: |face - floor| <= 5 %.
     uint256 public constant MAX_DEVIATION_BPS = 500;
