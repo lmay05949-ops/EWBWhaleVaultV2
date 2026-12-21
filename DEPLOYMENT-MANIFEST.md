@@ -349,7 +349,7 @@ code or by CI values):
 
 | Decision | Status | Where it lives |
 | --- | --- | --- |
-| Per-lock USDC cap | **OPEN** — the script has no default; CI's 100,000 USDC dry-run input is not an approval | `EWB_MAX_PER_LOCK_USDC` |
+| Per-lock USDC cap | **APPROVED — 200,000 USDC per lock** (`200000000000`); the CI's 100,000 USDC dry-run input is superseded | `EWB_MAX_PER_LOCK_USDC` |
 | Funding address (liquidity provider) | **OPEN** — and its USDC balance and bridge allowance must be read before `finance` | `EWB_FUNDING_ADDRESS`, `setFundingAddress`, USDC `approve` |
 | Extension ceiling | **OPEN** — whether an extension is allowed at all, and whether the maximum stays 365 days or may reach 730 days (`MAX_LOCK_TERM`) | `extendLoan`, `MAX_LOCK_TERM` |
 | Guardian | **OPEN** — the administrator stays guardian, or a separate guardian is appointed | `EWB_GUARDIAN_ADDRESS`, `setGuardian` |
