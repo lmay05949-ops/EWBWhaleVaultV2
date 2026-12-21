@@ -224,6 +224,17 @@ contract EWBCreditBridge {
         _;
     }
 
+    /// @notice `finance` is callable by the owner or by the configured vault:
+    ///         the vault's `bindAndFinance` binds the right and calls `finance`
+    ///         in one transaction, so the bind and the loan succeed or revert
+    ///         together. No other caller is allowed, and the owner's own route
+    ///         is unchanged. The vault is the one set with `setVault`, and it
+    ///         only calls after checking that this bridge is its `creditBridge`.
+    modifier onlyOwnerOrVault() {
+        if (msg.sender != owner && msg.sender != vault) revert NotOwner();
+        _;
+    }
+
     modifier noDebt() {
         if (totalOutstandingUsdc != 0) revert DebtOutstanding();
         _;
@@ -315,9 +326,11 @@ contract EWBCreditBridge {
     /// @notice Release USDC from the funding address to a borrower against an
     ///         active vault lock, after the oracle valuation, the deviation rule,
     ///         the LTV and the per-lock cap all pass. Records the loan on chain.
+    ///         Callable by the owner or by the configured vault (the vault's
+    ///         `bindAndFinance` calls it in the binding transaction).
     function finance(uint256 lockId, address borrower, uint256 principalUsdc)
         external
-        onlyOwner
+        onlyOwnerOrVault
         nonReentrant
         returns (uint256 loanId)
     {

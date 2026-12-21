@@ -638,4 +638,97 @@ contract EWBLifecycleTest {
             "unlocked after the lien is claimed"
         );
     }
+
+    // ── bindAndFinance: the bind and the loan in one transaction ──────
+
+    function _prepareReserved(uint256 tokenId, uint8 tier) private returns (uint256 lockId) {
+        vm.prank(OWNER);
+        lockId = vault.reserveRight(tier, "EWB right", 0);
+        LifeMockCollection(COLLECTION).mintTo(OWNER, tokenId);
+        uint256[] memory ids = new uint256[](1);
+        uint8[] memory tiers = new uint8[](1);
+        ids[0] = tokenId;
+        tiers[0] = tier;
+        vm.prank(OWNER);
+        vault.setTokenTiers(ids, tiers);
+        address account = LifeMockRegistry(REGISTRY).createAccount(
+            address(implementation), bytes32(0), 1, COLLECTION, tokenId
+        );
+        LifeMockWETH(WETH).setBalance(account, _tierFace(tier));
+    }
+
+    // The owner binds and finances in one transaction: the vault calls the
+    // bridge's finance, which reports back to the vault. The 365-day term is
+    // unchanged and the due date equals the bound expiry.
+    function testBindAndFinanceBindsAndLendsInOneTransaction() public {
+        uint256 lockId = _prepareReserved(5151, 1);
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Reserved, "reserved");
+
+        vm.prank(OWNER);
+        vault.bindAndFinance(lockId, 5151, BORROWER, 10_000e6);
+
+        require(
+            vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed,
+            "bound and financed in one transaction"
+        );
+        (, , , , , , uint256 claim, uint256 recordLoan, uint256 dueAt) = vault.claimOf(lockId);
+        require(recordLoan == 1 && claim == 10_000e6, "loan reported to the vault");
+        require(dueAt == NOW + LOCK_TERM, "due date equals the 365-day bound expiry");
+        (, uint256 faceETH,,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
+        require(faceETH == 22 ether && active && expiresAt == NOW + LOCK_TERM, "bound expiry");
+        require(dueAt == expiresAt, "the loan does not outlive the collateral");
+        require(vault.tokenIdLocked(5151) && vault.tokenIdToLockId(5151) == lockId, "token linked");
+        require(LifeMockUSDC(USDC).balanceOf(BORROWER) == 10_000e6, "borrower paid");
+        require(bridge.outstandingDebt(lockId) == 10_000e6, "debt recorded on the bridge");
+        require(bridge.vault() == address(vault), "the vault stays the bridge's vault");
+
+        // The owner's own finance route is still refused for the same lock
+        // while the loan is open, and a stranger is not allowed the vault's
+        // route either.
+        vm.prank(OTHER);
+        vm.expectPartialRevert(EWBCreditBridge.NotOwner.selector);
+        bridge.finance(lockId, BORROWER, 1e6);
+    }
+
+    // A failing finance reverts the bind with it: the right stays Reserved,
+    // the token is not locked and no lock link is recorded.
+    function testBindAndFinanceRevertsTheBindWhenFinanceFails() public {
+        uint256 lockId = _prepareReserved(5152, 1);
+
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBCreditBridge.ZeroAddress.selector);
+        vault.bindAndFinance(lockId, 5152, address(0), 10_000e6);
+
+        require(
+            vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Reserved,
+            "the bind reverted with the finance"
+        );
+        require(!vault.tokenIdLocked(5152), "the token is not locked");
+        require(vault.tokenIdToLockId(5152) == 0, "no lock link recorded");
+        require(bridge.outstandingDebt(lockId) == 0, "no debt recorded");
+        (uint256[] memory idsAfter,,,,,) = vault.getLock(lockId);
+        require(idsAfter.length == 0, "the lock holds no token");
+    }
+
+    // Only the owner may call bindAndFinance, and the bridge's owner still
+    // holds the plain finance route.
+    function testBindAndFinanceIsOwnerOnlyAndPaused() public {
+        uint256 lockId = _prepareReserved(5153, 1);
+
+        vm.prank(OTHER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.NotOwner.selector);
+        vault.bindAndFinance(lockId, 5153, BORROWER, 10_000e6);
+
+        vm.prank(OWNER);
+        vault.pause();
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.ContractPaused.selector);
+        vault.bindAndFinance(lockId, 5153, BORROWER, 10_000e6);
+        vm.prank(OWNER);
+        vault.unpause();
+
+        vm.prank(OWNER);
+        vault.bindAndFinance(lockId, 5153, BORROWER, 10_000e6);
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed, "financed");
+    }
 }

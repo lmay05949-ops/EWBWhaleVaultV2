@@ -9,6 +9,24 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
+- Pending verification: atomic bind and finance. `EWBWhaleVaultLifecycle`
+  gains `bindAndFinance(lockId, tokenId, borrower, principalUsdc)` (onlyOwner,
+  nonReentrant, whenNotPaused): it runs the same `_bind` as `bindRight` (now
+  extracted) and then calls the bridge's `finance`, so the bind and the loan
+  succeed or revert together in one transaction. `EWBCreditBridge.finance` is
+  now callable by the owner **or** the configured vault (`vault`, set by
+  `setVault`; any other caller still reverts `NotOwner`), the vault checking
+  that the bridge is its `creditBridge`. This removes the same-block
+  requirement that came from `dueAt = block.timestamp + termSeconds` against
+  `expiresAt = boundAt + LOCK_TERM`: the loan is now always reported at
+  `boundAt`, so `dueAt == expiresAt`. Term 365 days, LTV 8100, deviation 500,
+  the per-lock cap, the allocation and every bridge check are unchanged.
+  New tests in `test/EWBLifecycle.t.sol`:
+  `testBindAndFinanceBindsAndLendsInOneTransaction` (state Financed, dueAt ==
+  expiresAt, borrower paid, debt on the bridge, stranger still refused
+  `NotOwner`), `testBindAndFinanceRevertsTheBindWhenFinanceFails` (a
+  zero-borrower finance leaves the right Reserved, token unlocked, no link,
+  no debt) and `testBindAndFinanceIsOwnerOnlyAndPaused`.
 - Verified: broadcast-context check on **`cb463db`** — job `156538064565`,
   Foundry **1.11.0** pinned, on a **LOCAL anvil Mainnet fork** (chain 1,
   administrator impersonated, `--unlocked`; no real key, no Mainnet

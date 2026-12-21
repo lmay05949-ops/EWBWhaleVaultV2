@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.19;
 
+/// @dev The one bridge function the vault calls in `bindAndFinance`.
+interface IEWBCreditBridgeFinance {
+    function finance(uint256 lockId, address borrower, uint256 principalUsdc)
+        external
+        returns (uint256 loanId);
+}
+
 /// @title EWBWhaleVaultLifecycle
 /// @notice The updated three-right vault: the vault is the final authority on
 ///         collateral release, and the credit bridge reports loan status to it.
@@ -432,6 +439,29 @@ contract EWBWhaleVaultLifecycle {
         nonReentrant
         whenNotPaused
     {
+        _bind(lockId, tokenId);
+    }
+
+    /// @notice Bind a reserved right to its actual token ID and finance it in
+    ///         the same transaction. The vault is the only caller the bridge
+    ///         accepts for `finance` besides the owner, so the bind and the
+    ///         loan succeed or revert together: a failing finance (oracle,
+    ///         deviation, LTV, per-lock cap, funding address) leaves the right
+    ///         Reserved with no token bound. Owner-only and paused like
+    ///         `bindRight`; the bridge's own checks are unchanged.
+    function bindAndFinance(
+        uint256 lockId,
+        uint256 tokenId,
+        address borrower,
+        uint256 principalUsdc
+    ) external onlyOwner nonReentrant whenNotPaused {
+        _bind(lockId, tokenId);
+        address bridge = creditBridge;
+        if (bridge == address(0)) revert CreditBridgeUnavailable(lockId);
+        IEWBCreditBridgeFinance(bridge).finance(lockId, borrower, principalUsdc);
+    }
+
+    function _bind(uint256 lockId, uint256 tokenId) private {
         Lock storage lock = _locks[lockId];
         if (lock.state != State.Reserved) revert LockNotInState(lockId, uint8(lock.state));
         if (lock.expiresAt != 0 && block.timestamp > lock.expiresAt) revert ExpiryInPast();
@@ -442,7 +472,7 @@ contract EWBWhaleVaultLifecycle {
         _checkTokenForReservation(lockId, tokenId);
 
         address account = _requireBoundAccount(tokenId);
-        uint256 face = _locks[lockId].faceValueETH;
+        uint256 face = lock.faceValueETH;
         uint256 backing = IERC20Lifecycle(WETH).balanceOf(account);
         if (backing < face) revert BackingMoved(backing, face);
 
