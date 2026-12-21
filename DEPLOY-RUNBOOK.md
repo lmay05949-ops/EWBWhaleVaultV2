@@ -71,6 +71,20 @@ Rules while investigating, to keep the EWB collateral clean:
   deploy and configuration at the recorded fee); the rest stays in the wallet
   unless repaid to the lender.
 
+Status of the escrow route: **not yet checked on either platform.** The
+collection `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4` ("Exposed Walls
+Banksy", symbol EWB, ERC-721, 681 tokens) is not on Liquidium's public list,
+and Gondi's public collection registry has no indexed entry found — eligibility,
+available principal, terms and the lender's escrow address are all still
+unconfirmed. Nothing is approved or transferred: the check needs a read-only
+query (Gondi's public GraphQL collection registry, or Liquidium's collection
+lookup) before any NFT approval.
+
+The intended arrangement, once a lender offers it: the escrow holds **token 6234** (the collection `0x0c06…e3A4`), the lender disburses **2 ETH (or WETH,
+unwrapped) to the borrower's wallet `0xc82A…46cf`** for gas, and the borrower
+repays the agreed amount by the agreed date; defaulting loses 6234. No keys are
+given, and 4283 / 5919 / 6037 stay untouched.
+
 ## 1. Deploy (owner = administrator `0xc82A…46cf`, chain 1, Foundry 1.11.0)
 
 Order: `EWBTokenBoundAccount` → `EWBFloorOracleFresh(feed)` →
