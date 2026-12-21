@@ -9,6 +9,7 @@ import "../contracts/EWBTokenBoundAccount.sol";
 interface VmLifecycle {
     function prank(address sender) external;
     function warp(uint256 timestamp) external;
+    function chainId(uint256 chainId) external;
     function etch(address target, bytes calldata code) external;
     function deal(address who, uint256 balance) external;
     function expectPartialRevert(bytes4 selector) external;
@@ -25,6 +26,11 @@ contract LifeMockFeed {
     uint256 private _updatedAt;
 
     constructor(uint8, int256 answer_, uint256 updatedAt_) {
+        _answer = answer_;
+        _updatedAt = updatedAt_;
+    }
+
+    function set(int256 answer_, uint256 updatedAt_) external {
         _answer = answer_;
         _updatedAt = updatedAt_;
     }
@@ -139,7 +145,8 @@ contract LifeMockWETH {
     function withdraw(uint256 amount) external {
         if (balanceOf[msg.sender] < amount) revert("weth");
         balanceOf[msg.sender] -= amount;
-        payable(msg.sender).transfer(amount);
+        (bool ok,) = msg.sender.call{value: amount}("");
+        require(ok, "eth transfer");
     }
 }
 
@@ -206,16 +213,17 @@ contract EWBLifecycleTest {
     uint256 private constant ETH_USD_ANSWER = 152131320601;
     uint256 private constant LOCK_TERM = 365 days;
 
+    LifeMockFeed private feed;
     EWBFloorOracleFresh private oracle;
     EWBTokenBoundAccount private implementation;
     EWBWhaleVaultLifecycle private vault;
     EWBCreditBridge private bridge;
 
     function setUp() public {
+        vm.chainId(1);
         vm.warp(NOW);
-        oracle = new EWBFloorOracleFresh(
-            address(new LifeMockFeed(8, int256(ETH_USD_ANSWER), NOW))
-        );
+        feed = new LifeMockFeed(8, int256(ETH_USD_ANSWER), NOW);
+        oracle = new EWBFloorOracleFresh(address(feed));
         implementation = new EWBTokenBoundAccount();
         vault = new EWBWhaleVaultLifecycle(address(oracle), address(implementation));
         bridge = new EWBCreditBridge();
@@ -301,7 +309,7 @@ contract EWBLifecycleTest {
         bridge.repay(loanId, 10_000e6);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Repaid, "repaid");
 
-        (, , uint256 faceETH,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
+        (, uint256 faceETH,,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
         require(faceETH == 22 ether && active && expiresAt == NOW + LOCK_TERM, "bound expiry");
 
         // Administrator's early unlock attempt reverts even after full repay.
@@ -320,6 +328,7 @@ contract EWBLifecycleTest {
     function testFinanceRefusesDueBeyondCollateralExpiry() public {
         uint256 lockId = _reserveBind(5919, 0, 0);
         vm.warp(NOW + 1 days);
+        feed.set(int256(ETH_USD_ANSWER), NOW + 1 days);
 
         // The bridge's due date would be now + 365 days, past the bound expiry.
         vm.expectPartialRevert(EWBCreditBridge.VaultReportFailed.selector);
