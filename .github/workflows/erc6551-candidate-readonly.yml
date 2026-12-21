@@ -1,0 +1,43 @@
+name: ERC6551 candidate read-only
+on:
+  push:
+    branches: ['feature/aave-weth-lien-delegation']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    env:
+      RPC: https://ethereum-rpc.publicnode.com
+      NFT: "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4"
+      REGISTRY: "0x000000006551c19487814612e58FE06813775758"
+      POOL: "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2"
+      WETH: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+    steps:
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Read ownership and candidate account events
+        run: |
+          set -euo pipefail
+          test "$(cast chain-id --rpc-url "$RPC")" = 1
+          BLOCK=$(cast block-number --rpc-url "$RPC")
+          echo "Pinned block $BLOCK"
+          for ID in 9332 9246 8949; do
+            echo "Token $ID"
+            cast call "$NFT" 'ownerOf(uint256)(address)' "$ID" --rpc-url "$RPC" --block "$BLOCK" || echo "Ownership unavailable"
+            echo "Registry events in recent 10000 blocks only:"
+            if cast logs --json --rpc-url "$RPC" --address "$REGISTRY" --from-block "$((BLOCK-10000))" --to-block "$BLOCK" 'ERC6551AccountCreated(address,address,bytes32,uint256,address,uint256)' null "$NFT" "$ID" > events.json; then
+              cat events.json
+              jq -r '.[] | .data[2:66] | "0x"+.[24:]' events.json | sort -u | while read -r ACCOUNT; do
+                echo "Candidate account $ACCOUNT"
+                cast code "$ACCOUNT" --rpc-url "$RPC" --block "$BLOCK"
+                cast balance "$ACCOUNT" --rpc-url "$RPC" --block "$BLOCK"
+                cast call "$WETH" 'balanceOf(address)(uint256)' "$ACCOUNT" --rpc-url "$RPC" --block "$BLOCK"
+                cast call "$POOL" 'getUserAccountData(address)(uint256,uint256,uint256,uint256,uint256,uint256)' "$ACCOUNT" --rpc-url "$RPC" --block "$BLOCK"
+              done
+            else
+              echo "Registry event query unavailable"
+            fi
+          done
