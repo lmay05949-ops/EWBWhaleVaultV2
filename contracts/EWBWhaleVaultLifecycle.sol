@@ -439,14 +439,29 @@ contract EWBWhaleVaultLifecycle {
             revert ExcludedTokenId(tokenId);
         }
         if (tokenIdLocked[tokenId]) revert TokenIdAlreadyLocked(tokenId);
+        _checkTokenForReservation(lockId, tokenId);
 
+        address account = _requireBoundAccount(tokenId);
+        uint256 face = _locks[lockId].faceValueETH;
+        uint256 backing = IERC20Lifecycle(WETH).balanceOf(account);
+        if (backing < face) revert BackingMoved(backing, face);
+
+        _recordBound(lockId, tokenId, account);
+        _emitBound(lockId, tokenId, account, face);
+        _onLock(lockId, face);
+    }
+
+    function _checkTokenForReservation(uint256 lockId, uint256 tokenId) private view {
+        Lock storage lock = _locks[lockId];
         TierAssignment memory t = tokenTiers[tokenId];
         if (!t.assigned) revert TierNotAssigned(tokenId);
         if (t.tier != lock.tier) revert TierMismatch(tokenId, t.tier, lock.tier);
         _tokenOwner(tokenId);
         _checkFace(lock.tier, lock.faceValueETH);
+    }
 
-        address account = IERC6551RegistryLifecycle(REGISTRY).account(
+    function _requireBoundAccount(uint256 tokenId) private view returns (address account) {
+        account = IERC6551RegistryLifecycle(REGISTRY).account(
             accountImplementation, ACCOUNT_SALT, CHAIN_ID, COLLECTION, tokenId
         );
         if (account == address(0) || account.code.length == 0) {
@@ -459,30 +474,31 @@ contract EWBWhaleVaultLifecycle {
         if (cid != CHAIN_ID || tc != COLLECTION || tid != tokenId) {
             revert AccountNotBound(account, tokenId);
         }
-        uint256 backing = IERC20Lifecycle(WETH).balanceOf(account);
-        if (backing < lock.faceValueETH) {
-            revert BackingMoved(backing, lock.faceValueETH);
-        }
+    }
 
+    function _recordBound(uint256 lockId, uint256 tokenId, address account) private {
+        Lock storage lock = _locks[lockId];
         State old = lock.state;
         lock.state = State.Bound;
         lock.boundAt = block.timestamp;
         lock.expiresAt = block.timestamp + LOCK_TERM;
         lock.account = account;
-        lock.tokenIds.push(tokenId);
         lock.faceValueUSD = (lock.faceValueETH * _ethUsd()) / 1e18;
+        lock.tokenIds.push(tokenId);
         tokenAccount[tokenId] = account;
         tokenIdLocked[tokenId] = true;
         tokenIdToLockId[tokenId] = lockId;
-
         emit LockStateChanged(lockId, uint8(old), uint8(State.Bound));
+    }
+
+    function _emitBound(uint256 lockId, uint256 tokenId, address account, uint256 face) private {
+        Lock storage lock = _locks[lockId];
         emit RightBound(lockId, tokenId, account);
         uint256[] memory ids = new uint256[](1);
         ids[0] = tokenId;
         emit MintingRightsLocked(
-            lockId, ids, lock.faceValueETH, lock.faceValueUSD, lock.purpose, lock.expiresAt
+            lockId, ids, face, lock.faceValueUSD, lock.purpose, lock.expiresAt
         );
-        _onLock(lockId, lock.faceValueETH);
     }
 
     // ── Bridge reporting: Financed, repayment, accrual ─────────────────
