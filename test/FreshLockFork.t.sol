@@ -10,6 +10,7 @@ import "../contracts/CircleMintSettlementGate.sol";
 import "../contracts/UsdcEscrowLeg.sol";
 import "../contracts/EWBCreditBridge.sol";
 import "../contracts/ForkUsdcGorilla.sol";
+import "../contracts/SettlementGatewayAdapter.sol";
 
 interface VmFresh {
     function prank(address sender) external;
@@ -356,6 +357,42 @@ contract FreshLockForkTest {
         require(gorilla.balanceOf(OWNER) == supply - half, "an unlocked lock still moved");
 
         require(token.totalSupply() == ONE_UNIT, "the atomic supply read changed");
+    }
+    function testForkA6AlternateGateway() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        SettlementGatewayAdapter gateway =
+            new SettlementGatewayAdapter(address(0xBEEF), 7 days);
+        bytes32 refOk = keccak256("otc trade ref");
+        bytes32 refNever = keccak256("never recorded");
+
+        require(!gateway.railSettled(refOk), "settled before any proof");
+        require(gateway.settlementRef() == bytes32(0), "a ref read before any proof");
+
+        vm.prank(OWNER);
+        gateway.recordProof(refOk, 1000000, block.timestamp);
+        require(gateway.railSettled(refOk), "a valid proof does not read settled");
+        require(gateway.settlementRef() == refOk, "settlementRef is wrong");
+        require(!gateway.railSettled(refNever), "an unrecorded ref reads settled");
+
+        bytes32 refNotOwner = keccak256("non owner");
+        vm.prank(address(0xBEEF));
+        vm.expectRevert();
+        gateway.recordProof(refNotOwner, 1, block.timestamp);
+        require(!gateway.railSettled(refNotOwner), "a non-owner proof was recorded");
+
+        vm.prank(OWNER);
+        gateway.revokeProof(refOk);
+        require(!gateway.railSettled(refOk), "a revoked proof reads settled");
+
+        bytes32 refOld = keccak256("stale");
+        vm.prank(OWNER);
+        gateway.recordProof(refOld, 1, block.timestamp - 8 days);
+        require(!gateway.railSettled(refOld), "a stale proof reads settled");
+
+        (uint256 amount,,, bool active) = gateway.proofOf(refOld);
+        require(amount == 1 && active, "proofOf read is wrong");
     }
 }
 
