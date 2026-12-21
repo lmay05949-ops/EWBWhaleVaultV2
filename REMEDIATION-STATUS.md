@@ -9,7 +9,17 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
-- Pending verification: atomic bind and finance. `EWBWhaleVaultLifecycle`
+- Verified code commit: **`729868c`** on `main` (atomic bind and finance):
+  Forge **141/141** (11 suites, 0 failed, 0 skipped), job `156554703702`,
+  including `testBindAndFinanceBindsAndLendsInOneTransaction`,
+  `testBindAndFinanceRevertsTheBindWhenFinanceFails`,
+  `testBindAndFinanceIsOwnerOnlyAndPaused` and the unchanged
+  `testFinanceIsOwnerOnly` (a third party still reverts `NotOwner`);
+  broadcast-context job `156554703929` passed; preflight job `156554703474`
+  passed. `a158603` (the same contracts with a test compile error) passed
+  broadcast-context and preflight; the rollback test's `getLock` tuple was
+  the only fix in `729868c`. Replaces the earlier prototype note below.
+- Prototype note, now verified: atomic bind and finance. `EWBWhaleVaultLifecycle`
   gains `bindAndFinance(lockId, tokenId, borrower, principalUsdc)` (onlyOwner,
   nonReentrant, whenNotPaused): it runs the same `_bind` as `bindRight` (now
   extracted) and then calls the bridge's `finance`, so the bind and the loan

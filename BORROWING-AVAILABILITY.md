@@ -73,17 +73,22 @@ Actual borrowing requires all of the following:
 depositing WETH does not, by itself, create a loan or guarantee access to
 funds.**
 
-### Timing limit worth knowing before financing
+### Timing limit and the atomic route
 
 `bindRight` starts the 365-day clock (`expiresAt = boundAt + LOCK_TERM`) and
 `reportFinancing` refuses a loan due after the collateral expires
 (`LoanOutlivesCollateral`). The bridge sets `dueAt = block.timestamp +
-termSeconds`. With the term required to equal the vault's 365 days, a loan can
-only be reported in the **same block (same timestamp) as the binding**; a
-`finance` in any later block would have `dueAt > expiresAt` and revert. Either
-bind and finance in one block, or approve a shorter bridge term than the
-collateral term. This is a property of the current limits, not a defect in the
-deposit or the account.
+termSeconds`. With the term required to equal the vault's 365 days, a plain
+two-transaction route (`bindRight`, then `finance` in a later block) would have
+`dueAt > expiresAt` and revert `LoanOutlivesCollateral`.
+
+`bindAndFinance(lockId, tokenId, borrower, principalUsdc)` on the lifecycle
+vault (owner-only, not paused) does both in one transaction: it binds the right
+and calls the bridge's `finance`, which is callable by the owner or by the
+configured vault only. The bind and the loan therefore succeed or revert
+together, and the loan is reported at `boundAt`, so `dueAt == expiresAt`. The
+bridge's checks (oracle floor within ±5%, LTV, per-lock cap, funding address)
+and the 365-day term are unchanged.
 
 No borrowing, withdrawal or lender commitment may be represented as completed
 until independently verified on-chain with transaction hashes and read-back
