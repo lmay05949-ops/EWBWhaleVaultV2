@@ -267,3 +267,45 @@ As the owner states it, recorded and not read:
   `lockConfirmed`, `settledUsdc()` and `outstandingDebt(lockId)` only.
 - Nothing here is a claim of Circle funding: the line is a facility, and no
   USDC is treated as received until a transfer from Circle is read on-chain.
+
+
+## J. Owner override — Fork USDC Gorilla is a dedicated layer ERC-20
+
+**This section supersedes §H's "no new ERC-20 economy token" line.** §H is
+flipped by the owner's instruction: a dedicated ERC-20 layer token —
+**Fork USDC Gorilla** — is wanted in the Ballet Coins tab, backed by the
+confirmed lock and the USDC escrow. Written, not compiled, not deployed, not
+signed.
+
+- **What it is:** `ForkUsdcGorilla.sol` (in `contracts/`), modeled on
+  `AtomicErc6551Token`: one fixed supply minted once in the constructor to
+  `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`; owner-supplied `name` and
+  `symbol`; `decimals()` 18; standard `totalSupply`, `balanceOf`, `allowance`,
+  `transfer`, `transferFrom`, `approve`; no owner, no mint, no burn, no proxy,
+  no delegatecall, no selfdestruct, no setter.
+- **Backing rule (two-sided):** a transfer reverts unless the USDC escrow
+  (`UsdcEscrowLeg.usdcBalance() * 1e12`) covers the whole supply **and**
+  `SelectiveLayerPull.lockConfirmed(lockId)` reads true for its immutable
+  lock; `backingUnits()` and `fullyBacked()` are live reads; a failed read
+  reverts, never zero. 636/640 stay excluded upstream by the vault.
+- **It is the layer representation, not the dollar:** real USDC
+  `0xA0b8…eB48` remains the only redeemable asset; this token redeems
+  nothing and no redemption path is wired.
+- **Own address only:** it is deployed from its own source; the fork-VM
+  collision `0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC` is never read as
+  its Mainnet address.
+- **Ballet caveat:** the Coins tab shows it cleanly only as an immutable,
+  verified Mainnet ERC-20 with `name()`, `symbol()`, `decimals()` and
+  `balanceOf()`; price or GBP display is not guaranteed until indexers pick
+  it up.
+- **Still outside (§I stands):** L1T / L2T / L3T rows, AAVE, CRO, PERP,
+  `EWBCreditBridge`, and the Aave-side terms (E-Mode 0, the 855162000
+  section-6c cap to `0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D`).
+- **Still to do before any signature:** add `ForkUsdcGorilla` to the fork
+  test suite (deploy after the lock confirms, assert the supply read from the
+  escrow, the refused transfer when the escrow empties, and the refused
+  transfer when the lock stops reading confirmed), run it on Cloud Build,
+  then return the target address, `cast sig` selectors, decoded calldata, gas
+  with an explicit tip buffer, and a fresh nonce 685 read. Zero Mainnet
+  deploys, broadcasts or signatures until then; the off-chain Circle
+  address-proof message (§C) remains the only standalone exception.
