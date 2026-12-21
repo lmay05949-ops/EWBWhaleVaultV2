@@ -9,6 +9,7 @@ import "../contracts/EWBTokenBoundAccount.sol";
 import "../contracts/CircleMintSettlementGate.sol";
 import "../contracts/UsdcEscrowLeg.sol";
 import "../contracts/EWBCreditBridge.sol";
+import "../contracts/ForkUsdcGorilla.sol";
 
 interface VmFresh {
     function prank(address sender) external;
@@ -295,6 +296,57 @@ contract FreshLockForkTest {
         require(bridge.outstandingDebt(lockId) > 0, "no debt was recorded");
         require(layer.lockConfirmed(lockId), "the lock stopped reading confirmed");
         require(!gate.gatesReady(lockId), "a non-zero debt still reads ready");
+    }
+    function testForkA5LayerToken() public {
+        _fork();
+        if (block.chainid != 1) return;
+        (AtomicErc6551Token token, EWBWhaleVaultFresh vault, SelectiveLayerPull layer,,
+            EWBTokenBoundAccount impl) = _route();
+
+        uint256 lockId = _lock(vault, impl, 9332, 0);
+        require(layer.lockConfirmed(lockId), "the lock does not read confirmed");
+
+        vm.prank(OWNER);
+        ForkUsdcGorilla gorilla = new ForkUsdcGorilla(
+            "Fork USDC Gorilla", "GORILLA", layer.usdcEscrow(), address(layer), lockId
+        );
+
+        uint256 supply = gorilla.totalSupply();
+        require(supply == ONE_UNIT, "the supply is not the escrow USDC read");
+        require(gorilla.balanceOf(OWNER) == supply, "the supply is not at the owner");
+        require(gorilla.decimals() == 18, "decimals is not 18");
+        require(gorilla.fullyBacked(), "the token does not read fully backed");
+
+        uint256 half = supply / 2;
+        vm.prank(OWNER);
+        gorilla.transfer(address(0xBEEF), half);
+        require(gorilla.balanceOf(address(0xBEEF)) == half, "the transfer did not land");
+
+        // Leg B emptied: the escrow reads short and the transfer is refused.
+        address escrow = layer.usdcEscrow();
+        uint256 escrowBalance = UsdcEscrowLeg(escrow).usdcBalance();
+        vm.prank(OWNER);
+        UsdcEscrowLeg(escrow).release(escrowBalance);
+        require(!gorilla.fullyBacked(), "the token still reads fully backed");
+        vm.prank(OWNER);
+        vm.expectRevert();
+        gorilla.transfer(address(0xBEEF), ONE_UNIT / 8);
+        require(gorilla.balanceOf(OWNER) == supply - half, "a short escrow still moved");
+
+        // Put leg B back, then drop leg A: the lock stops reading confirmed.
+        vm.prank(OWNER);
+        IERC20Selective(USDC).transfer(escrow, 1);
+        require(gorilla.fullyBacked(), "the token does not read backed again");
+        vm.prank(OWNER);
+        vault.unlockMintingRights(lockId);
+        require(!layer.lockConfirmed(lockId), "the lock still reads confirmed");
+        require(!gorilla.fullyBacked(), "an unlocked lock still reads backed");
+        vm.prank(OWNER);
+        vm.expectRevert();
+        gorilla.transfer(address(0xBEEF), ONE_UNIT / 8);
+        require(gorilla.balanceOf(OWNER) == supply - half, "an unlocked lock still moved");
+
+        require(token.totalSupply() == ONE_UNIT, "the atomic supply read changed");
     }
 }
 
