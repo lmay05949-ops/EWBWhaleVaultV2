@@ -61,7 +61,7 @@ contract FreshLockForkTest {
     address private constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     address private constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address private constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
-    address private constant ETH_USD_FEED = 0x5f4eC3Df9cbd43714FE2740f5e3616155c5b8419;
+    address private constant ETH_USD_FEED = 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419;
 
     uint256 private constant EPIC_FACE = 315 ether;
     uint256 private constant ONE_UNIT = 1e12;
