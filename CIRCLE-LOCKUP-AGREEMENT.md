@@ -30,12 +30,12 @@ go-live follow successful verification; they never precede it.**
 - **Face is a valuation, not held assets.** The 22 / 315 / 315 ETH (652 ETH
   combined) is a **recorded valuation — not ETH held, not paid-up ETH, not
   USDC, and not cash collateral**.
-- **Backing — 652 WETH, individually segregated.** The backing target is
-  **652 WETH**, held as **22 WETH, 315 WETH and 315 WETH in the three separate
-  ERC-6551 accounts** — each account holds its own right's WETH, never pooled,
+- **Backing — 652 ETH, individually segregated.** The backing target is
+  **652 ETH**, held as **22 ETH, 315 ETH and 315 ETH in the three separate
+  ERC-6551 accounts** — each account holds its own right's ETH, never pooled,
   never one account backing another right, and never the wallet's. It is
-  verified only when each account's `balanceOf` is read on chain; until then it
-  is a target, not verified backing.
+  verified only when each account's balance is read on chain; until then it is a
+  target, not verified backing.
 - **Existing rights excluded.** Token IDs **636 and 640** are excluded from this
   agreement and refused by the vault: they are the old pair's tokens, not any of
   the three fresh rights.
@@ -60,7 +60,7 @@ go-live follow successful verification; they never precede it.**
 | Extension ceiling | 730 days | lifecycle source — owner acceptance still open |
 | Face per right | **22 ETH / 315 ETH / 315 ETH** (three fresh rights) | vault tier table |
 | Total face | **652 ETH** (recorded valuation) | vault records |
-| Backing target | **652 WETH** — 22 / 315 / 315 WETH, one ERC-6551 account per right, never pooled | read per account |
+| Backing target | **652 ETH** — 22 / 315 / 315, one ERC-6551 account per right, never pooled | read per account |
 | Not this agreement's face | 630 ETH — the V2 clone's two-lock record (2 × 315 ETH on 636/640) | clone record |
 | LTV | 8,100 bps (81 %) | deploy-workflow default, owner-set on the bridge, not a constant |
 | Floor deviation band | 500 bps (±5 % of the face) | vault rule |

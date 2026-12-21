@@ -61,4 +61,9 @@ is a call. Verify each contract on Etherscan after it deploys.
   APR, funding address, guardian.
 - Owner decisions: 315 / 22 ETH floor valuation evidence, guardian, the 730-day
   extension ceiling, the funding address.
+- The Atomic route (`AtomicErc6551Token`, `UsdcEscrowLeg`, `SelectiveLayerPull`,
+  `ForkUsdcGorilla`, `CircleMintSettlementGate`) is agreed but has no deploy
+  steps in this deck yet; its source check is in `ATOMIC-ROUTE-VERIFICATION.md`
+  — three slices allowed, `lockLiquidated` answered, escrow release not gated
+  by the lock, no deployments yet.
 - Tests passed (141/141 plus the fork suites) are not an independent audit.
