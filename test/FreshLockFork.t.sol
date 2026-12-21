@@ -267,18 +267,14 @@ contract FreshLockForkTest {
         (, EWBWhaleVaultFresh vault, SelectiveLayerPull layer,, EWBTokenBoundAccount impl) =
             _route();
 
+        // The bridge's owner is its deployer — this test contract — so the
+        // owner-only configuration is called from here, not from OWNER.
         EWBCreditBridge bridge = new EWBCreditBridge();
-        vm.prank(OWNER);
         bridge.setVault(address(vault));
-        vm.prank(OWNER);
         bridge.setOracle(vault.oracle());
-        vm.prank(OWNER);
         bridge.setUsdc(USDC);
-        vm.prank(OWNER);
         bridge.setFundingAddress(OWNER);
-        vm.prank(OWNER);
         bridge.setLtvBps(3000);
-        vm.prank(OWNER);
         bridge.setMaxPerLockUsdc(1000e6);
 
         vm.prank(OWNER);
@@ -292,7 +288,6 @@ contract FreshLockForkTest {
 
         vm.prank(OWNER);
         IUsdcApprove(USDC).approve(address(bridge), 1000e6);
-        vm.prank(OWNER);
         bridge.finance(lockId, OWNER, 1000000);
 
         require(bridge.outstandingDebt(lockId) > 0, "no debt was recorded");

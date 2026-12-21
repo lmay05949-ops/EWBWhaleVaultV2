@@ -245,3 +245,25 @@ Nothing signed, broadcast or deployed.
   was read. Closing it needs a configured, financed `EWBCreditBridge` on the
   fork. The stale-attestation read (`circleSettled() == false` after revoke)
   is now asserted in `testForkA3SettlementGate`.
+
+
+## I. The credit line sits in the USDC layer, Layer 3 (L3T), backed by the lock
+
+As the owner states it, recorded and not read:
+
+- **Denomination and layer:** the credit line is a **USDC** line in the
+  **Layer 3** row — L3T `0x779fbf05fe5Cdef3F8E8edcA320d218B17e08c3d` (wallet
+  row 9,999.95 L3T) beside the existing USDC row `0xA0b8…eB48` on
+  `0xc82A…46cf`. Settled funds still land in that USDC row only; no new
+  ERC-20 economy token is added.
+- **Backed by the lock:** the collateral for the line is the confirmed
+  right-backed lock — each fresh token locked at 315 ETH inside its own
+  ERC-6551 account (`lockConfirmed(lockId)` true, oracle within ±5 % of the
+  face), with the USDC escrow leg (`UsdcEscrowLeg`) holding the 1:1 USDC
+  backing read by `SelectiveLayerPull.pull`.
+- **Stays outside:** L1T / L2T rows, AAVE, CRO, PERP, `EWBCreditBridge` debt
+  and the Aave-side terms are not part of the line's layer or its backing;
+  the line's own gate is `CircleMintSettlementGate`, which reads
+  `lockConfirmed`, `settledUsdc()` and `outstandingDebt(lockId)` only.
+- Nothing here is a claim of Circle funding: the line is a facility, and no
+  USDC is treated as received until a transfer from Circle is read on-chain.
