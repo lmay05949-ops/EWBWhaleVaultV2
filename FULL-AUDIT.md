@@ -69,3 +69,41 @@ and still needs its Circle account id.
 - Every fork-VM create address (including
   `0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC`) is a VM artifact, not a
   deployment.
+
+
+---
+
+## 7. Corrections to this audit after the later contracts
+
+The sections above were written before the escrow leg, the layer ERC-20, the
+gate and the gateway adapter existed. What changes, and what still stands:
+
+- **The "no 81 %" line needs one qualification.** There is no 81 % constant in
+  `SelectiveLayerPull`, `ForkUsdcGorilla` or `CircleMintSettlementGate` — that
+  still holds. But the go-live preflight workflow and the broadcast-context
+  workflow both default the bridge's LTV to `EWB_LTV_BPS = 8100`, i.e. 81 %.
+  So an 81 % figure does exist in this repository, as the fresh deploy's
+  bridge LTV, and it is not a safe-draw rule in the layer token.
+- **Two different LTVs, not one.** The fresh vault's tier table (EPIC 3,000
+  bps) and the bridge's owner-set `ltvBps` (3,000 in the fork test, 8,100 in
+  the deploy workflow) are separate numbers; neither is read by
+  `ForkUsdcGorilla` or `SelectiveLayerPull`.
+- **The escrow rule now has three keys, not two.** `ForkUsdcGorilla` transfers
+  require the USDC escrow covering the supply at 1 unit = 1 USDC, the lock
+  reading confirmed, and `AtomicErc6551Token.fullyBacked()` — the atomic leg
+  was added after this audit was first written. The correction in §3 still
+  stands: the token reads no `EWBCreditBridge` debt.
+- **A second settlement rail exists.** `SettlementGatewayAdapter` answers
+  `railSettled(ref)` and `settlementRef()` for an OTC, exchange or
+  private-credit rail; `CircleMintSettlementGate` is one optional gate beside
+  it, so the Circle `personal_sign` message is no longer a prerequisite for
+  wiring a rail.
+- **Contracts added since §1–§6:** `UsdcEscrowLeg`, `CircleMintSettlementGate`,
+  `ForkUsdcGorilla`, `SettlementGatewayAdapter`.
+- **Fork run now:** `FreshLockForkTest` 6 passed, 0 failed, 0 skipped
+  (A1 lock route, A2 cherry-pick, A3 gate, A4 non-zero debt blocks, A5 layer
+  token, A6 alternate gateway); `SelectiveLayerPullForkTest` 3 passed.
+- **Unchanged and still open:** no Mainnet deploy, no broadcast, no nonce-685
+  signature; the gaps in §6 stand (no fresh-mint capture test, 636/640 refused
+  by the vault before the layer, the test-widened Chainlink window, fork-VM
+  addresses never used as targets).
