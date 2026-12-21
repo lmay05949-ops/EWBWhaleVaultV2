@@ -3,7 +3,7 @@ pragma solidity ^0.8.19;
 
 import "../contracts/EWBTokenBoundAccount.sol";
 import "../contracts/EWBFloorOracleFresh.sol";
-import "../contracts/EWBWhaleVaultFresh.sol";
+import "../contracts/EWBWhaleVaultLifecycle.sol";
 import "../contracts/EWBCreditBridge.sol";
 
 interface VmDeploy {
@@ -20,9 +20,12 @@ interface VmDeploy {
 ///         order of DEPLOYMENT-MANIFEST.md:
 ///         1. EWBTokenBoundAccount
 ///         2. EWBFloorOracleFresh(chainlinkEthUsdFeed)
-///         3. EWBWhaleVaultFresh(oracle, accountImplementation)
+///         3. EWBWhaleVaultLifecycle(oracle, accountImplementation)
+///            — the lifecycle vault (deep dive 2), the final authority on
+///            collateral release
 ///         4. EWBCreditBridge (owner = the sender, so run from the admin)
-///         and then the owner-only configuration.
+///         and then the owner-only configuration. The ERC-6551 account lien
+///         is installed later by the token holder at binding.
 ///
 /// @dev Dry run (simulation only, no key, no transaction):
 ///      EWB_SIMULATE_FUND=true forge script script/DeployFresh.s.sol:DeployFresh \
@@ -43,6 +46,9 @@ interface VmDeploy {
 ///      - EWB_MAX_PER_LOCK_USDC  bridge per-lock cap; REQUIRED, no default
 ///                               (it is an owner-approved lending parameter)
 ///      - EWB_TERM_SECONDS       bridge loan term, default 365 days
+///      - EWB_GUARDIAN_ADDRESS   optional separate emergency guardian; if
+///                               unset the administrator stays the guardian
+///                               (owner decision; setGuardian is owner-only)
 ///      - EWB_SIMULATE_FUND      true only for a simulation dry run: deals
 ///                               the sender 1 ETH so the dry run can simulate;
 ///                               it never masks an unfunded real broadcast.
@@ -80,6 +86,7 @@ contract DeployFresh {
 
         address feed = vm.envOr("EWB_ORACLE_FEED", CHAINLINK_ETH_USD);
         address funding = vm.envOr("EWB_FUNDING_ADDRESS", address(0));
+        address guardian = vm.envOr("EWB_GUARDIAN_ADDRESS", address(0));
         uint256 ltvBps = vm.envOr("EWB_LTV_BPS", uint256(8100));
         uint256 maxDeviationBps = vm.envOr("EWB_MAX_DEVIATION_BPS", uint256(500));
         uint256 termSeconds = vm.envOr("EWB_TERM_SECONDS", uint256(365 days));
@@ -108,9 +115,16 @@ contract DeployFresh {
         floorOracle.setTierFloor(1, SUPER_RARE_FLOOR_ETH);
         emit Configured("tierFloor[1]", SUPER_RARE_FLOOR_ETH);
 
-        EWBWhaleVaultFresh freshVault = new EWBWhaleVaultFresh(oracle, accountImplementation);
+        EWBWhaleVaultLifecycle freshVault =
+            new EWBWhaleVaultLifecycle(oracle, accountImplementation);
         vault = address(freshVault);
-        emit Deployed("EWBWhaleVaultFresh", vault);
+        emit Deployed("EWBWhaleVaultLifecycle", vault);
+        if (guardian != address(0) && guardian != ADMIN) {
+            freshVault.setGuardian(guardian);
+            emit Configured("guardian", uint256(uint160(guardian)));
+        } else {
+            emit Configured("guardian", uint256(uint160(ADMIN)));
+        }
 
         EWBCreditBridge creditBridge = new EWBCreditBridge();
         bridge = address(creditBridge);

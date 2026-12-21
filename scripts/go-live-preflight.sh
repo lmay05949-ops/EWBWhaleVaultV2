@@ -243,6 +243,8 @@ else
         info "vault.TOTAL_CREDIT_ETH() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'TOTAL_CREDIT_ETH()(uint256)')")"
         info "vault.MAX_LOCK_FACE_ETH() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'MAX_LOCK_FACE_ETH()(uint256)')")"
         info "vault.SNAPSHOT_MAX_DEV_BPS() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'SNAPSHOT_MAX_DEV_BPS()(uint256)')")"
+        info "vault.MAX_LOCK_TERM() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'MAX_LOCK_TERM()(uint256)')")"
+        info "vault.guardian() = $(word_to_addr "$(read_call "$VAULT_ADDRESS" 'guardian()(address)')")"
         info "vault accountImplementation() = $(word_to_addr "$(read_call "$VAULT_ADDRESS" 'accountImplementation()(address)')")"
         info "vault EXCLUDED_TOKEN_ID_A() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'EXCLUDED_TOKEN_ID_A()(uint256)')")"
         info "vault EXCLUDED_TOKEN_ID_B() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'EXCLUDED_TOKEN_ID_B()(uint256)')")"
