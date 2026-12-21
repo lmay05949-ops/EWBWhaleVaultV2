@@ -103,6 +103,11 @@ contract AtomicErc6551Token {
         return true;
     }
 
+    /// @notice ERC-20 decimals getter, as the layer tokens answer it (18).
+    function decimals() external pure returns (uint8) {
+        return DECIMALS;
+    }
+
     /// @notice The USDC held at the backing address, read live (6 decimals).
     ///         A failed read reverts `BackingUnavailable`, never zero.
     function backingUsdc() public view returns (uint256) {
