@@ -232,12 +232,15 @@ unchanged: `EWBTokenBoundAccount` `0xCe3f…f0FC`, `EWBFloorOracleFresh`
 (14,416 bytes), `EWBBackingVerifier`
 `c23ed148fcc29de430265bd8f22f71ba3338fb3dfe1d8cb63311e1b9a71cff1b`
 (3,140 bytes). In this run the preflight printed
-`EWBWhaleVaultLifecycle deployment gas estimate = Unavailable` (the
-constructor encoding came back empty on the recorded predicted account
-implementation address) and therefore `deployer ETH cover = Unavailable`;
-the preflight now lowercases the constructor arguments, and its next run's
-figure is to be recorded here — use the script dry run total (12,812,101
-gas) as the bound until then.
+`EWBWhaleVaultLifecycle deployment gas estimate = Unavailable` and
+therefore `deployer ETH cover = Unavailable`: the vault constructor requires
+the account implementation to have code (`AccountImplementationNotDeployed`
+otherwise) and the recorded predicted implementation has no code at the
+pinned block, so the standalone `eth_estimateGas` reverted. The preflight now
+uses WETH as a code-bearing placeholder argument for that estimate only
+(labelled gas only); the broadcast run is unaffected, since the script
+deploys the implementation first. Record the next run's figure here — until
+then use the script dry run total (12,812,101 gas) as the bound.
 
 Earlier recorded reading — commit **`10f311c`** on `main` (helper-split deploy
 script, now compiling): Forge **126/126**, job `156508530031` (fork block

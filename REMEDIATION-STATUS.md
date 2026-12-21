@@ -22,12 +22,15 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
   `EWBCreditBridge` `5e40539d…63fa6` (14,416 bytes),
   `EWBBackingVerifier` `c23ed148…cff1b` (3,140 bytes). This run's preflight
   printed `EWBWhaleVaultLifecycle deployment gas estimate = Unavailable`
-  and `deployer ETH cover = Unavailable` because `cast abi-encode` refused
-  the recorded predicted account implementation address (a mismatch in its
-  checksum) and the constructor encoding came back empty; the preflight now
-  lowercases both constructor arguments and reports the encoding when it is
-  still empty. Pending that one preflight fix; nothing newer is verified
-  yet.
+  and `deployer ETH cover = Unavailable`: the vault constructor requires the
+  account implementation to have code (`AccountImplementationNotDeployed`
+  otherwise), and the recorded predicted implementation has no code at the
+  pinned block, so the standalone `eth_estimateGas` reverted. The preflight
+  now substitutes a code-bearing placeholder (WETH) for that estimate only,
+  labelled as gas only, and lowercases the constructor arguments; the
+  broadcast run itself is unaffected because the script deploys the
+  implementation first. Pending that one preflight fix; nothing newer is
+  verified yet.
 - Earlier verified code commit: **`10f311c`** on `main` (the helper-split deploy
   script, now compiling): Forge **126/126** (10 suites, 0 failed, 0 skipped),
   job `156508530031`, fork block 26675985; preflight job `156508530798`,

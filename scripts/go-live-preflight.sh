@@ -355,17 +355,25 @@ if [[ "$FEED" == 0x* && ${#FEED} -eq 42 ]]; then
     ORACLE_ENC=$(cast abi-encode "constructor(address)" "$(printf '%s' "$FEED" | tr 'A-Z' 'a-z')" 2>/dev/null || echo "")
 fi
 # Lowercased arguments: cast refuses a mixed-case address whose checksum does
-# not match, and the recorded predicted account implementation may not.
+# not match. The vault constructor requires the account implementation to
+# have code; the recorded implementation is a predicted address with no code
+# at the pinned block, so the gas estimate substitutes a code-bearing
+# placeholder (gas only, never a deployment argument).
+VAULT_EST_IMPL="$ACCOUNT_IMPLEMENTATION"
+if [[ "$(code_len "$VAULT_EST_IMPL")" -le 0 ]]; then
+    info "account implementation $ACCOUNT_IMPLEMENTATION has no code at block $BLOCK (predicted address): the vault constructor requires code, so the creation gas estimate uses WETH $WETH as a placeholder argument (gas only)"
+    VAULT_EST_IMPL="$WETH"
+fi
 VAULT_ARGS_OK=0
-if [[ "$ORACLE" == 0x* && ${#ORACLE} -eq 42 && "$ACCOUNT_IMPLEMENTATION" == 0x* && ${#ACCOUNT_IMPLEMENTATION} -eq 42 ]]; then
-    VAULT_ENC=$(cast abi-encode "constructor(address,address)" "$(printf '%s' "$ORACLE" | tr 'A-Z' 'a-z')" "$(printf '%s' "$ACCOUNT_IMPLEMENTATION" | tr 'A-Z' 'a-z')" 2>/dev/null || echo "")
+if [[ "$ORACLE" == 0x* && ${#ORACLE} -eq 42 && "$VAULT_EST_IMPL" == 0x* && ${#VAULT_EST_IMPL} -eq 42 ]]; then
+    VAULT_ENC=$(cast abi-encode "constructor(address,address)" "$(printf '%s' "$ORACLE" | tr 'A-Z' 'a-z')" "$(printf '%s' "$VAULT_EST_IMPL" | tr 'A-Z' 'a-z')" 2>/dev/null || echo "")
     if [[ -n "$VAULT_ENC" && "$VAULT_ENC" == 0x* ]]; then
         VAULT_ARGS_OK=1
     fi
     VAULT_ENC="${VAULT_ENC#0x}"
 fi
 if [[ "$VAULT_ARGS_OK" -ne 1 ]]; then
-    info "EWBWhaleVaultLifecycle constructor encoding = Unavailable (oracle $ORACLE, accountImplementation $ACCOUNT_IMPLEMENTATION)"
+    info "EWBWhaleVaultLifecycle constructor encoding = Unavailable (oracle $ORACLE, accountImplementation $VAULT_EST_IMPL)"
 fi
 
 TOTAL_GAS=0
