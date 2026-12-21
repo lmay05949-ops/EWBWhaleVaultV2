@@ -80,6 +80,15 @@ is a call. Verify each contract on Etherscan after it deploys.
   `ForkUsdcGorilla`, `CircleMintSettlementGate`) is agreed but has no deploy
   steps in this deck yet; its source check is in `ATOMIC-ROUTE-VERIFICATION.md`
   — three slices allowed, `lockLiquidated` answered, native ETH collateral,
-  escrow release not gated by the lock, no deployments yet.
+  escrow release not gated by the lock, no deployments yet. Its constructors
+  enforce two prerequisites a deployment-only scope excludes: the escrow must
+  hold non-zero USDC before `AtomicErc6551Token` / `ForkUsdcGorilla`
+  (`ZeroSupply` / `ZeroAmount` at zero; the Atomic supply is fixed from that
+  read), and a confirmed vault lock must exist before `ForkUsdcGorilla`
+  (`LockNotConfirmed`); every deployer must be `OWNER`.
+- Compiler: solc 0.8.19, optimizer 200, `evm_version = "paris"`, `via_ir =
+  false` (solc 0.8.19 supports up to Paris; Cancun needs 0.8.24). The bytecode
+  hashes in the manifest predate this fix and the current sources — regenerate
+  them from one build commit before signing.
 - Tests passed (19/19 lifecycle, 6/6 fork, 3/3 layer, 49/49 three-right in the
   preview) are not an independent audit.

@@ -11,7 +11,7 @@ and a constructor with no arguments to encode.
 | licence | `MIT`, first line | each contract's `SPDX-License-Identifier` |
 | compiler | **solc 0.8.19** | `foundry.toml` |
 | optimizer | on, **200 runs** | `foundry.toml` |
-| EVM version | **cancun** — Mainnet's opcodes | `foundry.toml` |
+| EVM version | **paris** — the newest solc 0.8.19 supports (Cancun came in 0.8.24) | `foundry.toml` |
 | `via_ir` | off | `foundry.toml` |
 | imports | none — no OpenZeppelin, no forge-std | `contracts/*.sol` |
 | constructor arguments | **none** — every value is a constant | `EWBSignOnlyUSDC`, `EWBTokenBoundAccount` |

@@ -120,6 +120,18 @@ split (the 200,000 USDC default is insufficient); it is owner-set on the bridge
   of the three accounts `balance` (must read 22 / 315 / 315 native ETH),
   `lienETH`; the atomic token's `fullyBacked()`; the escrow's USDC; the
   layer's `lockConfirmed(lockId)` for each of the three locks.
+- **Constructor prerequisites (excluded from a deployment-only scope).**
+  `AtomicErc6551Token` reverts `ZeroSupply` when the escrow's USDC reads zero
+  and fixes its whole supply from that read (6-dec USDC × 1e12);
+  `ForkUsdcGorilla` reverts `ZeroAmount` on an empty escrow and
+  `LockNotConfirmed` unless `SelectiveLayerPull.lockConfirmed(lockId)` is true
+  (a bound lock on the vault, with its ERC-6551 account and native ETH, and
+  the oracle floor within ±5 %). `SelectiveLayerPull` reverts unless the
+  vault's `oracle()` and the token's `USDC()` match; every constructor checks
+  `msg.sender == OWNER`.
+- **Compiler.** solc 0.8.19, optimizer 200, `evm_version = paris`, `via_ir =
+  false` (solc 0.8.19 supports up to Paris; Cancun needs 0.8.24). The
+  manifest's bytecode hashes predate the fix and the current sources.
 - **Escrow release is not gated.** `UsdcEscrowLeg.release` is owner-only and
   pays only to `OWNER`, but it is not gated by the lock, the term or any debt:
   the owner can empty the escrow at any time, which makes the atomic token's

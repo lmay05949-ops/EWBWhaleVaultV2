@@ -35,7 +35,7 @@ inspect before signing.
 | Owner / deployer / beneficiary | `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` |
 | Public source | github.com/lmay05949-ops/EWBWhaleVaultV2, branch `ring-fence-777` (latest commits `4bc4c2c`, `91c39f0`, this brief's commit) |
 | Private harness | github.com/lmay05949-ops/EWB-Lock-Adapter, branch `verify/selective-layer-fork` |
-| Compiler | solc 0.8.19, optimizer runs 200, `evm_version = "cancun"`, `via_ir = false` (repo `foundry.toml`). The Cloud Build harness builds the tests with paris / via_ir true — test-only, not the deploy build. |
+| Compiler | solc 0.8.19, optimizer runs 200, `evm_version = "paris"`, `via_ir = false` (repo `foundry.toml`). solc 0.8.19 supports up to Paris — Cancun needs 0.8.24; Paris bytecode deploys and runs on Mainnet. The Cloud Build harness builds the tests with paris / via_ir true — test-only, not the deploy build. |
 | Tests | Cloud Build preview: 77 passed, 0 failed at fork block 26680377 — lifecycle 19, fresh-lock fork 6, selective-layer 3, three-right 49. Tests are not an audit. |
 | Verified logs | https://ewb-lock-adapter-k43i--preview.freemilk.app/verification.json |
 | Sign page | https://ewb-lock-adapter-k43i--preview.freemilk.app/deploy-sign |
@@ -107,10 +107,43 @@ atomic. Source files: `contracts/EWBTokenBoundAccount.sol`,
   (owner's explicit tip), ETH balance for gas (the recorded 0.000193 ETH was
   short of the 0.000558 ETH four-contract creation cost).
 - Creation bytecode from `forge build` at the stated commit (the repo holds
-  sources and printed hashes, not the compiled artifact).
+  sources and printed hashes, not the compiled artifact; regenerate the
+  hashes after the paris setting change).
 - Funding address, guardian, APR / fees, agreed recovery costs, independent
   valuation evidence for the 22 and 315 ETH floors.
 - Receipt addresses for every call after a creation.
+
+## 6.1 Prerequisites before the Atomic-route creations (read from the source)
+
+These three are enforced by constructor checks and are NOT inside a
+deployment-only authorisation — a manifest that excludes them cannot deploy
+the Atomic route:
+
+1. **Escrow USDC must be non-zero before A2/A4.** `AtomicErc6551Token`'s
+   constructor reverts `ZeroSupply` when `USDC.balanceOf(backingAddress)` is
+   zero, and its whole supply is fixed at that read (USDC 6-dec × 1e12 =
+   18-dec supply). `ForkUsdcGorilla` reverts `ZeroAmount` when
+   `UsdcEscrowLeg.usdcBalance()` is zero. So a USDC transfer to the escrow
+   must happen before `AtomicErc6551Token` is created, and the amount sent
+   sets the Atomic token's total supply.
+2. **A confirmed lock must exist before A4.** `ForkUsdcGorilla`'s constructor
+   reverts `LockNotConfirmed` unless `SelectiveLayerPull.lockConfirmed(lockId)`
+   is true on the layer it is given — and that read requires a bound lock on
+   `EWBWhaleVaultLifecycle` (a right in 9332 / 9246 / 8949 reserved and bound
+   to its ERC-6551 account holding its own native ETH, with the oracle floor
+   within ±5 %). Creating and binding that lock is a lock-creation step,
+   outside a deployment-only scope.
+3. **All deployers must be the owner wallet.** `AtomicErc6551Token`,
+   `SelectiveLayerPull`, `ForkUsdcGorilla` and `CircleMintSettlementGate`
+   check `msg.sender == OWNER` in their constructors; `SelectiveLayerPull`
+   also reverts unless the vault's `oracle()` equals the given oracle and the
+   token's `USDC()` equals the USDC constant; `CircleMintSettlementGate`
+   requires the layer to have code and the settlement address to equal
+   `OWNER`.
+
+The sign-off order (four creations → config → atomic creations) is valid only
+if step 1 (escrow USDC) and step 2 (a confirmed lock) happen before A2 and
+A4; neither is in a deployment-only authorisation.
 
 ## 7. Wording the sign-off should carry (Option A)
 

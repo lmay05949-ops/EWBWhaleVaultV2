@@ -118,8 +118,8 @@ The script deploys `EWBTokenBoundAccount`, `EWBFloorOracleFresh`,
 `EWBWhaleVaultLifecycle` and `EWBCreditBridge`; §7 lists the hashes read by
 the read-only preflight on the recorded commits. `EWBWhaleVaultFresh` is the earlier fresh vault kept in
 the repository for its tests; the script no longer deploys it. The Etherscan source verification must be done with
-the exact solc 0.8.19, optimizer 200 runs, `evm_version = cancun` settings
-from `foundry.toml`.
+the exact solc 0.8.19, optimizer 200 runs, `evm_version = paris` settings
+from `foundry.toml` (solc 0.8.19 supports up to Paris; Cancun needs 0.8.24).
 
 ## 4. USDC funding address, lending liquidity and approval
 
@@ -295,7 +295,9 @@ successfully (cap 100,000 USDC, deviation 500 explicit, funding skipped).
   `getTierFloorETH(0..3)` and `maxManualFloorNoTwap()` read `Unavailable` on
   the live oracle (no per-tier getters there).
 - Creation-bytecode hashes (sha256 of `forge inspect <file>:<Contract>
-  bytecode`, solc 0.8.19, optimizer 200 runs, `evm_version = cancun`):
+  bytecode`, solc 0.8.19, optimizer 200 runs, `evm_version = paris`) — the
+  table below predates the current sources and must be regenerated from one
+  build commit:
 
 | Contract | Creation bytecode size | sha256 |
 | --- | ---: | --- |
