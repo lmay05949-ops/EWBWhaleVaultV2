@@ -1,0 +1,351 @@
+{
+  "schema": "ewb-atomic-deploy-package/v1",
+  "status": "PREPARED — UNSIGNED, NOT SIGNED, NOT BROADCAST",
+  "statusNote": "HOLD remains active for signing, broadcasting, lending, liquidation and NFT operations until explicitly authorized. Nothing is signed or sent by this package. The package is an unsigned EIP-1559 deployment from the owner wallet; attach the signature and broadcast only after explicit authorization.",
+  "network": {
+    "name": "Ethereum Mainnet",
+    "chainId": 1,
+    "rpcRead": "https://ethereum-rpc.publicnode.com"
+  },
+  "contract": {
+    "contract": "AtomicErc6551Token",
+    "source": "contracts/AtomicErc6551Token.sol",
+    "sourceCommitFetched": "d23039d",
+    "sourceSha256": "0xb1411981b038e0fbb7f6404ecd03d8ac7afaa64e8e566e9dcad0b4bd276afb71",
+    "abiFile": "AtomicErc6551Token.abi.json",
+    "name": "EWB Atomic 6551",
+    "symbol": "EWBA6551",
+    "decimals": 18,
+    "owner": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "backingAddress": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "constructor": "constructor(string,string,address)",
+    "constructorArgs": [
+      "EWB Atomic 6551",
+      "EWBA6551",
+      "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
+    ],
+    "standards": [
+      "ERC-20"
+    ],
+    "redemption": "none — no redeem, burn or withdrawal function; the 1:1 USDC backing is a live read (backingUsdc(), fullyBacked()), not a redemption claim"
+  },
+  "compiler": {
+    "solc": "0.8.19+commit.7dd6d404",
+    "evmVersion": "paris",
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "viaIR": false,
+    "metadata": {
+      "bytecodeHash": "ipfs",
+      "appendCBOR": true
+    },
+    "sourcePath": "contracts/AtomicErc6551Token.sol"
+  },
+  "bytecode": {
+    "creationBytecodeFile": "creation-bytecode.hex",
+    "creationBytes": 4165,
+    "creationSha256Decoded": "0xc79a5ddcf1e7c2dfee4871f3df4da9c24e7dfca95c2589ae1ea8fb76bb5e6f94",
+    "constructorArgsFile": "constructor-args.hex",
+    "constructorArgsBytes": 224,
+    "deployDataFile": "deploy-data.hex",
+    "deployDataBytes": 4389,
+    "deployDataSha256Decoded": "0xd3f08cf651a898cee769b25a5ca075e6ec157a716e7aad5ba2cfe37f91bd9896",
+    "deployDataRule": "deployData = creationBytecode (without 0x) + constructorArgs (without 0x)",
+    "deployedReferenceFile": "deployed-bytecode-reference.hex",
+    "deployedReferenceBytes": 2572,
+    "deployedReferenceSha256Decoded": "0x44d119b42556e91a20294746076075deb62d9cdf9a1590b2e383f9b7441afd50",
+    "deployedReferenceNote": "compiler reference runtime code before immutable values are patched in at deployment (totalSupply and backingAddress)"
+  },
+  "liveReads": {
+    "readBlock": 26681839,
+    "readBlockHex": "0x19721ef",
+    "blockTimestamp": 1797893171,
+    "blockTimestampUtc": "2026-12-21T22:46:11.000Z",
+    "baseFeePerGasWei": "118304772",
+    "gasPriceWei": "118304779",
+    "maxPriorityFeePerGasNodeWei": "7",
+    "usdc": {
+      "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "balanceOfOwnerBaseUnits": "1324975",
+      "decimals": 6,
+      "balanceOfOwner": "1.324975",
+      "codeBytes": 2186,
+      "read": "eth_call USDC.balanceOf(0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) at block 26681839"
+    },
+    "owner": {
+      "address": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+      "ethBalanceWei": "37538068908279146",
+      "ethBalance": "0.037538068908279146",
+      "nonceLatest": "693",
+      "noncePending": "693"
+    },
+    "ethUsd": {
+      "feed": "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419",
+      "answer8": "148652520000",
+      "price": "1486.5252",
+      "updatedAt": "1797892787"
+    },
+    "predicted": {
+      "address": "0xDa4c4c759BbbCF2eDf48B5f6388C5fa486847bE3",
+      "codeAtPredicted": "0x",
+      "nonceUsed": "693",
+      "derivation": "keccak256(rlp([owner, nonce]))[12:]",
+      "crossCheck": "matches ethers getCreateAddress and the manual RLP derivation"
+    }
+  },
+  "expectedSupply": {
+    "rule": "totalSupply = USDC.balanceOf(backingAddress) * 1e12 read at the deploy block",
+    "usdcBaseUnits": "1324975",
+    "totalSupplyBaseUnits": "1324975000000000000",
+    "totalSupplyHuman": "1.324975 EWBA6551",
+    "mintedTo": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "balanceOfOwnerExpected": "1324975000000000000",
+    "note": "live supply is fixed by the constructor from the USDC balance at the deploy block; 1.324975 is the value at the 1,324,975 base-unit read recorded here"
+  },
+  "simulation": {
+    "method": "eth_simulateV1 at block 26681839, one blockStateCall: the creation call followed by 8 calls on the predicted address",
+    "deploy": {
+      "status": "0x1",
+      "gasUsed": "715307",
+      "logCount": 1,
+      "logAddress": "0xda4c4c759bbbcf2edf48b5f6388c5fa486847be3",
+      "event": "Transfer(address(0), 0xc82a59594560a3010f336ebe2e9cc4794dcd46cf, 1324975000000000000)",
+      "transferFrom": "0x0000000000000000000000000000000000000000",
+      "transferTo": "0xc82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "transferValue": "1324975000000000000",
+      "matchesPredictedAddress": true
+    },
+    "afterDeploy": [
+      {
+        "fn": "totalSupply()",
+        "status": "0x1",
+        "decoded": "1324975000000000000"
+      },
+      {
+        "fn": "balanceOf(address)",
+        "status": "0x1",
+        "decoded": "1324975000000000000"
+      },
+      {
+        "fn": "name()",
+        "status": "0x1",
+        "decoded": "EWB Atomic 6551"
+      },
+      {
+        "fn": "symbol()",
+        "status": "0x1",
+        "decoded": "EWBA6551"
+      },
+      {
+        "fn": "decimals()",
+        "status": "0x1",
+        "decoded": "18"
+      },
+      {
+        "fn": "backingUsdc()",
+        "status": "0x1",
+        "decoded": "1324975"
+      },
+      {
+        "fn": "fullyBacked()",
+        "status": "0x1",
+        "decoded": "true"
+      },
+      {
+        "fn": "backingAddress()",
+        "status": "0x1",
+        "decoded": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
+      }
+    ],
+    "confirmed": "the deployment call succeeded and emitted one Transfer from the zero address to the Ballet wallet for 1324975000000000000 base units (1.324975 EWBA6551); totalSupply and balanceOf(the wallet) both read 1324975000000000000, and backingUsdc reads 1,324,975 with fullyBacked true",
+    "ethEstimateGas": "722151",
+    "ethCallReturnedRuntimeBytes": 2572,
+    "note": "eth_call of the creation data returned 2,572 bytes of runtime code; it differs from the compiler's reference runtime only in the immutable-value slots (88 bytes: totalSupply and backingAddress), and the simulated deployment executed the constructor and minted the entire supply directly to the Ballet wallet"
+  },
+  "fees": {
+    "baseFeePerGasWei": "118304772",
+    "proposedPriorityFeePerGasWei": "2000000000",
+    "priorityFeeRule": "explicit 2 gwei (node suggestion at read: 7 wei)",
+    "maxFeePerGasWei": "2236609544",
+    "maxFeePerGasRule": "2 * baseFeePerGas + priorityFeePerGas",
+    "gasEstimate": "722151",
+    "gasLimit": "866582",
+    "gasLimitRule": "ceil(gasEstimate * 1.20)",
+    "maxCostWei": "1938205571858608",
+    "maxCostEth": "0.001938205571858608",
+    "expectedCostWei": "1529735909404572",
+    "expectedCostEth": "0.001529735909404572",
+    "ethUsdRead": "1486.5252",
+    "maxCostUsdAtRead": "2.881191425348231628",
+    "expectedCostUsdAtRead": "2.273990978674813273",
+    "ownerEthCoversMaxCost": true,
+    "note": "base fee changes every block; re-read base fee, gas estimate and the fee fields immediately before signing"
+  },
+  "unsignedTransaction": {
+    "type": "EIP-1559 (0x02)",
+    "chainId": 1,
+    "from": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "to": null,
+    "nonce": "693",
+    "value": "0",
+    "gasLimit": "866582",
+    "maxFeePerGas": "2236609544",
+    "maxPriorityFeePerGas": "2000000000",
+    "dataFile": "deploy-data.hex",
+    "accessList": [],
+    "unsignedSerializedFile": "unsigned-tx-eip1559.hex",
+    "unsignedSerializedBytes": 4417,
+    "signingHash": "0xfbd72b722d1d8db7718898e95c5e18c1117d08b662386de34afdf5a21c748805",
+    "signingHashInput": "keccak256 of the EIP-1559 unsigned serialized bytes (0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit, to, value, data, accessList]))",
+    "legacyAlternative": {
+      "note": "only if the wallet signs legacy transactions; same nonce, gasLimit and data, with gasPrice = maxFeePerGas and EIP-155 chainId 1",
+      "gasPriceWei": "2236609544",
+      "unsignedSerializedFile": "unsigned-tx-legacy.hex",
+      "unsignedSerializedBytes": 4412,
+      "signingHash": "0x13e10d2038ce5da864290f619764ac7c4bb99539058bffc656bbbfdf2ad826ca",
+      "signingHashInput": "keccak256 of the legacy unsigned serialized bytes (rlp([nonce, gasPrice, gasLimit, to, value, data, chainId, 0, 0]))"
+    }
+  },
+  "signingPackage": {
+    "signer": "Ballet wallet 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf (the constructor requires msg.sender == OWNER; no other address can deploy)",
+    "sign": "sign the EIP-1559 signingHash with the Ballet wallet key, or import the unsigned serialized transaction into the wallet and sign it as an EIP-1559 contract-creation transaction",
+    "signatureFields": [
+      "r",
+      "s",
+      "yParity (0 or 1; v = 27 + yParity if the wallet shows v)"
+    ],
+    "signedRawTransactionRule": "0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit, to, value, data, accessList, yParity, r, s])",
+    "broadcast": "only after explicit authorization; eth_sendRawTransaction with the signed raw transaction",
+    "reReadBeforeSigning": [
+      "owner nonce (eth_getTransactionCount, pending): if it changes, the predicted address changes and the layout must be rebuilt",
+      "USDC.balanceOf(owner) at the deploy block: supply = USDC * 1e12; the expected 1.324975 EWBA6551 is the value at the 1,324,975 base-unit read recorded here",
+      "base fee and eth_estimateGas: the fee fields and gasLimit recorded here are the snapshot at block 26681839",
+      "code at the predicted address: must still be 0x (an already used nonce means a different address)"
+    ]
+  },
+  "tokenImport": {
+    "network": "Ethereum Mainnet (chainId 1)",
+    "wallet": "Ballet wallet 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "contractAddress": "0xDa4c4c759BbbCF2eDf48B5f6388C5fa486847bE3 (predicted for nonce 693; use the receipt contractAddress after deployment, which must equal it if nonce 693 is the deployment nonce)",
+    "name": "EWB Atomic 6551",
+    "symbol": "EWBA6551",
+    "decimals": 18,
+    "type": "ERC-20",
+    "totalSupplyBaseUnits": "1324975000000000000",
+    "totalSupplyHuman": "1.324975 EWBA6551",
+    "walletBalanceExpected": "1324975000000000000",
+    "walletBalanceExpectedHuman": "1.324975 EWBA6551",
+    "addInBallet": "Coins tab → add a custom ERC-20 token on Ethereum Mainnet with the deployed contract address; name and symbol read from the contract",
+    "backing": {
+      "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "backingAddress": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+      "backingReadBaseUnits": "1324975",
+      "backingReadHuman": "1.324975 USDC",
+      "backingRule": "1 whole EWBA6551 per 1 USDC; fullyBacked() reads USDC.balanceOf(backingAddress) * 1e12 >= totalSupply"
+    },
+    "redemption": "no redeem/burn function in the contract; the holder may move USDC or the token themselves, but the token is not a redeemable claim on USDC"
+  },
+  "postDeployment": {
+    "status": "PENDING — separate authorization required; nothing below was performed",
+    "contractAddress": null,
+    "transactionHash": null,
+    "blockNumber": null,
+    "receipt": null,
+    "walletTokenBalance": null,
+    "readsToPerformAfterBroadcast": [
+      "eth_getTransactionReceipt(txHash): status, blockNumber, contractAddress (must equal the predicted address if nonce 693 was used)",
+      "eth_getCode(contractAddress) (must be non-empty; 2,572 bytes runtime)",
+      "name(), symbol(), decimals() (EWB Atomic 6551, EWBA6551, 18)",
+      "totalSupply() (1324975000000000000 at the deploy block 1,324,975 USDC read)",
+      "balanceOf(0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) (equal to totalSupply)",
+      "backingUsdc(), fullyBacked(), backingAddress() (1324975, true, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)"
+    ]
+  },
+  "boundaries": {
+    "hold": "HOLD remains active for signing, broadcasting, lending, liquidation and NFT operations until explicitly authorized",
+    "noOtherToken": true,
+    "noIntermediaryWallet": true,
+    "noUnneededContract": true,
+    "noAave": true,
+    "instrumentValuationSeparate": "the collective financial instrument valuation (the 652 ETH rights face and the 81% LTV credit figures in INSTRUMENT-FINANCE-VALUES.md) is separate from this Atomic token USDC-backed supply and is not added to it",
+    "atomicNotRedeemable": "the contract has no redeem function; do not represent the Atomic token as a redeemable claim on USDC"
+  },
+  "checks": [
+    {
+      "id": "C1",
+      "check": "compiled the existing AtomicErc6551Token.sol without redesign, solc 0.8.19, paris, optimizer 200",
+      "ok": true
+    },
+    {
+      "id": "C2",
+      "check": "owner and backing address are the Ballet wallet 0xc82A…46cf",
+      "ok": true
+    },
+    {
+      "id": "C3",
+      "check": "live USDC backing read at block 26681839",
+      "ok": true,
+      "read": "1324975 base units (1.324975 USDC)"
+    },
+    {
+      "id": "C4",
+      "check": "constructor arguments encode name, symbol and backing address (224 bytes)",
+      "ok": true
+    },
+    {
+      "id": "C5",
+      "check": "eth_estimateGas of the creation data succeeds",
+      "ok": true,
+      "read": "722151"
+    },
+    {
+      "id": "C6",
+      "check": "eth_simulateV1 deployment mints the entire supply directly to the Ballet wallet",
+      "ok": true,
+      "read": "Transfer(0x0, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf, 1324975000000000000); balanceOf(owner) == totalSupply() == 1324975000000000000"
+    },
+    {
+      "id": "C7",
+      "check": "predicted contract address for nonce 693",
+      "ok": true,
+      "read": "0xDa4c4c759BbbCF2eDf48B5f6388C5fa486847bE3; code at the address reads 0x"
+    },
+    {
+      "id": "C8",
+      "check": "unsigned EIP-1559 transaction built and signing hash computed",
+      "ok": true,
+      "read": "0xfbd72b722d1d8db7718898e95c5e18c1117d08b662386de34afdf5a21c748805"
+    },
+    {
+      "id": "C9",
+      "check": "legacy alternative signing hash computed",
+      "ok": true,
+      "read": "0x13e10d2038ce5da864290f619764ac7c4bb99539058bffc656bbbfdf2ad826ca"
+    },
+    {
+      "id": "C10",
+      "check": "signed and broadcast",
+      "ok": false,
+      "status": "pending — HOLD; no signature and no broadcast"
+    },
+    {
+      "id": "C11",
+      "check": "post-deployment receipt, confirmed address and wallet balance",
+      "ok": false,
+      "status": "pending — separate authorization required"
+    },
+    {
+      "id": "C12",
+      "check": "collective instrument valuation kept separate from the Atomic USDC-backed supply",
+      "ok": true
+    },
+    {
+      "id": "C13",
+      "check": "Atomic token not represented as a redeemable claim",
+      "ok": true,
+      "read": "contract has no redeem/burn function"
+    }
+  ]
+}
