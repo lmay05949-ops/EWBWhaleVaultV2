@@ -1,0 +1,37 @@
+name: ERC6551 deterministic resolution
+on:
+  push:
+    branches: ['feature/aave-weth-lien-delegation']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    env:
+      RPC: https://ethereum-rpc.publicnode.com
+      REGISTRY: "0x000000006551c19487814612e58FE06813775758"
+      NFT: "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4"
+      IMPL: "0xce3f74ca16e044098d5abe93d4c2966a7eb6f0fc"
+      WETH: "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"
+      POOL: "0x87870bca3f3fd6335c3f4ce8392d69350b4fa4e2"
+    steps:
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Resolve recorded implementation and zero salt accounts
+        run: |
+          set -euo pipefail
+          test "$(cast chain-id --rpc-url "$RPC")" = 1
+          BLOCK=$(cast block-number --rpc-url "$RPC")
+          echo "Pinned block $BLOCK"
+          echo "Recorded predicted implementation: $IMPL"
+          CODE=$(cast code "$IMPL" --rpc-url "$RPC" --block "$BLOCK")
+          if [ "$CODE" = 0x ]; then echo "Implementation not deployed"; else echo "Implementation has code; identity not verified"; fi
+          SALT=0x$(printf '%064d' 0)
+          for ID in 9332 9246 8949; do
+            ACCOUNT=$(cast call "$REGISTRY" 'account(address,bytes32,uint256,address,uint256)(address)' "$IMPL" "$SALT" 1 "$NFT" "$ID" --rpc-url "$RPC" --block "$BLOCK")
+            echo "Token $ID deterministic candidate $ACCOUNT"
+            cast code "$ACCOUNT" --rpc-url "$RPC" --block "$BLOCK"
+            cast balance "$ACCOUNT" --rpc-url "$RPC" --block "$BLOCK"
+            cast call "$WETH" 'balanceOf(address)(uint256)' "$ACCOUNT" --rpc-url "$RPC" --block "$BLOCK"
+            cast call "$POOL" 'getUserAccountData(address)(uint256,uint256,uint256,uint256,uint256,uint256)' "$ACCOUNT" --rpc-url "$RPC" --block "$BLOCK"
+          done
