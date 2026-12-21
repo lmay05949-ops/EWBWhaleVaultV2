@@ -32,6 +32,9 @@ VAULT_LOCK_TERM=""
 
 OLD_VAULT="0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529"
 OLD_BRIDGE="0xb4145e014A8338531f136FE73ECFed0dd452BA57"
+# Recorded predicted account implementation (dry-run reading); the lifecycle
+# vault takes it as its constructor argument. Override if the nonce changed.
+ACCOUNT_IMPLEMENTATION="${ACCOUNT_IMPLEMENTATION_ADDRESS:-0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC}"
 
 FAILS=0
 
@@ -326,7 +329,7 @@ fi
 echo ""
 echo "-- Deployment package (read-only: creation bytecode hashes and gas estimate) --"
 DEPLOYER="${DEPLOYER_ADDRESS:-0xc82A59594560A3010F336ebe2e9CC4794DCD46cf}"
-for entry in "EWBTokenBoundAccount:contracts/EWBTokenBoundAccount.sol" "EWBFloorOracleFresh:contracts/EWBFloorOracleFresh.sol" "EWBWhaleVaultFresh:contracts/EWBWhaleVaultFresh.sol" "EWBCreditBridge:contracts/EWBCreditBridge.sol" "EWBBackingVerifier:contracts/EWBBackingVerifier.sol"; do
+for entry in "EWBTokenBoundAccount:contracts/EWBTokenBoundAccount.sol" "EWBFloorOracleFresh:contracts/EWBFloorOracleFresh.sol" "EWBWhaleVaultLifecycle:contracts/EWBWhaleVaultLifecycle.sol" "EWBCreditBridge:contracts/EWBCreditBridge.sol" "EWBWhaleVaultFresh:contracts/EWBWhaleVaultFresh.sol" "EWBBackingVerifier:contracts/EWBBackingVerifier.sol"; do
     name="${entry%%:*}"
     file="${entry#*:}"
     if code=$(forge inspect "$file:$name" bytecode 2>/dev/null); then
@@ -344,14 +347,14 @@ done
 
 TOKEN_CODE=$(forge inspect "contracts/EWBTokenBoundAccount.sol:EWBTokenBoundAccount" bytecode 2>/dev/null || echo "")
 ORACLE_CODE=$(forge inspect "contracts/EWBFloorOracleFresh.sol:EWBFloorOracleFresh" bytecode 2>/dev/null || echo "")
-VAULT_CODE=$(forge inspect "contracts/EWBWhaleVaultFresh.sol:EWBWhaleVaultFresh" bytecode 2>/dev/null || echo "")
+VAULT_CODE=$(forge inspect "contracts/EWBWhaleVaultLifecycle.sol:EWBWhaleVaultLifecycle" bytecode 2>/dev/null || echo "")
 BRIDGE_CODE=$(forge inspect "contracts/EWBCreditBridge.sol:EWBCreditBridge" bytecode 2>/dev/null || echo "")
 
 ORACLE_ENC=""
 if [[ "$FEED" == 0x* && ${#FEED} -eq 42 ]]; then
     ORACLE_ENC=$(cast abi-encode "constructor(address)" "$FEED" 2>/dev/null || echo "")
 fi
-VAULT_ENC=$(cast abi-encode "constructor(address,address)" "$ORACLE" "$WETH" 2>/dev/null || echo "")
+VAULT_ENC=$(cast abi-encode "constructor(address,address)" "$ORACLE" "$ACCOUNT_IMPLEMENTATION" 2>/dev/null || echo "")
 
 TOTAL_GAS=0
 GAS_KNOWN=1
@@ -383,7 +386,7 @@ estimate_create() { # label initcode
 estimate_create "EWBTokenBoundAccount" "$TOKEN_CODE"
 estimate_create "EWBCreditBridge" "$BRIDGE_CODE"
 estimate_create "EWBFloorOracleFresh" "${ORACLE_CODE}${ORACLE_ENC#0x}"
-estimate_create "EWBWhaleVaultFresh" "${VAULT_CODE}${VAULT_ENC#0x}"
+estimate_create "EWBWhaleVaultLifecycle" "${VAULT_CODE}${VAULT_ENC#0x}"
 
 GAS_PRICE=$(clean "$(cast gas-price --rpc-url "$RPC_URL" 2>/dev/null || echo Unavailable)")
 DEPLOYER_BAL=$(clean "$(cast balance "$DEPLOYER" --rpc-url "$RPC_URL" --block "$BLOCK" 2>/dev/null || echo Unavailable)")

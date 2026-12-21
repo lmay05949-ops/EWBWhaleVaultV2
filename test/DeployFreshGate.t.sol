@@ -6,8 +6,7 @@ import "../script/DeployFresh.s.sol";
 interface VmDeployGate {
     function prank(address sender) external;
     function chainId(uint256 chainId) external;
-    function setEnv(string calldata name, string calldata value) external;
-    function expectRevert(bytes4 selector) external;
+    function expectPartialRevert(bytes4 selector) external;
 }
 
 /// @dev Test harness for DeployFreshRules only: it inherits the sender gate
@@ -22,8 +21,13 @@ contract DeployFreshRulesHarness is DeployFreshRules {
         _requireCaller(simulation, broadcasting);
     }
 
-    function validateTerms() external {
-        _validateTerms();
+    function validateTermsWith(
+        uint256 maxPerLockUsdc,
+        uint256 ltvBps,
+        uint256 maxDeviationBps,
+        uint256 termSeconds
+    ) external pure {
+        _validateTermsWith(maxPerLockUsdc, ltvBps, maxDeviationBps, termSeconds);
     }
 
     function isBroadcasting() external view returns (bool) {
@@ -41,52 +45,50 @@ contract DeployFreshGateTest {
     address private constant ADMIN = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address private constant OTHER = 0x000000000000000000000000000000000000bEEF;
 
+    uint256 private constant CAP = 100000000000;
+    uint256 private constant LTV = 8100;
+    uint256 private constant DEV = 500;
+    uint256 private constant TERM = 365 days;
+
     DeployFreshRulesHarness private rules;
 
     function setUp() public {
         vm.chainId(1);
         rules = new DeployFreshRulesHarness();
-        vm.setEnv("EWB_MAX_PER_LOCK_USDC", "100000000000");
-        vm.setEnv("EWB_LTV_BPS", "8100");
-        vm.setEnv("EWB_MAX_DEVIATION_BPS", "500");
-        vm.setEnv("EWB_TERM_SECONDS", "31536000");
-        vm.setEnv("EWB_SIMULATE_FUND", "false");
     }
 
+    // ── Sender gate ────────────────────────────────────────────────────
+
     // The dry run: the intended --sender is the administrator, the flag is
-    // set, and the context is not a broadcast. The flag only funds the
-    // sender. This also reads isContext, so an unavailable cheatcode fails
-    // here rather than passing silently.
+    // set, the context is not a broadcast. The flag only funds the sender.
     function testDryRunWithAdminSenderPasses() public {
-        vm.setEnv("EWB_SIMULATE_FUND", "true");
-        require(!rules.isBroadcasting(), "test context read as a broadcast");
         vm.prank(ADMIN);
-        rules.checkCaller();
+        rules.requireCaller(true, false);
         require(ADMIN.balance == 1 ether, "dry run did not fund the sender");
     }
 
     // The flag never replaces the administrator check.
     function testSimulationFlagDoesNotBypassAdmin() public {
-        vm.setEnv("EWB_SIMULATE_FUND", "true");
-        vm.expectRevert(DeployFreshRules.NotAdministrator.selector);
+        vm.expectPartialRevert(DeployFreshRules.NotAdministrator.selector);
         vm.prank(OTHER);
-        rules.checkCaller();
+        rules.requireCaller(true, false);
     }
 
     function testNonAdminFailsWithoutFlag() public {
-        vm.expectRevert(DeployFreshRules.NotAdministrator.selector);
+        vm.expectPartialRevert(DeployFreshRules.NotAdministrator.selector);
         vm.prank(OTHER);
-        rules.checkCaller();
+        rules.requireCaller(false, false);
     }
 
     function testWrongChainFails() public {
         vm.chainId(5);
-        vm.expectRevert(DeployFreshRules.WrongChain.selector);
+        vm.expectPartialRevert(DeployFreshRules.WrongChain.selector);
         vm.prank(ADMIN);
-        rules.checkCaller();
+        rules.requireCaller(false, true);
     }
 
-    // A broadcast run without the flag, from the administrator: passes.
+    // A broadcast run without the flag, from the administrator: passes, and
+    // deals no ETH (the flag only funds a dry run).
     function testBroadcastFromAdminPasses() public {
         vm.prank(ADMIN);
         rules.requireCaller(false, true);
@@ -95,78 +97,70 @@ contract DeployFreshGateTest {
 
     // A broadcast run without the flag, from anyone else: fails.
     function testBroadcastFromNonAdminFails() public {
-        vm.expectRevert(DeployFreshRules.NotAdministrator.selector);
+        vm.expectPartialRevert(DeployFreshRules.NotAdministrator.selector);
         vm.prank(OTHER);
         rules.requireCaller(false, true);
     }
 
     // A broadcast run with the simulation flag: refused, even from ADMIN.
     // The test context itself is not a broadcast, so the broadcast flag is
-    // passed to the gate directly (the isContext read is checked separately
-    // in testDryRunWithAdminSenderPasses and in the CI dry run).
+    // passed to the gate directly; the context read is checked below and in
+    // the CI dry run.
     function testBroadcastWithSimulationFlagFails() public {
-        vm.setEnv("EWB_SIMULATE_FUND", "true");
-        vm.expectRevert(DeployFreshRules.SimulationFlagDuringBroadcast.selector);
+        vm.expectPartialRevert(DeployFreshRules.SimulationFlagDuringBroadcast.selector);
         vm.prank(ADMIN);
         rules.requireCaller(true, true);
     }
 
-    // A dry run with a non-admin sender and no flag: still the admin only.
-    function testDryRunWithoutFlagNeedsAdmin() public {
-        vm.expectRevert(DeployFreshRules.NotAdministrator.selector);
-        vm.prank(OTHER);
+    // The flag is read and the context is read without reverting: a clean
+    // checkCaller from the administrator passes in the test context, and the
+    // context reads as "not a broadcast". This also proves the isContext
+    // cheatcode used by the script is available.
+    function testCheckCallerFromAdminPasses() public {
+        require(!rules.isBroadcasting(), "test context read as a broadcast");
+        vm.prank(ADMIN);
         rules.checkCaller();
     }
 
-    // The agreed terms pass unchanged.
+    // ── Term validation ────────────────────────────────────────────────
+
     function testAgreedTermsPass() public {
-        rules.validateTerms();
+        rules.validateTermsWith(CAP, LTV, DEV, TERM);
     }
 
     // The term is 365 days, not any non-zero value: 730 days and 1 second
     // are both refused.
     function testTermMustEqual365Days() public {
-        vm.setEnv("EWB_TERM_SECONDS", "63072000");
-        vm.expectRevert(DeployFreshRules.InvalidConfig.selector);
-        rules.validateTerms();
+        vm.expectPartialRevert(DeployFreshRules.InvalidConfig.selector);
+        rules.validateTermsWith(CAP, LTV, DEV, 730 days);
 
-        vm.setEnv("EWB_TERM_SECONDS", "1");
-        vm.expectRevert(DeployFreshRules.InvalidConfig.selector);
-        rules.validateTerms();
+        vm.expectPartialRevert(DeployFreshRules.InvalidConfig.selector);
+        rules.validateTermsWith(CAP, LTV, DEV, 1);
 
-        vm.setEnv("EWB_TERM_SECONDS", "31536000");
-        rules.validateTerms();
+        rules.validateTermsWith(CAP, LTV, DEV, 365 days);
     }
 
     // The per-lock cap has no default and must be supplied by the owner.
     function testPerLockCapMustBeSupplied() public {
-        vm.setEnv("EWB_MAX_PER_LOCK_USDC", "0");
-        vm.expectRevert(DeployFreshRules.MissingConfig.selector);
-        rules.validateTerms();
+        vm.expectPartialRevert(DeployFreshRules.MissingConfig.selector);
+        rules.validateTermsWith(0, LTV, DEV, TERM);
 
-        vm.setEnv("EWB_MAX_PER_LOCK_USDC", "100000000000");
-        rules.validateTerms();
+        rules.validateTermsWith(CAP, LTV, DEV, TERM);
     }
 
     function testLtvAndDeviationBounds() public {
-        vm.setEnv("EWB_LTV_BPS", "0");
-        vm.expectRevert(DeployFreshRules.InvalidConfig.selector);
-        rules.validateTerms();
+        vm.expectPartialRevert(DeployFreshRules.InvalidConfig.selector);
+        rules.validateTermsWith(CAP, 0, DEV, TERM);
 
-        vm.setEnv("EWB_LTV_BPS", "10001");
-        vm.expectRevert(DeployFreshRules.InvalidConfig.selector);
-        rules.validateTerms();
+        vm.expectPartialRevert(DeployFreshRules.InvalidConfig.selector);
+        rules.validateTermsWith(CAP, 10001, DEV, TERM);
 
-        vm.setEnv("EWB_LTV_BPS", "8100");
-        vm.setEnv("EWB_MAX_DEVIATION_BPS", "0");
-        vm.expectRevert(DeployFreshRules.InvalidConfig.selector);
-        rules.validateTerms();
+        vm.expectPartialRevert(DeployFreshRules.InvalidConfig.selector);
+        rules.validateTermsWith(CAP, LTV, 0, TERM);
 
-        vm.setEnv("EWB_MAX_DEVIATION_BPS", "10001");
-        vm.expectRevert(DeployFreshRules.InvalidConfig.selector);
-        rules.validateTerms();
+        vm.expectPartialRevert(DeployFreshRules.InvalidConfig.selector);
+        rules.validateTermsWith(CAP, LTV, 10001, TERM);
 
-        vm.setEnv("EWB_MAX_DEVIATION_BPS", "500");
-        rules.validateTerms();
+        rules.validateTermsWith(CAP, LTV, DEV, TERM);
     }
 }

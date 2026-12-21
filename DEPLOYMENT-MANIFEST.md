@@ -114,11 +114,12 @@ Wiring checks after configuration (read-only):
 
 ## 3. Creation-bytecode hashes and the source commit
 
-See §7 for the hashes printed by the read-only preflight on the recorded
-commit. The four contracts' source is unchanged since Forge passed 105/105 on
-`7358c5b`; commits after it changed `scripts/`, docs and workflows only. The
-Etherscan source verification must be done with the exact solc 0.8.19,
-optimizer 200 runs, `evm_version = cancun` settings from `foundry.toml`.
+The script deploys `EWBTokenBoundAccount`, `EWBFloorOracleFresh`,
+`EWBWhaleVaultLifecycle` and `EWBCreditBridge`; §7 lists the hashes read by
+the read-only preflight on the recorded commits. `EWBWhaleVaultFresh` is the earlier fresh vault kept in
+the repository for its tests; the script no longer deploys it. The Etherscan source verification must be done with
+the exact solc 0.8.19, optimizer 200 runs, `evm_version = cancun` settings
+from `foundry.toml`.
 
 ## 4. USDC funding address, lending liquidity and approval
 
@@ -213,7 +214,25 @@ reverts `LinkMismatch`/`TermMismatch` unless `bridge.vault()`,
 
 ## 7. Preflight readings (recorded)
 
-Read-only preflight job `156313290444`, commit `aa9c999`, Mainnet block
+Latest recorded reading — commit **`10f311c`** on `main` (helper-split deploy
+script, now compiling): Forge **126/126**, job `156508530031` (fork block
+26675985); preflight job `156508530798`, block **26675985**, timestamp
+**1797822695**, 0 failures; the deployment script dry run simulated with
+`EWB_SIMULATE_FUND=true`, `--sender 0xc82A…46cf`, `EWB_LTV_BPS=8100`,
+`EWB_MAX_DEVIATION_BPS=500`, `EWB_MAX_PER_LOCK_USDC=100000000000`,
+`EWB_TERM_SECONDS=31536000`, funding skipped. Predicted addresses unchanged:
+`EWBTokenBoundAccount` `0xCe3f…f0FC`, `EWBFloorOracleFresh` `0xFa12…22D6`,
+`EWBWhaleVaultLifecycle` `0xD0f2…6288`, `EWBCreditBridge` `0xb84F…0C99`.
+Estimated script gas 12,812,101; required 0.001596296408695668 ETH (max fee
+0.124592868 gwei, base fee 0.062296425 gwei). Creation-bytecode hashes at
+this commit: `EWBTokenBoundAccount` `d5e91c73…1f449` (5,250 bytes),
+`EWBFloorOracleFresh` `fb11d2a5…8427f` (4,194 bytes),
+`EWBWhaleVaultLifecycle` (see next reading; the preflight package listed
+`EWBWhaleVaultFresh` until the lifecycle vault entry was added),
+`EWBCreditBridge` `5e40539d…63fa6` (14,416 bytes),
+`EWBBackingVerifier` `c23ed148…cff1b` (3,140 bytes). Foundry 1.11.0.
+
+Earlier recorded reading — job `156313290444`, commit `aa9c999`, Mainnet block
 **26673116**, timestamp **1797788087**, chain id 1, 0 failures. No wallet, no
 key, no transaction; the deployment script dry run in the same job simulated
 successfully (cap 100,000 USDC, deviation 500 explicit, funding skipped).

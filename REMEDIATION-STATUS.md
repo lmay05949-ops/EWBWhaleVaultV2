@@ -9,6 +9,22 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
+- Verified code commit: **`10f311c`** on `main` (the helper-split deploy
+  script, now compiling): Forge **126/126** (10 suites, 0 failed, 0 skipped),
+  job `156508530031`, fork block 26675985; preflight job `156508530798`,
+  block **26675985**, timestamp **1797822695**, 0 failures, dry run
+  `SIMULATION COMPLETE` with the predicted addresses unchanged (`0xCe3f…f0FC`,
+  `0xFa12…22D6`, `0xD0f2…6288`, `0xb84F…0C99`), script gas 12,812,101,
+  required 0.001596296408695668 ETH, Foundry 1.11.0; creation-bytecode
+  hashes: `EWBTokenBoundAccount` `d5e91c73…1f449`, `EWBFloorOracleFresh`
+  `fb11d2a5…8427f`, `EWBCreditBridge` `5e40539d…63fa6`. Forge on `b62e125`
+  (the gate commit) compiled and its preflight passed (job `156512843438`),
+  but its 12 new gate tests failed on `expectRevert(bytes4)` semantics
+  (`[FAIL: … != custom error …]`), now switched to `expectPartialRevert`;
+  the term rules now take their values as arguments (`_validateTermsWith`)
+  so the tests mutate no environment variables, and the two reads
+  (`isContext`, tier floors) are covered in `test/DeployFreshGate.t.sol`.
+  Awaiting the CI run for this fix; nothing newer is verified yet.
 - Pending verification (unverified, latest): the deploy-script gate fixes on
   top of `10f311c`: (1) the administrator check is never bypassed —
   `EWB_SIMULATE_FUND` only funds the simulated sender and is refused in a
@@ -28,16 +44,11 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
   `vault.LOCK_TERM()` and compares it with the bridge term;
   `DEPLOYMENT-MANIFEST.md` §6 records that the run is not atomic and each
   hash and address must be recorded. Not yet verified: no CI result has
-  reported for these changes.
-- Pending verification: **`10f311c`** on `main` splits `DeployFresh.run` into
-  private helpers (caller check, term validation, one helper for each
-  deployment and each per-term configuration, and the vault back-pointer) so the dry-run build no longer
-  hits `Stack too deep` at `creditBridge.setOracle(oracle)` (the failure on
-  `140d687`, which first switched the script to `EWBWhaleVaultLifecycle`).
-  Same deployments, same owner-only configuration calls, same events and
-  errors; only the term reads and validation are now done in helpers. CI
-  (forge tests + preflight dry run) queued as jobs `156508530031` and
-  `156508530798`. Not yet recorded as verified: no test result has reported.
+  reported for these changes. `10f311c` itself splits `DeployFresh.run` into
+  private helpers so the dry-run build no longer hit `Stack too deep` at
+  `creditBridge.setOracle(oracle)` (the failure on `140d687`, which first
+  switched the script to `EWBWhaleVaultLifecycle`); same deployments, same
+  owner-only configuration calls, same events and errors.
 - Verified code commit: **`5506450`** on `main` (adds the lifecycle vault
   `EWBWhaleVaultLifecycle`, the account lien in `EWBTokenBoundAccount`, the
   bridge status reporting and `test/EWBLifecycle.t.sol`; see

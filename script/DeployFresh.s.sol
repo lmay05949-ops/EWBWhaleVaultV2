@@ -127,16 +127,27 @@ abstract contract DeployFreshRules {
     // 365 days, not any non-zero value. Every term is validated before any
     // transaction is started.
     function _validateTerms() internal {
-        if (vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(0)) == 0) {
-            revert MissingConfig("EWB_MAX_PER_LOCK_USDC");
-        }
-        uint256 ltvBps = vm.envOr("EWB_LTV_BPS", uint256(8100));
+        _validateTermsWith(
+            vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(0)),
+            vm.envOr("EWB_LTV_BPS", uint256(8100)),
+            vm.envOr("EWB_MAX_DEVIATION_BPS", uint256(500)),
+            vm.envOr("EWB_TERM_SECONDS", LOCK_TERM_SECONDS)
+        );
+    }
+
+    /// @dev The term rules on their own, so they are testable without the
+    ///      environment (test/DeployFreshGate.t.sol).
+    function _validateTermsWith(
+        uint256 maxPerLockUsdc,
+        uint256 ltvBps,
+        uint256 maxDeviationBps,
+        uint256 termSeconds
+    ) internal pure {
+        if (maxPerLockUsdc == 0) revert MissingConfig("EWB_MAX_PER_LOCK_USDC");
         if (ltvBps == 0 || ltvBps > 10000) revert InvalidConfig("EWB_LTV_BPS", ltvBps);
-        uint256 maxDeviationBps = vm.envOr("EWB_MAX_DEVIATION_BPS", uint256(500));
         if (maxDeviationBps == 0 || maxDeviationBps > 10000) {
             revert InvalidConfig("EWB_MAX_DEVIATION_BPS", maxDeviationBps);
         }
-        uint256 termSeconds = vm.envOr("EWB_TERM_SECONDS", LOCK_TERM_SECONDS);
         if (termSeconds != LOCK_TERM_SECONDS) {
             revert InvalidConfig("EWB_TERM_SECONDS", termSeconds);
         }
