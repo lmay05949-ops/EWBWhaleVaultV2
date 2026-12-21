@@ -46,24 +46,24 @@ source `0xb1411981b038e0fbb7f6404ecd03d8ac7afaa64e8e566e9dcad0b4bd276afb71`.
 The constructor requires `msg.sender == OWNER`, so the transaction must be sent
 from the Ballet wallet `0xc82A…46cf`; no other address can deploy it.
 
-## Live reads at block 26,681,839 (2026-12-21T22:46:11Z) — snapshot
+## Live reads at block 26,681,892 (2026-12-21T22:56:47Z) — snapshot
 
 | Read | Value | Source |
 | --- | --- | --- |
-| USDC `balanceOf(0xc82A…46cf)` | **1,324,975** base units = **1.324975 USDC** | USDC `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` at block 26,681,839 |
+| USDC `balanceOf(0xc82A…46cf)` | **1,324,975** base units = **1.324975 USDC** | USDC `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` at block 26,681,892 |
 | Expected supply | **1,324,975,000,000,000,000** base units = **1.324975 EWBA6551** | USDC read × 1e12 |
-| Owner nonce | **693** (latest and pending) | owner wallet at block 26,681,839 |
-| Owner ETH balance | 0.037538068908279146 ETH | owner wallet at block 26,681,839 |
-| Chainlink ETH/USD | $1,478.90838609 (answer `147,890,838,609`, 8 decimals) | feed `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419` |
+| Owner nonce | **693** (latest and pending) | owner wallet at block 26,681,892 |
+| Owner ETH balance | 0.037538068908279146 ETH | owner wallet at block 26,681,892 |
+| Chainlink ETH/USD | $1,486.5252 (answer `148,652,520,000`, 8 decimals) | feed `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419` |
 | Predicted contract address | **`0xDa4c4c759BbbCF2eDf48B5f6388C5fa486847bE3`** | `keccak256(rlp([owner, 693]))[12:]`; code at it reads `0x` |
-| Base fee | 118,304,772 wei | block 26,681,839 |
+| Base fee | 82,078,466 wei | block 26,681,892 |
 
 The predicted address was cross-checked with ethers `getCreateAddress` and the
 manual RLP derivation. If the owner sends any transaction before deployment the
 nonce changes and the predicted address changes with it: re-read the nonce and
 re-derive before signing.
 
-## Simulation (eth_simulateV1 at block 26,681,839)
+## Simulation (eth_simulateV1 at block 26,681,892)
 
 The creation call and 8 read-only calls ran in one simulated block:
 
@@ -86,13 +86,13 @@ value slots: `totalSupply` and `backingAddress`).
 
 | Field | Value |
 | --- | --- |
-| Base fee | 118,304,772 wei |
+| Base fee | 82,078,466 wei |
 | Priority fee | **2 gwei** (explicit rule; node suggested 7 wei) |
-| Max fee per gas | **2,236,609,544 wei** (2 × base fee + priority) |
+| Max fee per gas | **2,164,156,932 wei** (2 × base fee + priority) |
 | Gas estimate | 722,151 |
 | Gas limit | **866,582** (`ceil(estimate × 1.20)`) |
-| Max cost | 0.001938205571858608 ETH (≈ $2.8812 at the read ETH/USD) |
-| Expected cost | 0.001529735909404572 ETH (≈ $2.2740 at the read ETH/USD) |
+| Max cost | 0.001875419442446424 ETH (≈ $2.7879 at the read ETH/USD) |
+| Expected cost | 0.001503575046300366 ETH (≈ $2.2351 at the read ETH/USD) |
 
 The owner's 0.037538068908279146 ETH covers the maximum cost. The base fee
 changes every block: re-read it and the fee fields immediately before signing.
@@ -108,19 +108,19 @@ changes every block: re-read it and the fee fields immediately before signing.
 | Nonce | **693** |
 | Value | 0 |
 | Gas limit | 866,582 |
-| Max fee per gas | 2,236,609,544 wei |
+| Max fee per gas | 2,164,156,932 wei |
 | Max priority fee per gas | 2,000,000,000 wei |
 | Data | `deploy-data.hex` (4,389 bytes) |
 | Access list | empty |
 | Unsigned serialized | `unsigned-tx-eip1559.hex` (4,417 bytes) |
-| Signing hash | **`0xfbd72b722d1d8db7718898e95c5e18c1117d08b662386de34afdf5a21c748805`** |
+| Signing hash | **`0xd500d1273014317f041cd7291704d105cd686612573d7e73c3a1d2ee9049b851`** |
 
 The signing hash is `keccak256` of the EIP-1559 unsigned serialized bytes
 (`0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit,
 to, value, data, accessList])`). If the wallet signs legacy transactions only,
 use `unsigned-tx-legacy.hex` (same nonce, gasLimit and data, gasPrice =
-2,236,609,544 wei, EIP-155 chainId 1); its signing hash is
-`0x13e10d2038ce5da864290f619764ac7c4bb99539058bffc656bbbfdf2ad826ca`.
+2,164,156,932 wei, EIP-155 chainId 1); its signing hash is
+`0x9f653c8a70d1042803d1befced2de5f786c15723db61b2c249207a3cc5ef511d`.
 
 ### Wallet-compatible signing step (Ballet)
 

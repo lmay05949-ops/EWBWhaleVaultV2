@@ -1,7 +1,7 @@
 {
   "schema": "ewb-atomic-deploy-package/v1",
   "status": "PREPARED — UNSIGNED, NOT SIGNED, NOT BROADCAST",
-  "statusNote": "HOLD remains active for signing, broadcasting, lending, liquidation and NFT operations until explicitly authorized. Nothing is signed or sent by this package. The package is an unsigned EIP-1559 deployment from the owner wallet; attach the signature and broadcast only after explicit authorization.",
+  "statusNote": "HOLD remains active for signing, broadcasting, lending, liquidation and NFT operations until explicitly authorized. The package is an unsigned EIP-1559 deployment from the owner wallet; attach the signature and broadcast only after explicit authorization.",
   "network": {
     "name": "Ethereum Mainnet",
     "chainId": 1,
@@ -10,7 +10,7 @@
   "contract": {
     "contract": "AtomicErc6551Token",
     "source": "contracts/AtomicErc6551Token.sol",
-    "sourceCommitFetched": "d23039d",
+    "sourceCommitFetched": "525da8c",
     "sourceSha256": "0xb1411981b038e0fbb7f6404ecd03d8ac7afaa64e8e566e9dcad0b4bd276afb71",
     "abiFile": "AtomicErc6551Token.abi.json",
     "name": "EWB Atomic 6551",
@@ -59,12 +59,12 @@
     "deployedReferenceNote": "compiler reference runtime code before immutable values are patched in at deployment (totalSupply and backingAddress)"
   },
   "liveReads": {
-    "readBlock": 26681839,
-    "readBlockHex": "0x19721ef",
-    "blockTimestamp": 1797893171,
-    "blockTimestampUtc": "2026-12-21T22:46:11.000Z",
-    "baseFeePerGasWei": "118304772",
-    "gasPriceWei": "118304779",
+    "readBlock": 26681892,
+    "readBlockHex": "0x1972224",
+    "blockTimestamp": 1797893807,
+    "blockTimestampUtc": "2026-12-21T22:56:47.000Z",
+    "baseFeePerGasWei": "82078466",
+    "gasPriceWei": "82078473",
     "maxPriorityFeePerGasNodeWei": "7",
     "usdc": {
       "address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
@@ -72,7 +72,7 @@
       "decimals": 6,
       "balanceOfOwner": "1.324975",
       "codeBytes": 2186,
-      "read": "eth_call USDC.balanceOf(0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) at block 26681839"
+      "read": "eth_call USDC.balanceOf(0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) at block 26681892"
     },
     "owner": {
       "address": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
@@ -105,7 +105,7 @@
     "note": "live supply is fixed by the constructor from the USDC balance at the deploy block; 1.324975 is the value at the 1,324,975 base-unit read recorded here"
   },
   "simulation": {
-    "method": "eth_simulateV1 at block 26681839, one blockStateCall: the creation call followed by 8 calls on the predicted address",
+    "method": "eth_simulateV1 at block 26681892, one blockStateCall: the creation call followed by 8 calls on the predicted address",
     "deploy": {
       "status": "0x1",
       "gasUsed": "715307",
@@ -165,21 +165,21 @@
     "note": "eth_call of the creation data returned 2,572 bytes of runtime code; it differs from the compiler's reference runtime only in the immutable-value slots (88 bytes: totalSupply and backingAddress), and the simulated deployment executed the constructor and minted the entire supply directly to the Ballet wallet"
   },
   "fees": {
-    "baseFeePerGasWei": "118304772",
+    "baseFeePerGasWei": "82078466",
     "proposedPriorityFeePerGasWei": "2000000000",
     "priorityFeeRule": "explicit 2 gwei (node suggestion at read: 7 wei)",
-    "maxFeePerGasWei": "2236609544",
+    "maxFeePerGasWei": "2164156932",
     "maxFeePerGasRule": "2 * baseFeePerGas + priorityFeePerGas",
     "gasEstimate": "722151",
     "gasLimit": "866582",
     "gasLimitRule": "ceil(gasEstimate * 1.20)",
-    "maxCostWei": "1938205571858608",
-    "maxCostEth": "0.001938205571858608",
-    "expectedCostWei": "1529735909404572",
-    "expectedCostEth": "0.001529735909404572",
+    "maxCostWei": "1875419442446424",
+    "maxCostEth": "0.001875419442446424",
+    "expectedCostWei": "1503575046300366",
+    "expectedCostEth": "0.001503575046300366",
     "ethUsdRead": "1486.5252",
-    "maxCostUsdAtRead": "2.881191425348231628",
-    "expectedCostUsdAtRead": "2.273990978674813273",
+    "maxCostUsdAtRead": "2.787858261766558925",
+    "expectedCostUsdAtRead": "2.235102196416660828",
     "ownerEthCoversMaxCost": true,
     "note": "base fee changes every block; re-read base fee, gas estimate and the fee fields immediately before signing"
   },
@@ -191,20 +191,20 @@
     "nonce": "693",
     "value": "0",
     "gasLimit": "866582",
-    "maxFeePerGas": "2236609544",
+    "maxFeePerGas": "2164156932",
     "maxPriorityFeePerGas": "2000000000",
     "dataFile": "deploy-data.hex",
     "accessList": [],
     "unsignedSerializedFile": "unsigned-tx-eip1559.hex",
     "unsignedSerializedBytes": 4417,
-    "signingHash": "0xfbd72b722d1d8db7718898e95c5e18c1117d08b662386de34afdf5a21c748805",
+    "signingHash": "0xd500d1273014317f041cd7291704d105cd686612573d7e73c3a1d2ee9049b851",
     "signingHashInput": "keccak256 of the EIP-1559 unsigned serialized bytes (0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit, to, value, data, accessList]))",
     "legacyAlternative": {
       "note": "only if the wallet signs legacy transactions; same nonce, gasLimit and data, with gasPrice = maxFeePerGas and EIP-155 chainId 1",
-      "gasPriceWei": "2236609544",
+      "gasPriceWei": "2164156932",
       "unsignedSerializedFile": "unsigned-tx-legacy.hex",
       "unsignedSerializedBytes": 4412,
-      "signingHash": "0x13e10d2038ce5da864290f619764ac7c4bb99539058bffc656bbbfdf2ad826ca",
+      "signingHash": "0x9f653c8a70d1042803d1befced2de5f786c15723db61b2c249207a3cc5ef511d",
       "signingHashInput": "keccak256 of the legacy unsigned serialized bytes (rlp([nonce, gasPrice, gasLimit, to, value, data, chainId, 0, 0]))"
     }
   },
@@ -221,7 +221,7 @@
     "reReadBeforeSigning": [
       "owner nonce (eth_getTransactionCount, pending): if it changes, the predicted address changes and the layout must be rebuilt",
       "USDC.balanceOf(owner) at the deploy block: supply = USDC * 1e12; the expected 1.324975 EWBA6551 is the value at the 1,324,975 base-unit read recorded here",
-      "base fee and eth_estimateGas: the fee fields and gasLimit recorded here are the snapshot at block 26681839",
+      "base fee and eth_estimateGas: the fee fields and gasLimit recorded here are the snapshot at block 26681892",
       "code at the predicted address: must still be 0x (an already used nonce means a different address)"
     ]
   },
@@ -285,7 +285,7 @@
     },
     {
       "id": "C3",
-      "check": "live USDC backing read at block 26681839",
+      "check": "live USDC backing read at block 26681892",
       "ok": true,
       "read": "1324975 base units (1.324975 USDC)"
     },
@@ -316,13 +316,13 @@
       "id": "C8",
       "check": "unsigned EIP-1559 transaction built and signing hash computed",
       "ok": true,
-      "read": "0xfbd72b722d1d8db7718898e95c5e18c1117d08b662386de34afdf5a21c748805"
+      "read": "0xd500d1273014317f041cd7291704d105cd686612573d7e73c3a1d2ee9049b851"
     },
     {
       "id": "C9",
       "check": "legacy alternative signing hash computed",
       "ok": true,
-      "read": "0x13e10d2038ce5da864290f619764ac7c4bb99539058bffc656bbbfdf2ad826ca"
+      "read": "0x9f653c8a70d1042803d1befced2de5f786c15723db61b2c249207a3cc5ef511d"
     },
     {
       "id": "C10",
