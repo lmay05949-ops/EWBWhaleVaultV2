@@ -426,7 +426,9 @@ contract EWBCreditBridgeTest {
         {
             (, , uint256 fundedAt, uint256 dueAt, , ) = _loanTerms(1);
             require(fundedAt == now, "funded at");
-            require(dueAt == now + 365 days, "due at");
+            // now + 365 days would outlive the lock (expiry now + 30 days):
+            // the maturity is capped at the lock's expiry.
+            require(dueAt == now + 30 days, "due at capped at lock expiry");
         }
         {
             (, , , , bool closed, bool defaulted) = _loanTerms(1);

@@ -25,8 +25,8 @@ go-live follow successful verification; they never precede it.**
 - **The 630 ETH is a different record.** 630 ETH is the earlier two-lock face on
   the V2 clone `0x7B9f…9A08` (2 × 315 ETH, both locks recorded on 636 and 640).
   It is a separate recorded face: it is not this agreement's face, and it must
-  not be quoted as, or conflated with, the **652 ETH** face or the **652 ETH**
-  backing target.
+  not be quoted as, or conflated with, the **652 ETH** face or the **652 native
+  ETH** backing target.
 - **Face is a valuation, not held assets.** The 22 / 315 / 315 ETH (652 ETH
   combined) is a **recorded valuation — not ETH held, not paid-up ETH, not
   USDC, and not cash collateral**.
@@ -57,55 +57,88 @@ go-live follow successful verification; they never precede it.**
 
 | Term | Value | Source |
 | --- | --- | --- |
-| Lock term | **365 days** (vault `LOCK_TERM`) | vault constant |
-| Extension ceiling | 730 days | lifecycle source — owner acceptance still open |
+| Initial lock term | **730 days** (vault `LOCK_TERM`) | vault constant |
+| Extension ceiling | 1,095 days total (365 days of extension room) | lifecycle source — owner acceptance still open |
 | Face per right | **22 ETH / 315 ETH / 315 ETH** (three fresh rights) | vault tier table |
 | Total face | **652 ETH** (recorded valuation) | vault records |
 | Backing target | **652 native ETH** — 22 / 315 / 315, one ERC-6551 account per right, never pooled | read per account |
 | Not this agreement's face | 630 ETH — the V2 clone's two-lock record (2 × 315 ETH on 636/640) | clone record |
 | LTV | 8,100 bps (81 %) | deploy-workflow default, owner-set on the bridge, not a constant |
 | Floor deviation band | 500 bps (±5 % of the face) | vault rule |
-| Per-lock USDC cap | 200,000 USDC | deploy-workflow expectation |
+| Requested facility | **1,000,000 USDC** | owner request — subject to the allocation and to Circle's acceptance |
+| Per-lock USDC cap | at least **483,128.84 USDC** (the 200,000 default is insufficient) | owner-set on the bridge (`setMaxPerLockUsdc`) |
 | Excluded token IDs | **636 and 640** | vault constants |
 | Collateral | the three locked rights only | 652 ETH combined face |
 
-## 4. While the debt stands
+### 3.1 The $1,000,000 allocation
 
+At the 81 % LTV and the minimum theoretical reference price of about
+$1,893.51 per ETH, a proportional allocation is:
+
+| Token | ETH face | USDC allocation |
+| --- | --- | --- |
+| 9332 | 315 | $483,128.83 |
+| 9246 | 315 | $483,128.83 |
+| 8949 | 22 | $33,742.34 |
+| Total | 652 | $1,000,000.00 |
+
+A uniform per-lock ceiling of at least **483,128.84 USDC** covers a
+proportional split, subject to each lock's own valuation check at the oracle
+price at finance time. The 200,000 USDC ceiling is insufficient. These
+figures assume actual eligible collateral and available funding.
+
+## 4. While the debt stands — Option A: default-only enforcement
+
+- **Default-only enforcement.** Collateral remains restricted throughout the
+  agreed term. Enforcement may occur only after a recorded financing default:
+  the bridge's `markDefault` after the maturity, when a claim remains
+  outstanding. The vault accepts a default only from the wired bridge — the
+  guardian cannot record one on its own. Market price movements alone are not
+  a default, and no enforcement is taken for mere expiry before maturity.
+- **Recovery limits.** A recovery is limited to the enforceable outstanding
+  obligation and agreed recovery costs: the vault's claim is refused above the
+  outstanding claim valued at its oracle ETH/USD price (a stale read reverts)
+  and above the recorded lien; a claim is paid only to the agreed owner wallet
+  `0xc82A…46cf`. Any surplus remains in the account for the borrower / holder
+  and is never swept by the claim.
+- **Atomic USDC reserves stay segregated.** The USDC in the escrow is the
+  Atomic token's 1:1 reserve and is not available for unrelated debt recovery;
+  only the deed's lien is enforced for the credit. A write-off is recorded as
+  written-off USDC, apart from repaid USDC: recorded zero outstanding debt
+  does not itself establish that Circle received payment.
+- **365/730-day release without borrowing — fixed in the lifecycle source.**
+  `unlockMintingRights` accepts a `Bound` right that was never financed once
+  the term has run: no loan is required, no debt may stand on the bridge, the
+  account must still hold its own ETH and its lien must be released. The
+  vault may release the lien only in `Bound`, `Repaid` or `Resolved`, never in
+  `Financed` or `Defaulted`.
+- **Term matching — fixed in the bridge source.** The initial lock term is
+  730 days and the bridge term is 730 days; the bridge caps the maturity at
+  the lock's expiry (`dueAt = min(now + term, expiresAt)`), so a financing
+  after binding never outlives the collateral.
+- Tiering is set before the lock; a frozen tier table refuses `setTokenTiers`.
 - No release of the lock, no withdrawal of the collateral and no unlocking of
   the minting rights while any USDC is outstanding on that lock (the bridge's
   `outstandingDebt(lockId) != 0` blocks the gate; `beforeUnlock` and
   `beforeWithdraw` revert `DebtOutstanding`).
-- Tiering is set before the lock; a frozen tier table refuses `setTokenTiers`.
-- **365-day expiry without borrowing — fixed in the lifecycle source.**
-  `unlockMintingRights` accepts a `Bound` right that was never financed once
-  365 days after binding have run: no loan is required, no debt may stand on the
-  bridge, the account must still hold its own face and its lien must be
-  released. A lock without borrowing can now follow the full unlock path.
-- **The account lien cannot be released early — fixed in the lifecycle
-  source.** `releaseAccountLien` is refused while a secured obligation remains
-  (the lock is `Financed` or `Defaulted`); the vault may release the lien only
-  while `Bound` (never borrowed), `Repaid` or `Resolved`. Unlock is refused
-  while the lien is still set (`LienStillSet`).
-- Unlock therefore requires all of: 365 days after binding, no bridge debt, no
-  lien set, and — after Bound or Repaid — the account still holding its face.
 
 ## 5. Release
 
 - On repayment in full: the rights and the escrow leg released together — each
   lock released, the escrow USDC reconciled to zero outstanding, and the rights
   withdrawn to the holder.
-- On default: seizure under the vault's liquidation path (a lock past its term,
-  or one the bridge records debt on), with recovery capped at the liquidated
-  right's outstanding debt and its own escrow.
+- On default: enforcement under section 4 only — the deed's lien claimed to the
+  owner wallet, the recovery recorded, the remainder written off and the lock
+  resolved, with the surplus ETH left in the account.
 
 ## 6. What is not set (owner / Circle to finalise)
 
-- The **APR / rate**, the tenor schedule beyond 365 days, and any fees — a
-  Circle Mint / credit-agreement term, not a value in this repository; nothing
-  is set until it is agreed in writing.
+- The **APR / rate**, the tenor schedule beyond the 730-day term, and any fees —
+  a Circle Mint / credit-agreement term, not a value in this repository;
+  nothing is set until it is agreed in writing.
 - The **funding address** (an optional open item; it blocks financing, not the
   four deploys).
-- The **guardian** and the **730-day extension ceiling**.
+- The **guardian** and the **1,095-day extension ceiling**.
 - **Valuation evidence** for the 22 ETH and 315 ETH floors — the oracle cap is
   a technical limit, not a valuation.
 - **Circle's acceptance** — no terms here are Circle's until Circle signs.

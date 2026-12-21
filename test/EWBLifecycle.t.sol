@@ -223,6 +223,7 @@ contract EWBLifecycleTest {
         bridge.setUsdc(USDC);
         bridge.setFundingAddress(FUNDING);
         bridge.setMaxPerLockUsdc(200_000e6);
+        bridge.setTermSeconds(730 days);
         vm.prank(OWNER);
         vault.setCreditBridge(address(bridge));
     }
