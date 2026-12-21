@@ -4,8 +4,6 @@
   "collection": null,
   "tokenBoundAccount": null,
   "beneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-  "candidateSpendingIntegration": "0xBF097Ead9AD850a7b9a064c12045e39153101Cd9",
-  "integrationVerified": false,
   "asset": "native ETH",
   "lender": null,
   "creditLimitWei": "0",
@@ -14,5 +12,7 @@
   "allowWeth": false,
   "allowAave": false,
   "allowAtomicReserveAccess": false,
-  "status": "configuration only; no on-chain authorization"
+  "status": "Proposed recipient only; no spending delegation or on-chain authorization. Confirm current Revolut deposit address, network and acceptance of contract-originated ETH before transfer.",
+  "candidateRevolutEthDeposit": "0xBF097Ead9AD850a7b9a064c12045e39153101Cd9",
+  "depositVerified": false
 }
