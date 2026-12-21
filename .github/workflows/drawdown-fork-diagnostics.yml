@@ -1,0 +1,23 @@
+name: Drawdown fork diagnostics
+on:
+  push:
+    branches: ['feature/aave-weth-lien-delegation']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FORK_RPC_URL: https://ethereum-rpc.publicnode.com
+      FORK_BLOCK_NUMBER: "26680747"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Trace original failing cases
+        run: forge test --match-contract EWBDrawdownDelegateeForkTest --match-test 'testForkDelegatee(BorrowAndRepay|BorrowRevertsWithoutCollateral)$' -vvvv
