@@ -1,0 +1,18 @@
+{
+  "chainId": 1,
+  "nftTokenId": "6319",
+  "collection": null,
+  "tokenBoundAccount": null,
+  "beneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "candidateSpendingIntegration": "0xBF097Ead9AD850a7b9a064c12045e39153101Cd9",
+  "integrationVerified": false,
+  "asset": "native ETH",
+  "lender": null,
+  "creditLimitWei": "0",
+  "spendingLimitWei": "0",
+  "enabled": false,
+  "allowWeth": false,
+  "allowAave": false,
+  "allowAtomicReserveAccess": false,
+  "status": "configuration only; no on-chain authorization"
+}
