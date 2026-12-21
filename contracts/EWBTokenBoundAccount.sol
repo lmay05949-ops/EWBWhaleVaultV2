@@ -32,14 +32,8 @@ interface IERC6551Executable {
         returns (bytes memory);
 }
 
-interface IERC20LienView {
-    function balanceOf(address account) external view returns (uint256);
-}
-
 contract EWBTokenBoundAccount {
-    address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
-    bytes4 private constant MAGIC_IS_VALID_SIGNER = 0x523e3260;
-    bytes4 private constant MAGIC_ERC1271 = 0x1626ba7e;
+    bytes4 private constant MAGIC_IS_VALID_SIGNER = 0x523e3260;    bytes4 private constant MAGIC_ERC1271 = 0x1626ba7e;
     uint256 private constant OP_CALL = 0;
 
     uint256 public state;
@@ -56,19 +50,20 @@ contract EWBTokenBoundAccount {
     address public signerHolder;
 
     /// @notice The lender's lien on the account (ERC-6551 collateral boundary).
-    ///         `lienController` (the vault) may take up to `lienWETH` of this
-    ///         account's WETH; while the lien is set, `execute` cannot drop the
-    ///         account's WETH balance below `lienWETH`. Zero means no lien.
-    ///         The account's token holder may move the NFT to another holder,
-    ///         which changes who controls this account; the lien stays with the
-    ///         account, not with the holder, so a transfer does not erase it.
+    ///         `lienController` (the vault) may take up to `lienETH` of this
+    ///         account's native ETH; while the lien is set, `execute` cannot
+    ///         drop the account's ETH balance below `lienETH`. Zero means no
+    ///         lien. The account's token holder may move the NFT to another
+    ///         holder, which changes who controls this account; the lien stays
+    ///         with the account, not with the holder, so a transfer does not
+    ///         erase it.
     address public lienController;
-    uint128 public lienWETH;
+    uint128 public lienETH;
 
     bool private _entered;
 
     event SignerSet(address indexed previousSigner, address indexed newSigner);
-    event LienSet(address indexed controller, uint128 wethAmount);
+    event LienSet(address indexed controller, uint128 ethAmount);
     event LienReleased();
 
     error NotOwner();
@@ -78,7 +73,7 @@ contract EWBTokenBoundAccount {
     error ZeroAddress();
     error ZeroLien();
     error LienTooLarge(uint256 amount, uint256 balance);
-    error LienProtected(uint256 balanceWETH, uint256 lienWETH);
+    error LienProtected(uint256 balanceETH, uint256 lienETH);
     error Reentrant();
 
     modifier nonReentrant() {
@@ -91,20 +86,20 @@ contract EWBTokenBoundAccount {
     receive() external payable {}
 
     /// @notice Set the lender's lien, once, by the current token holder: the
-    ///         controller may take up to `wethAmount` WETH held here, and no
-    ///         `execute` can reduce the WETH balance below it. The amount must
-    ///         be present at that moment and non-zero.
-    function setLien(address controller, uint128 wethAmount) external nonReentrant {
+    ///         controller may take up to `ethAmount` native ETH held here, and
+    ///         no `execute` can reduce the ETH balance below it. The amount
+    ///         must be present at that moment and non-zero.
+    function setLien(address controller, uint128 ethAmount) external nonReentrant {
         if (lienController != address(0)) revert LienExists();
         address currentOwner = owner();
         if (currentOwner == address(0) || msg.sender != currentOwner) revert NotOwner();
         if (controller == address(0)) revert ZeroAddress();
-        if (wethAmount == 0) revert ZeroLien();
-        uint256 balance = IERC20LienView(WETH).balanceOf(address(this));
-        if (wethAmount > balance) revert LienTooLarge(wethAmount, balance);
+        if (ethAmount == 0) revert ZeroLien();
+        uint256 balance = address(this).balance;
+        if (ethAmount > balance) revert LienTooLarge(ethAmount, balance);
         lienController = controller;
-        lienWETH = wethAmount;
-        emit LienSet(controller, wethAmount);
+        lienETH = ethAmount;
+        emit LienSet(controller, ethAmount);
     }
 
     /// @notice Release the lien without taking anything. Only the lien
@@ -113,12 +108,12 @@ contract EWBTokenBoundAccount {
     function releaseLien() external nonReentrant {
         if (msg.sender != lienController) revert NotLienController();
         lienController = address(0);
-        lienWETH = 0;
+        lienETH = 0;
         emit LienReleased();
     }
 
     /// @notice The lien controller takes the lien and makes one call (for
-    ///         example the account's WETH `withdraw`), bumping `state` and
+    ///         example the account's ETH transfer), bumping `state` and
     ///         releasing the lien in the same call. Only the lien controller
     ///         may call it.
     function claimLien(address to, uint256 value, bytes calldata data)
@@ -128,7 +123,7 @@ contract EWBTokenBoundAccount {
     {
         if (msg.sender != lienController) revert NotLienController();
         lienController = address(0);
-        lienWETH = 0;
+        lienETH = 0;
         emit LienReleased();
 
         unchecked {
@@ -187,8 +182,8 @@ contract EWBTokenBoundAccount {
     }
 
     /// @notice A call, from the holder only, and every call bumps `state`.
-    ///         While the lender's lien is set, the account's WETH balance may
-    ///         not fall below `lienWETH` through this call (so the holder of a
+    ///         While the lender's lien is set, the account's ETH balance may
+    ///         not fall below `lienETH` through this call (so the holder of a
     ///         transferred NFT cannot strip the lender's backing); only the
     ///         lien controller's `claimLien` may go below it.
     function execute(address to, uint256 value, bytes calldata data, uint8 operation)
@@ -212,9 +207,9 @@ contract EWBTokenBoundAccount {
             }
         }
 
-        uint256 lien = lienWETH;
+        uint256 lien = lienETH;
         if (lien != 0) {
-            uint256 afterBalance = IERC20LienView(WETH).balanceOf(address(this));
+            uint256 afterBalance = address(this).balance;
             if (afterBalance < lien) revert LienProtected(afterBalance, lien);
         }
     }

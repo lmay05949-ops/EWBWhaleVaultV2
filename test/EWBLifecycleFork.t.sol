@@ -122,19 +122,12 @@ contract EWBLifecycleForkTest {
             .createAccount(address(implementation), bytes32(0), 1, COLLECTION, 4283);
         require(account.code.length != 0, "account has no code on the fork");
         vm.deal(account, 22 ether);
-        vm.prank(OWNER);
-        EWBTokenBoundAccount(payable(account)).execute(
-            WETH,
-            22 ether,
-            abi.encodeWithSelector(bytes4(keccak256("deposit()"))),
-            0
-        );
-        require(IERC20LifecycleFork(WETH).balanceOf(account) == 22 ether, "weth backing");
+        require(account.balance == 22 ether, "native ETH backing");
 
         vm.prank(OWNER);
         EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
         require(
-            EWBTokenBoundAccount(payable(account)).lienWETH() == 22 ether,
+            EWBTokenBoundAccount(payable(account)).lienETH() == 22 ether,
             "lien not installed"
         );
 

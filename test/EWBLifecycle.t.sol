@@ -128,28 +128,6 @@ contract LifeMockRegistry {
     }
 }
 
-contract LifeMockWETH {
-    mapping(address => uint256) public balanceOf;
-
-    function setBalance(address who, uint256 amount) external {
-        balanceOf[who] = amount;
-    }
-
-    function transfer(address to, uint256 amount) external returns (bool) {
-        if (balanceOf[msg.sender] < amount) return false;
-        balanceOf[msg.sender] -= amount;
-        balanceOf[to] += amount;
-        return true;
-    }
-
-    function withdraw(uint256 amount) external {
-        if (balanceOf[msg.sender] < amount) revert("weth");
-        balanceOf[msg.sender] -= amount;
-        (bool ok,) = msg.sender.call{value: amount}("");
-        require(ok, "eth transfer");
-    }
-}
-
 contract LifeMockUSDC {
     uint8 public constant decimals = 6;
     mapping(address => uint256) public balanceOf;
@@ -195,14 +173,13 @@ contract LifeBadBoundAccount {
 ///         recovery above debt records the excess; pause keeps protections
 ///         and blocks new risk; repeated repayment and liquidation do not
 ///         double credit; unauthorized write-off reverts; ERC-6551 account
-///         lien protects the WETH during debt.
+///         lien protects the native ETH during debt.
 contract EWBLifecycleTest {
     VmLifecycle private constant vm =
         VmLifecycle(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     address private constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address private constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
-    address private constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     address private constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address private constant OWNER = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address private constant OTHER = address(0x0BAD);
@@ -230,9 +207,7 @@ contract EWBLifecycleTest {
 
         vm.etch(COLLECTION, address(new LifeMockCollection()).code);
         vm.etch(REGISTRY, address(new LifeMockRegistry()).code);
-        vm.etch(WETH, address(new LifeMockWETH()).code);
         vm.etch(USDC, address(new LifeMockUSDC()).code);
-        vm.deal(WETH, 1_000 ether);
 
         vm.prank(OWNER);
         oracle.setTierFloor(0, 315 ether);
@@ -274,7 +249,7 @@ contract EWBLifecycleTest {
         address account = LifeMockRegistry(REGISTRY).createAccount(
             address(implementation), bytes32(0), 1, COLLECTION, tokenId
         );
-        LifeMockWETH(WETH).setBalance(account, _tierFace(tier));
+        vm.deal(account, _tierFace(tier));
         vm.prank(OWNER);
         vault.bindRight(lockId, tokenId);
     }
@@ -326,7 +301,7 @@ contract EWBLifecycleTest {
     }
 
     // A bound right that is never borrowed can still be released after the
-    // 365-day term: no loan, no debt, its own WETH in place and its lien
+    // 365-day term: no loan, no debt, its own ETH in place and its lien
     // released (the vault may release the lien while Bound).
     function testBoundLockUnlocksAfter365DaysWithoutBorrowing() public {
         uint256 lockId = _reserveBind(5283, 1, 0);
@@ -351,7 +326,7 @@ contract EWBLifecycleTest {
         vm.prank(OWNER);
         vault.releaseAccountLien(lockId);
         require(
-            EWBTokenBoundAccount(payable(account)).lienWETH() == 0,
+            EWBTokenBoundAccount(payable(account)).lienETH() == 0,
             "the lien was not released while bound"
         );
 
@@ -360,10 +335,10 @@ contract EWBLifecycleTest {
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Unlocked, "unlocked");
         require(!vault.isMintingRightLocked(5283), "token freed");
         require(vault.totalLockedFaceETH() == 0, "face released");
-        require(LifeMockWETH(WETH).balanceOf(account) == 22 ether, "the backing moved");
+        require(account.balance == 22 ether, "the backing moved");
     }
 
-    // The vault cannot release the WETH lien while a secured obligation
+    // The vault cannot release the ETH lien while a secured obligation
     // remains: refused while Financed and while Defaulted; allowed after
     // full repayment and while Bound (never borrowed).
     function testAccountLienReleaseRefusedWhileObligationsStand() public {
@@ -387,7 +362,7 @@ contract EWBLifecycleTest {
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
         vault.releaseAccountLien(lockId);
         require(
-            EWBTokenBoundAccount(payable(account)).lienWETH() == 22 ether,
+            EWBTokenBoundAccount(payable(account)).lienETH() == 22 ether,
             "the lien dropped while financed"
         );
 
@@ -401,11 +376,11 @@ contract EWBLifecycleTest {
         vm.prank(OWNER);
         vault.releaseAccountLien(lockId);
         require(
-            EWBTokenBoundAccount(payable(account)).lienWETH() == 0,
+            EWBTokenBoundAccount(payable(account)).lienETH() == 0,
             "the lien was not released after repay"
         );
         require(
-            EWBTokenBoundAccount(payable(secondAccount)).lienWETH() == 22 ether,
+            EWBTokenBoundAccount(payable(secondAccount)).lienETH() == 22 ether,
             "the second lien was cleared by the first release"
         );
 
@@ -419,7 +394,7 @@ contract EWBLifecycleTest {
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
         vault.releaseAccountLien(secondLock);
         require(
-            EWBTokenBoundAccount(payable(secondAccount)).lienWETH() == 22 ether,
+            EWBTokenBoundAccount(payable(secondAccount)).lienETH() == 22 ether,
             "the lien dropped while defaulted"
         );
     }
@@ -531,7 +506,7 @@ contract EWBLifecycleTest {
         address account = LifeMockRegistry(REGISTRY).createAccount(
             address(implementation), bytes32(0), 1, COLLECTION, 5110
         );
-        LifeMockWETH(WETH).setBalance(account, 314 ether);
+        vm.deal(account, 314 ether);
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.BackingMoved.selector);
         vault.bindRight(lockId, 5110);
@@ -683,44 +658,34 @@ contract EWBLifecycleTest {
 
     // ── ERC-6551 account lien boundary ─────────────────────────────
 
-    function testAccountLienKeepsWethForTheLender() public {
+    function testAccountLienKeepsEthForTheLender() public {
         uint256 lockId = _reserveBind(5900, 1, 0);
         address account = vault.tokenAccount(5900);
 
         vm.prank(OWNER);
         EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
 
-        // Any holder (including after an NFT transfer) cannot drop WETH below
-        // the lien through execute.
+        // Any holder (including after an NFT transfer) cannot drop the ETH
+        // below the lien through execute.
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBTokenBoundAccount.LienProtected.selector);
-        EWBTokenBoundAccount(payable(account)).execute(
-            WETH, 0, abi.encodeWithSelector(bytes4(keccak256("withdraw(uint256)")), 1 ether), 0
-        );
+        EWBTokenBoundAccount(payable(account)).execute(address(0xBEEF), 1 ether, "", 0);
         LifeMockCollection(COLLECTION).mintTo(OTHER, 5900);
         vm.prank(OTHER);
         vm.expectPartialRevert(EWBTokenBoundAccount.LienProtected.selector);
-        EWBTokenBoundAccount(payable(account)).execute(
-            WETH, 0, abi.encodeWithSelector(bytes4(keccak256("withdraw(uint256)")), 1 ether), 0
-        );
+        EWBTokenBoundAccount(payable(account)).execute(address(0xBEEF), 1 ether, "", 0);
 
-        // Default; the lender takes its lien from the account.
+        // Default; the lender takes its lien from the account as native ETH.
         uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
         vm.warp(NOW + LOCK_TERM + 1);
         bridge.markDefault(loanId);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Defaulted, "defaulted");
 
+        vm.deal(OWNER, 0);
         vm.prank(OWNER);
-        vault.claimAccountLien(
-            lockId,
-            WETH,
-            0,
-            abi.encodeWithSelector(
-                bytes4(keccak256("transfer(address,uint256)")), address(vault), 10 ether
-            )
-        );
-        require(LifeMockWETH(WETH).balanceOf(address(vault)) == 10 ether, "lender recovered WETH");
-        require(LifeMockWETH(WETH).balanceOf(account) == 12 ether, "remaining backing");
+        vault.claimAccountLien(lockId, OWNER, 10 ether, "");
+        require(address(OWNER).balance == 10 ether, "lender recovered ETH");
+        require(account.balance == 12 ether, "remaining backing");
 
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LienNotSet.selector);
@@ -753,7 +718,7 @@ contract EWBLifecycleTest {
         address account = LifeMockRegistry(REGISTRY).createAccount(
             address(implementation), bytes32(0), 1, COLLECTION, tokenId
         );
-        LifeMockWETH(WETH).setBalance(account, _tierFace(tier));
+        vm.deal(account, _tierFace(tier));
     }
 
     // The owner binds and finances in one transaction: the vault calls the

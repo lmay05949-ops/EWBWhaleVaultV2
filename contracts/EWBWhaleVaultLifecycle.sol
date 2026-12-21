@@ -16,10 +16,10 @@ interface IEWBCreditBridgeFinance {
 /// @dev The lifecycle is explicit on chain (the `State` enum):
 ///      1. Reserved   — a right exists with a tier and face, no token ID yet.
 ///      2. Bound      — the actual NFT, its ERC-6551 account, the account's
-///                      own WETH and the oracle floor are verified; the
+///                      own native ETH and the oracle floor are verified; the
 ///                      365-day clock starts (expiresAt = boundAt + LOCK_TERM).
 ///                      A bound right that is never borrowed unlocks after
-///                      those 365 days with no debt and its WETH in place.
+///                      those 365 days with no debt and its ETH in place.
 ///      3. Financed   — the bridge reported a loan; dueAt <= expiresAt.
 ///      4. Repaid     — principal fully repaid (no write-off counted as
 ///                      repayment); unlock only once 365 days have elapsed.
@@ -51,15 +51,15 @@ interface IEWBCreditBridgeFinance {
 ///      ERC-6551 boundary: the lock is tied to the token ID, not to a holder.
 ///      A transfer of the NFT does not erase or reset the lock and cannot
 ///      release collateral; it only changes who controls the token-bound
-///      account. At binding the account's WETH is checked (its own, not
-///      pooled); the account implementation's lien keeps that WETH in place
+///      account. At binding the account's native ETH is checked (its own, not
+///      pooled); the account implementation's lien keeps that ETH in place
 ///      while a debt stands. The vault releases the lien only while no
 ///      secured obligation remains — Bound (never borrowed), Repaid or
 ///      Resolved — and refuses while Financed or Defaulted, so the owner
 ///      cannot clear the lender's lien early. On unlock the account's lien
 ///      must already be released (LienStillSet otherwise); after Bound or
-///      Repaid the account must still hold its own WETH (BackingMoved
-///      otherwise).
+///      Repaid the account must still hold its own ETH (BackingMoved
+///      otherwise). No token is wrapped, held or read by this vault.
 interface IEWBFloorOracleTieredLifecycle {
     function getTierFloorETH(uint8 tier) external view returns (uint256);
     function getETHUSDPrice() external view returns (uint256);
@@ -67,10 +67,6 @@ interface IEWBFloorOracleTieredLifecycle {
 
 interface IERC721OwnerOfLifecycle {
     function ownerOf(uint256 tokenId) external view returns (address);
-}
-
-interface IERC20Lifecycle {
-    function balanceOf(address account) external view returns (uint256);
 }
 
 interface IERC6551RegistryLifecycle {
@@ -89,7 +85,7 @@ interface IERC6551AccountLifecycle {
 
 interface IAccountLienLifecycle {
     function lienController() external view returns (address);
-    function lienWETH() external view returns (uint128);
+    function lienETH() external view returns (uint128);
     function releaseLien() external;
     function claimLien(address to, uint256 value, bytes calldata data)
         external
@@ -107,7 +103,6 @@ contract EWBWhaleVaultLifecycle {
     address public constant OWNER = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address public constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
-    address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     uint256 public constant CHAIN_ID = 1;
     bytes32 public constant ACCOUNT_SALT = bytes32(0);
 
@@ -274,7 +269,7 @@ contract EWBWhaleVaultLifecycle {
     error DuplicateRecoveryRef(bytes32 recoveryRef);
     error LienStillSet();
     error LienNotSet();
-    error BackingMoved(uint256 balanceWETH, uint256 requiredWETH);
+    error BackingMoved(uint256 balanceETH, uint256 requiredETH);
     error LockNotElapsed(uint256 expiresAt);
     error DebtOutstanding(uint256 lockId, uint256 debt);
     error CreditBridgeAlreadySet(address bridge);
@@ -438,7 +433,7 @@ contract EWBWhaleVaultLifecycle {
     ///         held by the administrator wallet, its tier must match the
     ///         reservation, the oracle floor must be fresh, its canonical
     ///         ERC-6551 account must exist and be bound to this token, and
-    ///         that account must hold its own WETH for the face. The 365-day
+    ///         that account must hold its own native ETH for the face. The 365-day
     ///         clock starts here: expiresAt = boundAt + LOCK_TERM.
     function bindRight(uint256 lockId, uint256 tokenId)
         external
@@ -480,7 +475,7 @@ contract EWBWhaleVaultLifecycle {
 
         address account = _requireBoundAccount(tokenId);
         uint256 face = lock.faceValueETH;
-        uint256 backing = IERC20Lifecycle(WETH).balanceOf(account);
+        uint256 backing = account.balance;
         if (backing < face) revert BackingMoved(backing, face);
 
         _recordBound(lockId, tokenId, account);
@@ -698,7 +693,7 @@ contract EWBWhaleVaultLifecycle {
     function releaseAccountLien(uint256 lockId) external onlyOwner {
         Lock storage lock = _locks[lockId];
         if (lock.account == address(0)) revert LockNotInState(lockId, uint8(lock.state));
-        if (IAccountLienLifecycle(lock.account).lienWETH() == 0) revert LienNotSet();
+        if (IAccountLienLifecycle(lock.account).lienETH() == 0) revert LienNotSet();
         State state = lock.state;
         if (state != State.Bound && state != State.Repaid && state != State.Resolved) {
             revert LockNotInState(lockId, uint8(state));
@@ -709,7 +704,7 @@ contract EWBWhaleVaultLifecycle {
 
     /// @notice The lender takes its lien from the account (a default recovery):
     ///         the account's own call is made by its lien controller (this
-    ///         vault), for example the account's WETH transfer to the vault.
+    ///         vault), for example the account's ETH transfer to the vault.
     ///         Only the guardian or the wired bridge may call it.
     function claimAccountLien(uint256 lockId, address to, uint256 value, bytes calldata data)
         external
@@ -718,7 +713,7 @@ contract EWBWhaleVaultLifecycle {
         Lock storage lock = _locks[lockId];
         if (lock.state != State.Defaulted) revert LockNotInState(lockId, uint8(lock.state));
         if (lock.account == address(0)) revert LockNotInState(lockId, uint8(lock.state));
-        if (IAccountLienLifecycle(lock.account).lienWETH() == 0) revert LienNotSet();
+        if (IAccountLienLifecycle(lock.account).lienETH() == 0) revert LienNotSet();
         IAccountLienLifecycle(lock.account).claimLien(to, value, data);
         emit AccountLienClaimed(lockId, to, value);
     }
@@ -731,7 +726,7 @@ contract EWBWhaleVaultLifecycle {
     ///         records debt; refused while the account's lien is still set.
     ///         A Bound right that was never borrowed needs no loan to reach
     ///         this once the 365 days have run. After Bound or Repaid the
-    ///         account must still hold its own WETH (BackingMoved otherwise).
+    ///         account must still hold its own ETH (BackingMoved otherwise).
     ///         A transfer of the NFT never matters here — the lock follows
     ///         the token ID.
     function unlockMintingRights(uint256 lockId) external onlyOwner nonReentrant {
@@ -745,9 +740,9 @@ contract EWBWhaleVaultLifecycle {
 
         uint256 face = lock.faceValueETH;
         address account = lock.account;
-        if (IAccountLienLifecycle(account).lienWETH() != 0) revert LienStillSet();
+        if (IAccountLienLifecycle(account).lienETH() != 0) revert LienStillSet();
         if (state == State.Bound || state == State.Repaid) {
-            uint256 backing = IERC20Lifecycle(WETH).balanceOf(account);
+            uint256 backing = account.balance;
             if (backing < face) revert BackingMoved(backing, face);
         }
 
