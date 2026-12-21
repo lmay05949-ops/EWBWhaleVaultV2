@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.19;
-import "forge-std/Test.sol";
+interface VmAdapter { function chainId(uint256) external; function prank(address) external; function expectRevert(bytes4) external; }
 import "../contracts/EWBAaveWethReadOnlyAdapter.sol";
 
 contract MockEWBDebt {
@@ -11,7 +11,11 @@ contract MockEWBDebt {
     function balanceOf(address) external pure returns (uint256) { return 1 ether; }
 }
 
-contract EWBAaveWethReadOnlyAdapterTest is Test {
+contract EWBAaveWethReadOnlyAdapterTest {
+    VmAdapter constant vm = VmAdapter(address(uint160(uint256(keccak256("hevm cheat code")))));
+    function assertEq(address a, address b) internal pure { require(a == b, "address mismatch"); }
+    function assertEq(uint256 a, uint256 b) internal pure { require(a == b, "uint mismatch"); }
+    function assertFalse(bool a) internal pure { require(!a, "expected false"); }
     EWBAaveWethReadOnlyAdapter adapter;
     function setUp() public {
         vm.chainId(1);
