@@ -202,3 +202,26 @@ the layer's construction.
   USDC read, and it is not a Circle funding.
 - Aave, E-Mode 0, the section-6c cap and every layer token stay out of this
   layer.
+
+
+---
+
+## F. The credit line, as the owner states it
+
+**Stated by the owner, not read from any chain:**
+
+- The arrangement is a **credit line with Circle Mint**, in USD, drawn against
+  the project's own stack.
+- **Backed by the owner's stack:** the two 315 ETH locks (each inside its
+  token's ERC-6551 account), the atomic ERC-20 slices, the L1T / L2T / L3T
+  holdings and the owner wallet `0xc82A…46cf` itself. Nothing outside that
+  stack — no third party, no pool, no Aave position — backs the line.
+- Two-sided escrow: leg A is the confirmed lock inside its ERC-6551 account
+  (`lockConfirmed(lockId)` true, oracle within ±5 % of the 315 ETH face, 636
+  and 640 excluded); leg B is the USDC held in `UsdcEscrowLeg`, which also
+  reads as the atomic token's backing address
+  (`USDC.balanceOf(escrow) * 1e12 >= totalSupply`). `SelectiveLayerPull.pull`
+  reads both and refuses if either is short.
+- The line is a **facility, not a grant**: nothing is claimed as received
+  until a USDC transfer from Circle is read on-chain at a block, with the
+  project's own USDC (1.324975 at `0xc82A…46cf`) kept apart from it.

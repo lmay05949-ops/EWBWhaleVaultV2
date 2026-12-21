@@ -84,3 +84,48 @@ floor is far outside ±5 % of 315 ETH). A route that clears needs the verified
 `EWBWhaleVaultFresh` + `EWBFloorOracleFresh` (floor 315 ETH, under the 500 ETH
 no-TWAP cap), then `setTokenTiers` → `reserveRight` → mint → `createAccount` +
 bind → `lockConfirmed` → `pull`.
+
+
+---
+
+## F. Update — the fresh route and the two-sided escrow now run on the fork
+
+Cloud Build verify stage, Ethereum Mainnet fork (no mock, real collection,
+real USDC, real WETH, canonical registry; the contracts under test deployed
+from their own source by the owner's prank):
+
+- `FreshLockForkTest` — **3 passed, 0 failed, 0 skipped** in 1.25 s
+  (`https://ewb-lock-adapter-k43i--preview.freemilk.app/fresh-lock.log`):
+  `testForkA1LockConfirmed`, `testForkA2CherryPickPull`,
+  `testForkA3SettlementGate`.
+- `SelectiveLayerPullForkTest` — **3 passed** on the deployed vault baseline
+  (`/selective-layer.log`).
+
+What the passing run proves, read in its own traces:
+
+- **A1 PASS** — fresh `EWBFloorOracleFresh` (floor 315 ETH set by the owner,
+  Chainlink feed `0x5f4e…8419` reading 1,495.72 USD), fresh
+  `EWBWhaleVaultFresh`, verified `EWBTokenBoundAccount`; `setTokenTiers` →
+  `reserveRight` → real registry `createAccount` → the account's own WETH
+  deposit → `bindRight`; `lockConfirmed(lockId)` true, `lockBound` true,
+  `isMintingRightLocked(9332)` true.
+- **A2 PASS** — two slices pulled to `0xc82A…46cf` (tranche count 1, then 2),
+  a third tranche refused, and with leg B emptied
+  (`UsdcEscrowLeg.release(usdcBalance)`) `usdcEscrowCovered()` false and the
+  pull refused with nothing moved.
+- **A3 PASS** — `CircleMintSettlementGate`: no attestation → not settled; an
+  above-cap attestation refused (`AboveCap(2e9, 1e9)`) and nothing recorded;
+  the owner's attestation recorded, `circleSettled()` true; a non-owner
+  `revokeAttestation()` refused; `gatesReady(lockId)` equals
+  `lockConfirmed(lockId)`.
+- Two-sided escrow: leg B is `UsdcEscrowLeg`, and it is the atomic token's
+  backing address, so the 1:1 USDC backing sits in the escrow (supply read
+  1 unit from the escrow's own USDC read of 1).
+
+Commits: `EWBWhaleVaultV2` `ring-fence-777` head `1933b4a`; harness
+`verify/selective-layer-fork` head `371f6f4`; both pushed.
+
+Still open before any signature: the decoded calldata gate (targets are not
+deployed on Mainnet, selectors not computed, nonce 685 to re-read, gas limit
+and tip buffer to set), and the Circle account id in the address-proof
+message. Nothing signed, broadcast or deployed.
