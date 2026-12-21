@@ -306,9 +306,12 @@ contract FreshLockForkTest {
         uint256 lockId = _lock(vault, impl, 9332, 0);
         require(layer.lockConfirmed(lockId), "the lock does not read confirmed");
 
+        // The escrow address is read before the prank: the staticcall would
+        // otherwise consume it and the constructor would see the test contract.
+        address escrowAddress = layer.usdcEscrow();
         vm.prank(OWNER);
         ForkUsdcGorilla gorilla = new ForkUsdcGorilla(
-            "Fork USDC Gorilla", "GORILLA", layer.usdcEscrow(), address(layer), lockId
+            "Fork USDC Gorilla", "GORILLA", escrowAddress, address(layer), lockId
         );
 
         uint256 supply = gorilla.totalSupply();
