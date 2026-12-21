@@ -41,6 +41,36 @@ dry run's max fee of 0.08544 gwei), leaving ~1.9989 ETH for the later steps
 which are not in the script estimate and will be measured separately. Any ETH
 not spent stays in the wallet; it is not a commitment to deploy.
 
+## 0c. The 2 ETH gas top-up — three routes to investigate (not approved actions)
+
+The 2 ETH top-up is the owner's own arrangement and is not an EWB transaction.
+The wallet `0xc82A…46cf` is the **borrower**; it is not the EWB lender. These
+three routes are approved for **investigation only** — nothing applied for,
+signed or borrowed yet, and this is not financial advice:
+
+1. **Liquidium** — ETH-denominated loan against a supported Ethereum NFT, with
+   escrow-style collateral; WETH can be unwrapped to ETH.
+2. **Gondi** — peer-to-peer NFT lending with escrow; eligibility and whether a
+   lender offers 2 ETH must be checked per collection.
+3. **Nexo** — crypto-backed credit using eligible assets; **not** an NFT escrow
+   loan, and the currency offered must be checked.
+
+Rules while investigating, to keep the EWB collateral clean:
+
+- **Never pledge 4283, 5919 or 6037** — they are the three EWB rights. If an
+  NFT is pledged, it is **6234** (the spare, unused token), and only after
+  deciding it is not needed for an EWB reservation while the loan stands.
+- No wallet keys, seed phrase or unrestricted contract permissions to anyone;
+  the escrow holds the token, not the keys.
+- One token in one escrow only, no double pledge; verify the escrow/contract
+  address and the repayment, fee and liquidation terms before signing anything.
+- The loan is small (2 ETH) and short-term; a repayment source and date must be
+  agreed before drawing, since the borrower wallet holds ~1.32 USDC and no
+  other confirmed funds.
+- 2 ETH is the planned top-up, not the measured gas spend (0.001105 ETH for
+  deploy and configuration at the recorded fee); the rest stays in the wallet
+  unless repaid to the lender.
+
 ## 1. Deploy (owner = administrator `0xc82A…46cf`, chain 1, Foundry 1.11.0)
 
 Order: `EWBTokenBoundAccount` → `EWBFloorOracleFresh(feed)` →
