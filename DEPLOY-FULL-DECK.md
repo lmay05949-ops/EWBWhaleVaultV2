@@ -1,0 +1,58 @@
+# Deploy full deck — four contracts, in order
+
+Read-only pack. Nothing signed, broadcast or deployed. Every address that is not a
+real Mainnet contract is filled from a deployment receipt.
+
+## 1. Order
+
+| # | Action | Args | Type |
+| --- | --- | --- | --- |
+| 1 | `EWBTokenBoundAccount()` | none | creation |
+| 2 | `EWBFloorOracleFresh(0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419)` | Chainlink ETH/USD feed | creation |
+| 2a | `setTierFloor(0, 315 ether)` | owner call on #2 | call |
+| 2b | `setTierFloor(1, 22 ether)` | owner call on #2 | call |
+| 3 | `EWBWhaleVaultLifecycle(oracle, implementation)` | #2 and #1 | creation |
+| 3a | guardian setter | only if a separate guardian | call |
+| 4 | `EWBCreditBridge()` | none | creation |
+| 4a | bridge config: vault, oracle, USDC, funding address, 8,100 LTV, 500 deviation, 200,000 USDC cap, 365-day term | owner calls on #4 | calls |
+| 4b | vault-to-bridge link | owner call on #3 | call |
+
+Not atomic: a later failure leaves the earlier deployments in place.
+
+## 2. Fixed addresses
+
+Owner / signer / beneficiary `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`;
+USDC `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`; WETH
+`0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2`; collection
+`0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4`; ERC-6551 registry
+`0x000000006551c19487814612e58FE06813775758`; Chainlink feed
+`0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`; verified vault
+`0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529`; its oracle
+`0x5a82a37899219f58cBd21D7F1873554eb5A21bEe`.
+
+Fork-VM only, never a Mainnet target: `0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC`,
+`0xFa12db4D7bB6b83e9B340FDE4a9A7281787a22D6`,
+`0xF62849F9A0B5Bf2913b396098F7c7019b51A820a`,
+`0x2e234DAe75C793f67A35089C9d99245E1C58470b`.
+
+## 3. On each wallet prompt
+
+From `0xc82A…46cf`; value 0 on every creation; nonce from a live read just
+before approving; gas limit your own estimate plus a buffer; explicit tip (2 gwei,
+or lower at a 0.15 Gwei base); max fee = 2 × base + tip, never a default.
+
+Etherscan "Contract Creation" rows are the deploys (To blank); every other row
+is a call. Verify each contract on Etherscan after it deploys.
+
+## 4. Still open
+
+- Manifest fixes sit on `ring-fence-777` only, not merged to `main`; the gas
+  table and bytecode hashes need regenerating from one build commit.
+- Wallet balance must be re-read live: the recorded 0.000193 ETH was short of
+  the 0.000558 ETH four-contract creation cost.
+- Two lifecycle issues to fix before collateral is committed: a lock without
+  borrowing cannot follow the unlock path after 365 days; the owner can release
+  the WETH lien early.
+- Owner decisions: 315 / 22 ETH floor valuation evidence, guardian, the 730-day
+  extension ceiling, the funding address.
+- Tests passed (141/141 plus the fork suites) are not an independent audit.
