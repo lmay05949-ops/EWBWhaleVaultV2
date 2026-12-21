@@ -12,7 +12,6 @@ import "../contracts/UsdcEscrowLeg.sol";
 interface VmFresh {
     function prank(address sender) external;
     function deal(address who, uint256 balance) external;
-    function deal(address token, address to, uint256 give) external;
     function expectRevert() external;
     function expectRevert(bytes4 selector) external;
     function envOr(string calldata name, string calldata defaultValue)
@@ -51,10 +50,11 @@ interface IERC721Fresh {
 }
 
 // Two-sided escrow fork proof: leg A (the confirmed lock inside the token's
-// ERC-6551 account) and leg B (the USDC escrow). No mock: the real
-// collection, USDC, WETH and canonical registry are read; the contracts
-// under test are deployed from their own source in the fork VM by the
-// owner's prank. Runs only when FORK_RPC_URL is set. Nothing signed.
+// ERC-6551 account) and leg B (the USDC escrow, which is also the atomic
+// token's backing address, so the 1:1 USDC backing sits in the escrow).
+// No mock: the real collection, USDC, WETH and canonical registry are read;
+// the contracts under test are deployed from their own source in the fork
+// VM by the owner's prank. Runs only when FORK_RPC_URL is set.
 contract FreshLockForkTest {
     VmFresh private constant vm = VmFresh(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
 
@@ -95,16 +95,18 @@ contract FreshLockForkTest {
         impl = new EWBTokenBoundAccount();
         vault = new EWBWhaleVaultFresh(address(oracle), address(impl));
 
+        // Leg B: the USDC escrow, and the atomic token's own backing address,
+        // so the 1:1 USDC backing sits in the escrow contract. One base unit
+        // is transferred by the owner, so the supply reads 1 unit (1e12).
+        UsdcEscrowLeg escrow = new UsdcEscrowLeg();
         vm.prank(OWNER);
-        token = new AtomicErc6551Token("EWB Atomic 6551", "EWBA6551", OWNER);
+        IERC20Selective(USDC).transfer(address(escrow), 1);
+
+        vm.prank(OWNER);
+        token = new AtomicErc6551Token("EWB Atomic 6551", "EWBA6551", address(escrow));
         uint256 supply = token.totalSupply();
         uint256 perCall = supply / 4;
         uint256 perLock = supply / 2;
-
-        // Leg B: the USDC escrow, funded in the fork VM with the USDC its
-        // own balance reads must cover (1 unit = 1 USDC).
-        UsdcEscrowLeg escrow = new UsdcEscrowLeg();
-        vm.deal(USDC, address(escrow), 1324975);
 
         vm.prank(OWNER);
         layer = new SelectiveLayerPull(
@@ -179,9 +181,9 @@ contract FreshLockForkTest {
         uint256 lockB = _lock(vault, impl, 9246, 0);
         require(layer.usdcEscrowCovered(), "leg B does not read covered");
 
-        uint256 amount = 1000 * ONE_UNIT;
+        uint256 amount = ONE_UNIT / 4;
         vm.prank(OWNER);
-        token.transfer(address(layer), amount * 2);
+        token.transfer(address(layer), amount * 2 * 2);
 
         uint256 ownerBefore = token.balanceOf(OWNER);
         vm.prank(OWNER);
@@ -197,26 +199,27 @@ contract FreshLockForkTest {
         require(layer.pulledUnits(lockA) == amount, "slice A moved again");
         require(layer.trancheCount() == 2, "second tranche was not counted");
 
-        // A third tranche is refused, and nothing moves.
+        // A third tranche is refused and nothing moves.
         uint256 lockC = _lock(vault, impl, 8949, 0);
         uint256 ownerBeforeC = token.balanceOf(OWNER);
         vm.prank(OWNER);
         vm.expectRevert();
-        layer.pull(lockC, ONE_UNIT);
+        layer.pull(lockC, amount / 2);
         require(layer.trancheCount() == 2, "a third tranche opened");
         require(layer.pulledUnits(lockC) == 0, "the third slice moved");
         require(token.balanceOf(OWNER) == ownerBeforeC, "the pull moved tokens");
 
-        // Leg B short: one base unit out of the escrow and the pull is refused.
+        // Leg B emptied: the pull is refused and nothing more moves.
         address escrow = layer.usdcEscrow();
         require(escrow != address(0), "no escrow leg wired");
+        uint256 escrowBalance = UsdcEscrowLeg(escrow).usdcBalance();
         vm.prank(OWNER);
-        UsdcEscrowLeg(escrow).release(1);
+        UsdcEscrowLeg(escrow).release(escrowBalance);
         require(!layer.usdcEscrowCovered(), "leg B still reads covered");
         vm.prank(OWNER);
         vm.expectRevert();
-        layer.pull(lockA, ONE_UNIT);
-        require(token.balanceOf(OWNER) == ownerBeforeC, "a short escrow still released");
+        layer.pull(lockA, amount);
+        require(token.balanceOf(OWNER) == ownerBeforeC, "an empty escrow still released");
     }
 
     function testForkA3SettlementGate() public {
@@ -228,15 +231,16 @@ contract FreshLockForkTest {
         require(gate.settledUsdc() == IERC20Selective(USDC).balanceOf(OWNER), "read is wrong");
         require(!gate.circleSettled(), "nothing was stated yet");
         require(!gate.gatesReady(0), "lock 0 reads ready");
-
-        vm.prank(OWNER);
-        gate.recordAttestation(OWNER, 1e6, block.timestamp, keccak256("stated settlement"));
-        require(gate.attestationCount() == 1, "attestation was not recorded");
-        require(gate.circleSettled(), "the stated settlement does not read settled");
+        require(token.totalSupply() == ONE_UNIT, "the supply read changed");
 
         vm.prank(OWNER);
         vm.expectRevert(CircleMintSettlementGate.AboveCap.selector);
         gate.recordAttestation(OWNER, 2000e6, block.timestamp, keccak256("above cap"));
+
+        vm.prank(OWNER);
+        gate.recordAttestation(OWNER, 1, block.timestamp, keccak256("stated settlement"));
+        require(gate.attestationCount() == 1, "attestation was not recorded");
+        require(gate.circleSettled(), "the stated settlement does not read settled");
 
         vm.prank(address(0xBEEF));
         vm.expectRevert(CircleMintSettlementGate.NotOwner.selector);
@@ -244,6 +248,5 @@ contract FreshLockForkTest {
 
         uint256 lockId = _lock(vault, impl, 9332, 0);
         require(gate.gatesReady(lockId) == layer.lockConfirmed(lockId), "gate summary differs");
-        require(token.totalSupply() == 1324975000000000000, "supply read changed");
     }
 }
