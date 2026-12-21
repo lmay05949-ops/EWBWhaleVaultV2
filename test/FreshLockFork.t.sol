@@ -288,7 +288,9 @@ contract FreshLockForkTest {
 
         vm.prank(OWNER);
         IUsdcApprove(USDC).approve(address(bridge), 1000e6);
-        bridge.finance(lockId, OWNER, 1000000);
+        // The borrower is a different address from the funding wallet: the
+        // bridge checks the borrower's balance rose by the principal.
+        bridge.finance(lockId, address(0xBEEF), 1000000);
 
         require(bridge.outstandingDebt(lockId) > 0, "no debt was recorded");
         require(layer.lockConfirmed(lockId), "the lock stopped reading confirmed");
