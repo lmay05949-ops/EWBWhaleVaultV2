@@ -95,7 +95,7 @@ atomic. Source files: `contracts/EWBTokenBoundAccount.sol`,
 
 | Creation | Constructor args |
 | --- | --- |
-| `UsdcEscrowLeg()` | none |
+| `UsdcEscrowLeg()` | none. Then, once `AtomicErc6551Token` exists, `setBackingToken(AtomicErc6551Token)` (owner-only, one-time) — required before any release (`release` reverts `BackingTokenNotSet` until then); a release can only take USDC above the Atomic reserve (`reserveUsdc()` = the token's whole supply at 1 unit = 1 USDC, rounded up; `ReserveProtected` otherwise) |
 | `AtomicErc6551Token(string,string,address)` | owner-supplied name, symbol; backingAddress = the `UsdcEscrowLeg` address |
 | `SelectiveLayerPull(address,address,address,address,address,uint256,uint256)` | (AtomicErc6551Token, EWBWhaleVaultLifecycle, EWBFloorOracleFresh, bridge = `address(0)` since borrowing is deferred, UsdcEscrowLeg, maxPerCallUnits, maxPerLockUnits — owner-set) |
 | `ForkUsdcGorilla(string,string,address,address,address,uint256)` | owner-supplied name, symbol; (escrow = UsdcEscrowLeg, layer = SelectiveLayerPull, atomic = AtomicErc6551Token, lockId = a confirmed lock of the vault) |
@@ -175,5 +175,11 @@ A4; neither is in a deployment-only authorisation.
 - `SelectiveLayerPull.MAX_TRANCHES = 3`; the lifecycle vault answers
   `lockLiquidated`; `AtomicErc6551Token` and `ForkUsdcGorilla` are 1:1
   USDC-backed at the escrow and do not themselves enforce deed liquidation.
-- Escrow release (`UsdcEscrowLeg.release`) is owner-only to `OWNER` and is not
-  gated by the lock, the term or any debt.
+- Escrow release (`UsdcEscrowLeg.release`) is owner-only to `OWNER`, and a
+  release cannot drop the escrow below the Atomic token's reserve: after the
+  one-time `setBackingToken(AtomicErc6551Token)`, `release` reverts
+  `ReserveProtected` if the remaining USDC would be below `reserveUsdc()`
+  (the token's `totalSupply()` at 1 unit = 1 USDC, rounded up); only the
+  surplus above the reserve can leave. Before the link, a release reverts
+  `BackingTokenNotSet`. The escrow reads no lock, term or bridge debt; the
+  reserve is what it protects.

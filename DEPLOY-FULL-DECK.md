@@ -80,7 +80,9 @@ is a call. Verify each contract on Etherscan after it deploys.
   `ForkUsdcGorilla`, `CircleMintSettlementGate`) is agreed but has no deploy
   steps in this deck yet; its source check is in `ATOMIC-ROUTE-VERIFICATION.md`
   — three slices allowed, `lockLiquidated` answered, native ETH collateral,
-  escrow release not gated by the lock, no deployments yet. Its constructors
+  escrow release reserve-protected (owner-only `setBackingToken` link once;
+  `release` cannot drop below `reserveUsdc()`, the Atomic supply), no
+  deployments yet. Its constructors
   enforce two prerequisites a deployment-only scope excludes: the escrow must
   hold non-zero USDC before `AtomicErc6551Token` / `ForkUsdcGorilla`
   (`ZeroSupply` / `ZeroAmount` at zero; the Atomic supply is fixed from that

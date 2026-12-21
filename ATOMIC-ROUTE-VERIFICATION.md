@@ -82,6 +82,13 @@ USDC escrow leg (`UsdcEscrowLeg`) and the selective layer
 6. **730-day term with capped maturity**: `LOCK_TERM = 730 days`,
    `MAX_LOCK_TERM = 1,095 days`; bridge `dueAt` capped at `expiresAt`; the
    deploy script's `LOCK_TERM_SECONDS` is 730 days.
+7. **Reserve-protected escrow release**: `UsdcEscrowLeg` now links once to
+   the Atomic token (`setBackingToken`, owner-only; a release reverts
+   `BackingTokenNotSet` until then) and reads `reserveUsdc()` from the
+   token's `totalSupply()` (rounded up at 1 unit = 1 USDC); `release` reverts
+   `ReserveProtected` if the remaining USDC would fall below that reserve.
+   Only the surplus above the reserve can be released, so the USDC backing
+   the outstanding tokens cannot be withdrawn.
 
 ## 4. The $1,000,000 allocation
 
@@ -132,10 +139,15 @@ split (the 200,000 USDC default is insufficient); it is owner-set on the bridge
 - **Compiler.** solc 0.8.19, optimizer 200, `evm_version = paris`, `via_ir =
   false` (solc 0.8.19 supports up to Paris; Cancun needs 0.8.24). The
   manifest's bytecode hashes predate the fix and the current sources.
-- **Escrow release is not gated.** `UsdcEscrowLeg.release` is owner-only and
-  pays only to `OWNER`, but it is not gated by the lock, the term or any debt:
-  the owner can empty the escrow at any time, which makes the atomic token's
-  transfers revert `BackingShort` and the layer's pull revert `PegShort`.
+- **Escrow release is reserve-protected, not lock-gated.** `UsdcEscrowLeg.release`
+  is owner-only to `OWNER` and reverts `ReserveProtected` when the remaining
+  USDC would fall below the Atomic token's reserve (`reserveUsdc()`, from the
+  token's `totalSupply()`); the link must be set first (`setBackingToken`,
+  one-time by the owner; release reverts `BackingTokenNotSet` before it). The
+  escrow itself reads no lock, term or bridge debt — the reserve is what it
+  protects. Its reserve must be established by a USDC transfer to the escrow
+  before `AtomicErc6551Token` is deployed (the token fixes its supply from
+  that read).
 - **One gate lock, not three.** `ForkUsdcGorilla` is constructed with one
   `lockId` and reads `lockConfirmed` on that one lock for its own transfers.
 - **Fork proof is against the legacy vault.** `FreshLockForkTest` deploys

@@ -45,9 +45,16 @@ go-live follow successful verification; they never precede it.**
   immediately spendable ETH), and USDC (in the escrow) are distinct assets:
   the account ETH is not USDC; the recorded face is neither; the USDC credit
   is not the account ETH. No token is wrapped, held or read on this route.
-- **Leg B — the USDC.** USDC `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`
-  held in the escrow contract (`UsdcEscrowLeg`), read live before any release
-  (`balanceOf(escrow) * 1e12 >= totalSupply`).
+- **Leg B — the USDC, reserve-protected.** USDC
+  `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` held in the escrow contract
+  (`UsdcEscrowLeg`), read live before any release (`balanceOf(escrow) * 1e12 >=
+  totalSupply`). The escrow is linked once to the Atomic token by the owner
+  (`setBackingToken`, one-time); before that link a release reverts
+  `BackingTokenNotSet`. From the link, `release` reverts `ReserveProtected`
+  if the remaining USDC would fall below the Atomic token's reserve — the
+  token's whole supply at 1 unit = 1 USDC, rounded up — so the backing USDC
+  cannot be withdrawn while the tokens it backs are outstanding; only the
+  surplus above the reserve can leave, and only to `0xc82A…46cf`.
 - **The circle credit.** A credit line with Circle Mint in **USDC only** — no
   token debt — issued on the USDC escrow, not on a wallet balance or an
   off-chain promise. No Circle funding is claimed until a USDC transfer from
@@ -101,11 +108,15 @@ figures assume actual eligible collateral and available funding.
   and above the recorded lien; a claim is paid only to the agreed owner wallet
   `0xc82A…46cf`. Any surplus remains in the account for the borrower / holder
   and is never swept by the claim.
-- **Atomic USDC reserves stay segregated.** The USDC in the escrow is the
-  Atomic token's 1:1 reserve and is not available for unrelated debt recovery;
-  only the deed's lien is enforced for the credit. A write-off is recorded as
-  written-off USDC, apart from repaid USDC: recorded zero outstanding debt
-  does not itself establish that Circle received payment.
+- **Atomic USDC reserves stay segregated — enforced in the escrow source.**
+  The USDC in the escrow is the Atomic token's 1:1 reserve and is not
+  available for unrelated debt recovery: `UsdcEscrowLeg.release` is owner-only,
+  pays only `0xc82A…46cf`, and reverts `ReserveProtected` if the remaining
+  USDC would fall below the Atomic token's reserve (`reserveUsdc()` reads the
+  token's `totalSupply()`); only the surplus above the reserve can be
+  released. Only the deed's lien is enforced for the credit. A write-off is
+  recorded as written-off USDC, apart from repaid USDC: recorded zero
+  outstanding debt does not itself establish that Circle received payment.
 - **365/730-day release without borrowing — fixed in the lifecycle source.**
   `unlockMintingRights` accepts a `Bound` right that was never financed once
   the term has run: no loan is required, no debt may stand on the bridge, the

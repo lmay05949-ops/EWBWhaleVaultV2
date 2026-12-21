@@ -362,9 +362,12 @@ contract FreshLockForkTest {
         // Only the surplus (1 base unit) can be released: the escrow then
         // reads short of the layer token's supply and the transfer is refused,
         // while the Atomic reserve itself stays.
+        // One extra base unit above the Atomic reserve gave the escrow a
+        // releasable surplus; the reserve is the Atomic supply in USDC base
+        // units (1e12 slice units / 1e12 = 1 base unit).
         address escrow = layer.usdcEscrow();
         require(
-            UsdcEscrowLeg(escrow).reserveUsdc() == ONE_UNIT, "reserve is not the Atomic supply"
+            UsdcEscrowLeg(escrow).reserveUsdc() == 1, "reserve is not the Atomic supply"
         );
         vm.prank(OWNER);
         UsdcEscrowLeg(escrow).release(1);
