@@ -83,14 +83,19 @@ contract SelectiveLayerPullForkTest {
         vm.prank(OWNER);
         token = new AtomicErc6551Token("EWB Atomic 6551", "EWBA6551", OWNER);
 
+        // The caps are read before the prank: the staticcalls would otherwise
+        // consume it and the layer's constructor would see the test contract.
+        uint256 perCall = token.totalSupply() / 4;
+        uint256 perLock = token.totalSupply() / 2;
+
         vm.prank(OWNER);
         layer = new SelectiveLayerPull(
             address(token),
             VERIFIED_VAULT,
             oracle,
             address(0), // bridge not wired in this proof; no bridge read is claimed
-            token.totalSupply() / 4,
-            token.totalSupply() / 2
+            perCall,
+            perLock
         );
     }
 
