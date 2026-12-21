@@ -325,6 +325,105 @@ contract EWBLifecycleTest {
         require(!vault.isMintingRightLocked(4283), "token freed");
     }
 
+    // A bound right that is never borrowed can still be released after the
+    // 365-day term: no loan, no debt, its own WETH in place and its lien
+    // released (the vault may release the lien while Bound).
+    function testBoundLockUnlocksAfter365DaysWithoutBorrowing() public {
+        uint256 lockId = _reserveBind(5283, 1, 0);
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Bound, "bound");
+        require(bridge.outstandingDebt(lockId) == 0, "a loan was recorded");
+        address account = vault.tokenAccount(5283);
+
+        vm.prank(OWNER);
+        EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
+
+        // Before 365 days the bound right cannot be unlocked, borrowed or not.
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotElapsed.selector);
+        vault.unlockMintingRights(lockId);
+
+        // After 365 days the lien still blocks it until the vault releases it.
+        vm.warp(NOW + LOCK_TERM);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LienStillSet.selector);
+        vault.unlockMintingRights(lockId);
+
+        vm.prank(OWNER);
+        vault.releaseAccountLien(lockId);
+        require(
+            EWBTokenBoundAccount(payable(account)).lienWETH() == 0,
+            "the lien was not released while bound"
+        );
+
+        vm.prank(OWNER);
+        vault.unlockMintingRights(lockId);
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Unlocked, "unlocked");
+        require(!vault.isMintingRightLocked(5283), "token freed");
+        require(vault.totalLockedFaceETH() == 0, "face released");
+        require(LifeMockWETH(WETH).balanceOf(account) == 22 ether, "the backing moved");
+    }
+
+    // The vault cannot release the WETH lien while a secured obligation
+    // remains: refused while Financed and while Defaulted; allowed after
+    // full repayment and while Bound (never borrowed).
+    function testAccountLienReleaseRefusedWhileObligationsStand() public {
+        uint256 lockId = _reserveBind(5920, 1, 0);
+        uint256 secondLock = _reserveBind(5921, 1, 0);
+        address account = vault.tokenAccount(5920);
+        address secondAccount = vault.tokenAccount(5921);
+
+        vm.prank(OWNER);
+        EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
+        vm.prank(OWNER);
+        EWBTokenBoundAccount(payable(secondAccount)).setLien(address(vault), 22 ether);
+
+        uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
+        bridge.finance(secondLock, BORROWER, 10_000e6);
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed, "financed");
+        require(vault.stateOf(secondLock) == EWBWhaleVaultLifecycle.State.Financed, "second financed");
+
+        // While Financed the lien cannot be released early.
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
+        vault.releaseAccountLien(lockId);
+        require(
+            EWBTokenBoundAccount(payable(account)).lienWETH() == 22 ether,
+            "the lien dropped while financed"
+        );
+
+        // Repay the first loan in full: no secured obligation remains, so the
+        // vault may release that lien, and only that one.
+        _payBridge(10_000e6);
+        vm.prank(BORROWER);
+        bridge.repay(loanId, 10_000e6);
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Repaid, "repaid");
+
+        vm.prank(OWNER);
+        vault.releaseAccountLien(lockId);
+        require(
+            EWBTokenBoundAccount(payable(account)).lienWETH() == 0,
+            "the lien was not released after repay"
+        );
+        require(
+            EWBTokenBoundAccount(payable(secondAccount)).lienWETH() == 22 ether,
+            "the second lien was cleared by the first release"
+        );
+
+        // An overdue defaulted loan keeps its lien while the claim stands.
+        vm.warp(NOW + LOCK_TERM + 1);
+        vm.prank(OWNER);
+        vault.recordDefault(secondLock);
+        require(vault.stateOf(secondLock) == EWBWhaleVaultLifecycle.State.Defaulted, "defaulted");
+
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
+        vault.releaseAccountLien(secondLock);
+        require(
+            EWBTokenBoundAccount(payable(secondAccount)).lienWETH() == 22 ether,
+            "the lien dropped while defaulted"
+        );
+    }
+
     function testFinanceRefusesDueBeyondCollateralExpiry() public {
         uint256 lockId = _reserveBind(5919, 0, 0);
         vm.warp(NOW + 1 days);

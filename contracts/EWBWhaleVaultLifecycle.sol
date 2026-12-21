@@ -18,11 +18,14 @@ interface IEWBCreditBridgeFinance {
 ///      2. Bound      — the actual NFT, its ERC-6551 account, the account's
 ///                      own WETH and the oracle floor are verified; the
 ///                      365-day clock starts (expiresAt = boundAt + LOCK_TERM).
+///                      A bound right that is never borrowed unlocks after
+///                      those 365 days with no debt and its WETH in place.
 ///      3. Financed   — the bridge reported a loan; dueAt <= expiresAt.
 ///      4. Repaid     — principal fully repaid (no write-off counted as
 ///                      repayment); unlock only once 365 days have elapsed.
 ///         Defaulted  — overdue and unpaid; or Resolved after debt resolved.
-///      5. Unlocked   — only after 365 days AND debt resolved.
+///      5. Unlocked   — only after 365 days AND debt resolved; a Bound
+///                      right reaches it with no loan at all.
 ///
 ///      Accounting is kept apart and never inferred: principalUsdc, accruedUsdc,
 ///      repaidUsdc, recoveredUsdc, writtenOffUsdc, excessUsdc and claimUsdc
@@ -50,9 +53,13 @@ interface IEWBCreditBridgeFinance {
 ///      release collateral; it only changes who controls the token-bound
 ///      account. At binding the account's WETH is checked (its own, not
 ///      pooled); the account implementation's lien keeps that WETH in place
-///      while a debt stands. On unlock after Repaid the account must still
-///      hold its WETH (BackingMoved otherwise); after Resolved the account's
-///      lien must be released first (LienStillSet otherwise).
+///      while a debt stands. The vault releases the lien only while no
+///      secured obligation remains — Bound (never borrowed), Repaid or
+///      Resolved — and refuses while Financed or Defaulted, so the owner
+///      cannot clear the lender's lien early. On unlock the account's lien
+///      must already be released (LienStillSet otherwise); after Bound or
+///      Repaid the account must still hold its own WETH (BackingMoved
+///      otherwise).
 interface IEWBFloorOracleTieredLifecycle {
     function getTierFloorETH(uint8 tier) external view returns (uint256);
     function getETHUSDPrice() external view returns (uint256);
@@ -684,11 +691,18 @@ contract EWBWhaleVaultLifecycle {
     }
 
     /// @notice Release the account's lien before the right is unlocked (the
-    ///         repayment path). Owner-only; refused when no lien is set.
+    ///         repayment path, the no-borrowing path after the 365-day term,
+    ///         or the resolved path). Owner-only; refused when no lien is
+    ///         set, and refused while a secured obligation remains (Financed
+    ///         or Defaulted), so the lender's lien cannot be cleared early.
     function releaseAccountLien(uint256 lockId) external onlyOwner {
         Lock storage lock = _locks[lockId];
         if (lock.account == address(0)) revert LockNotInState(lockId, uint8(lock.state));
         if (IAccountLienLifecycle(lock.account).lienWETH() == 0) revert LienNotSet();
+        State state = lock.state;
+        if (state != State.Bound && state != State.Repaid && state != State.Resolved) {
+            revert LockNotInState(lockId, uint8(state));
+        }
         IAccountLienLifecycle(lock.account).releaseLien();
         emit AccountLienReleased(lockId);
     }
@@ -709,18 +723,22 @@ contract EWBWhaleVaultLifecycle {
         emit AccountLienClaimed(lockId, to, value);
     }
 
-    // ── Unlock: Repaid/Resolved + 365 days + no debt ──────────────────
+    // ── Unlock: Bound/Repaid/Resolved + 365 days + no debt ─────────────
 
     /// @notice Unlock a right. Refused before 365 days after binding even if
-    ///         repaid; refused while the state is not Repaid or Resolved;
-    ///         refused while the bridge records debt; after Repaid the
-    ///         account must still hold its own WETH; after Resolved the
-    ///         account's lien must be released. A transfer of the NFT never
-    ///         matters here — the lock follows the token ID.
+    ///         repaid or never borrowed; refused in Reserved, Financed,
+    ///         Defaulted or already Unlocked; refused while the bridge
+    ///         records debt; refused while the account's lien is still set.
+    ///         A Bound right that was never borrowed needs no loan to reach
+    ///         this once the 365 days have run. After Bound or Repaid the
+    ///         account must still hold its own WETH (BackingMoved otherwise).
+    ///         A transfer of the NFT never matters here — the lock follows
+    ///         the token ID.
     function unlockMintingRights(uint256 lockId) external onlyOwner nonReentrant {
         Lock storage lock = _locks[lockId];
-        if (lock.state != State.Repaid && lock.state != State.Resolved) {
-            revert LockNotInState(lockId, uint8(lock.state));
+        State state = lock.state;
+        if (state != State.Bound && state != State.Repaid && state != State.Resolved) {
+            revert LockNotInState(lockId, uint8(state));
         }
         if (block.timestamp < lock.expiresAt) revert LockNotElapsed(lock.expiresAt);
         _requireNoBridgeDebt(lockId);
@@ -728,7 +746,7 @@ contract EWBWhaleVaultLifecycle {
         uint256 face = lock.faceValueETH;
         address account = lock.account;
         if (IAccountLienLifecycle(account).lienWETH() != 0) revert LienStillSet();
-        if (lock.state == State.Repaid) {
+        if (state == State.Bound || state == State.Repaid) {
             uint256 backing = IERC20Lifecycle(WETH).balanceOf(account);
             if (backing < face) revert BackingMoved(backing, face);
         }

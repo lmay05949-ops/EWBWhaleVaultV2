@@ -3,9 +3,7 @@
 Read-only design and specification. Nothing here is compiled, deployed, signed,
 broadcast or funded; no Circle funds are claimed. Anything not read is
 `Unavailable`, never 0. Signing route: Etherscan sign only (hellonode.net is
-stale). Aave stays out: E-Mode 0, section-6c cap `855162000` (855.162 USDC) to
-`0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D`, `EWBCreditBridge` and
-AAVE / CRO / PERP / L1T / L2T / L3T untouched.
+stale). `EWBCreditBridge` stays outside.
 
 Designated settlement and beneficiary address: `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`
 (the owner wallet; the same constant `OWNER` in every contract here).
@@ -133,7 +131,7 @@ struct Attestation {
 | `circleSettled(uint256 amountUsdc)` | the attestation, the read USDC balance and the recorded reference | true only when the attestation is active, the recipient is `0xc82A…46cf`, and the live balance covers the amount |
 | `gatesReady(uint256 lockId)` | `SelectiveLayerPull.lockConfirmed(lockId)` and `EWBCreditBridge.outstandingDebt(lockId)` | a read-only summary: a failed read reverts as its own reason; the page prints `Unavailable`, never true |
 
-- No function writes USDC, no function calls Circle, no function calls Aave.
+- No function writes USDC and no function calls Circle.
 - A settlement that Circle has not actually made on-chain may be **stated** by
   an attestation, and the page must print it as stated, with the block of the
   read beside it.
@@ -200,8 +198,7 @@ the layer's construction.
 - No Circle account, API key or webhook exists yet.
 - No USDC has moved; the 1.324975 USDC at the settlement address is the only
   USDC read, and it is not a Circle funding.
-- Aave, E-Mode 0, the section-6c cap and every layer token stay out of this
-  layer.
+- Every layer token stays out of this layer.
 
 
 ---
@@ -212,13 +209,15 @@ the layer's construction.
 
 - The arrangement is a **credit line with Circle Mint**, in USD, drawn against
   the project's own stack.
-- **Backed by the owner's stack:** the two 315 ETH locks (each inside its
-  token's ERC-6551 account), the atomic ERC-20 slices, the L1T / L2T / L3T
-  holdings and the owner wallet `0xc82A…46cf` itself. Nothing outside that
-  stack — no third party, no pool, no Aave position — backs the line.
+- **Backed by the owner's stack:** the three fresh rights — 22 ETH, 315 ETH and
+  315 ETH face (652 ETH combined; 636 and 640 excluded; the 630 ETH on the V2
+  clone is a separate record) — each inside its own token's ERC-6551 account, the
+  atomic ERC-20 slices, the L1T / L2T / L3T holdings and the owner wallet
+  `0xc82A…46cf` itself. Nothing outside that stack — no third party, no pool —
+  backs the line.
 - Two-sided escrow: leg A is the confirmed lock inside its ERC-6551 account
-  (`lockConfirmed(lockId)` true, oracle within ±5 % of the 315 ETH face, 636
-  and 640 excluded); leg B is the USDC held in `UsdcEscrowLeg`, which also
+  (`lockConfirmed(lockId)` true, oracle within ±5 % of that right's own face,
+  636 and 640 excluded); leg B is the USDC held in `UsdcEscrowLeg`, which also
   reads as the atomic token's backing address
   (`USDC.balanceOf(escrow) * 1e12 >= totalSupply`). `SelectiveLayerPull.pull`
   reads both and refuses if either is short.

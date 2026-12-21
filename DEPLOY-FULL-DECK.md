@@ -50,9 +50,15 @@ is a call. Verify each contract on Etherscan after it deploys.
   table and bytecode hashes need regenerating from one build commit.
 - Wallet balance must be re-read live: the recorded 0.000193 ETH was short of
   the 0.000558 ETH four-contract creation cost.
-- Two lifecycle issues to fix before collateral is committed: a lock without
-  borrowing cannot follow the unlock path after 365 days; the owner can release
-  the WETH lien early.
+- Lifecycle safeguards fixed in source on `ring-fence-777` (the fork run has
+  not re-verified them yet): a Bound right that is never borrowed unlocks
+  after 365 days (`unlockMintingRights`), and the account lien can only be
+  released while no secured obligation remains (Bound, Repaid or Resolved).
+- The lock-up agreement is corrected: one V1 vault and exactly three fresh
+  rights (22 / 315 / 315 ETH, 652 ETH face), the 652 ETH backing target
+  segregated per account, the 630 ETH two-lock clone record kept apart, 636
+  and 640 excluded, the three assets kept distinct. Circle terms still open:
+  APR, funding address, guardian.
 - Owner decisions: 315 / 22 ETH floor valuation evidence, guardian, the 730-day
   extension ceiling, the funding address.
 - Tests passed (141/141 plus the fork suites) are not an independent audit.
