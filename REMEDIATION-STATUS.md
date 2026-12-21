@@ -9,24 +9,39 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
-- Verified code commit: **`10f311c`** on `main` (the helper-split deploy
+- Verified code commit: **`b2bca7a`** on `main` (the gate fixes): Forge
+  **138/138** (11 suites, 0 failed, 0 skipped), job `156514513801`, fork
+  block 26676064; preflight job `156514513287`, block **26676064**,
+  timestamp **1797823643**, 0 failures, dry run `SIMULATION COMPLETE`
+  (estimated script gas 12,812,101, required 0.00116108922210642 ETH; max fee
+  0.09062442 gwei); predicted addresses unchanged (`0xCe3f…f0FC`,
+  `0xFa12…22D6`, `0xD0f2…6288`, `0xb84F…0C99`). Creation-bytecode hashes at
+  this commit: `EWBTokenBoundAccount` `d5e91c73…1f449` (5,250 bytes),
+  `EWBFloorOracleFresh` `fb11d2a5…8427f` (4,194 bytes),
+  `EWBWhaleVaultLifecycle` `4b359eba…940c8c` (18,130 bytes),
+  `EWBCreditBridge` `5e40539d…63fa6` (14,416 bytes),
+  `EWBBackingVerifier` `c23ed148…cff1b` (3,140 bytes). This run's preflight
+  printed `EWBWhaleVaultLifecycle deployment gas estimate = Unavailable`
+  and `deployer ETH cover = Unavailable` because `cast abi-encode` refused
+  the recorded predicted account implementation address (a mismatch in its
+  checksum) and the constructor encoding came back empty; the preflight now
+  lowercases both constructor arguments and reports the encoding when it is
+  still empty. Pending that one preflight fix; nothing newer is verified
+  yet.
+- Earlier verified code commit: **`10f311c`** on `main` (the helper-split deploy
   script, now compiling): Forge **126/126** (10 suites, 0 failed, 0 skipped),
   job `156508530031`, fork block 26675985; preflight job `156508530798`,
   block **26675985**, timestamp **1797822695**, 0 failures, dry run
-  `SIMULATION COMPLETE` with the predicted addresses unchanged (`0xCe3f…f0FC`,
-  `0xFa12…22D6`, `0xD0f2…6288`, `0xb84F…0C99`), script gas 12,812,101,
-  required 0.001596296408695668 ETH, Foundry 1.11.0; creation-bytecode
-  hashes: `EWBTokenBoundAccount` `d5e91c73…1f449`, `EWBFloorOracleFresh`
-  `fb11d2a5…8427f`, `EWBCreditBridge` `5e40539d…63fa6`. Forge on `b62e125`
-  (the gate commit) compiled and its preflight passed (job `156512843438`),
-  but its 12 new gate tests failed on `expectRevert(bytes4)` semantics
-  (`[FAIL: … != custom error …]`), now switched to `expectPartialRevert`;
-  the term rules now take their values as arguments (`_validateTermsWith`)
-  so the tests mutate no environment variables, and the two reads
-  (`isContext`, tier floors) are covered in `test/DeployFreshGate.t.sol`.
-  Awaiting the CI run for this fix; nothing newer is verified yet.
-- Pending verification (unverified, latest): the deploy-script gate fixes on
-  top of `10f311c`: (1) the administrator check is never bypassed —
+  `SIMULATION COMPLETE` with the predicted addresses unchanged, script gas
+  12,812,101, required 0.001596296408695668 ETH, Foundry 1.11.0. Forge on
+  `b62e125` (the first gate commit) compiled and its preflight passed (job
+  `156512843438`), but its 12 new gate tests failed on `expectRevert(bytes4)`
+  semantics, now switched to `expectPartialRevert`; the term rules now take
+  their values as arguments (`_validateTermsWith`) so the tests mutate no
+  environment variables.
+- Deploy-script gate fixes (verified at **`b2bca7a`** above; the preflight
+  lowercase fix is the one part still pending): on top of `10f311c`:
+  (1) the administrator check is never bypassed —
   `EWB_SIMULATE_FUND` only funds the simulated sender and is refused in a
   broadcast run by reading Foundry's `isContext(ScriptBroadcast)`
   (`SimulationFlagDuringBroadcast`; if the context cannot be read the run
@@ -43,8 +58,7 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
   per-lock cap, LTV and deviation bounds). The preflight now reads
   `vault.LOCK_TERM()` and compares it with the bridge term;
   `DEPLOYMENT-MANIFEST.md` §6 records that the run is not atomic and each
-  hash and address must be recorded. Not yet verified: no CI result has
-  reported for these changes. `10f311c` itself splits `DeployFresh.run` into
+  hash and address must be recorded. `10f311c` itself splits `DeployFresh.run` into
   private helpers so the dry-run build no longer hit `Stack too deep` at
   `creditBridge.setOracle(oracle)` (the failure on `140d687`, which first
   switched the script to `EWBWhaleVaultLifecycle`); same deployments, same

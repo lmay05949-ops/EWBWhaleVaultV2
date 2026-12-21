@@ -352,9 +352,21 @@ BRIDGE_CODE=$(forge inspect "contracts/EWBCreditBridge.sol:EWBCreditBridge" byte
 
 ORACLE_ENC=""
 if [[ "$FEED" == 0x* && ${#FEED} -eq 42 ]]; then
-    ORACLE_ENC=$(cast abi-encode "constructor(address)" "$FEED" 2>/dev/null || echo "")
+    ORACLE_ENC=$(cast abi-encode "constructor(address)" "$(printf '%s' "$FEED" | tr 'A-Z' 'a-z')" 2>/dev/null || echo "")
 fi
-VAULT_ENC=$(cast abi-encode "constructor(address,address)" "$ORACLE" "$ACCOUNT_IMPLEMENTATION" 2>/dev/null || echo "")
+# Lowercased arguments: cast refuses a mixed-case address whose checksum does
+# not match, and the recorded predicted account implementation may not.
+VAULT_ARGS_OK=0
+if [[ "$ORACLE" == 0x* && ${#ORACLE} -eq 42 && "$ACCOUNT_IMPLEMENTATION" == 0x* && ${#ACCOUNT_IMPLEMENTATION} -eq 42 ]]; then
+    VAULT_ENC=$(cast abi-encode "constructor(address,address)" "$(printf '%s' "$ORACLE" | tr 'A-Z' 'a-z')" "$(printf '%s' "$ACCOUNT_IMPLEMENTATION" | tr 'A-Z' 'a-z')" 2>/dev/null || echo "")
+    if [[ -n "$VAULT_ENC" && "$VAULT_ENC" == 0x* ]]; then
+        VAULT_ARGS_OK=1
+    fi
+    VAULT_ENC="${VAULT_ENC#0x}"
+fi
+if [[ "$VAULT_ARGS_OK" -ne 1 ]]; then
+    info "EWBWhaleVaultLifecycle constructor encoding = Unavailable (oracle $ORACLE, accountImplementation $ACCOUNT_IMPLEMENTATION)"
+fi
 
 TOTAL_GAS=0
 GAS_KNOWN=1

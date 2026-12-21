@@ -214,7 +214,32 @@ reverts `LinkMismatch`/`TermMismatch` unless `bridge.vault()`,
 
 ## 7. Preflight readings (recorded)
 
-Latest recorded reading — commit **`10f311c`** on `main` (helper-split deploy
+Latest recorded reading — commit **`b2bca7a`** on `main` (gate fixes verified):
+Forge **138/138** (11 suites), job `156514513801`, fork block 26676064;
+preflight job `156514513287`, block **26676064**, timestamp **1797823643**,
+0 failures, dry run `SIMULATION COMPLETE` (script gas 12,812,101, required
+0.00116108922210642 ETH at max fee 0.09062442 gwei). Predicted addresses
+unchanged: `EWBTokenBoundAccount` `0xCe3f…f0FC`, `EWBFloorOracleFresh`
+`0xFa12…22D6`, `EWBWhaleVaultLifecycle` `0xD0f2…6288`, `EWBCreditBridge`
+`0xb84F…0C99`. Creation-bytecode hashes:
+`EWBTokenBoundAccount` `d5e91c73a5cd81d1e7cf8b8b1d495328332e142e33d8a974788b076aeab1f449`
+(5,250 bytes), `EWBFloorOracleFresh`
+`fb11d2a5bfa390771484dd588d34746a2f6a767fdacbbbea259a64ec5678427f`
+(4,194 bytes), `EWBWhaleVaultLifecycle`
+`4b359eba8c3e9abf954147e99c433c5f80d36b5541de6100711b2f702d940c8c`
+(18,130 bytes), `EWBCreditBridge`
+`5e40539d566dabdd122e530d524a046685028f34768cd335979946c337863fa6`
+(14,416 bytes), `EWBBackingVerifier`
+`c23ed148fcc29de430265bd8f22f71ba3338fb3dfe1d8cb63311e1b9a71cff1b`
+(3,140 bytes). In this run the preflight printed
+`EWBWhaleVaultLifecycle deployment gas estimate = Unavailable` (the
+constructor encoding came back empty on the recorded predicted account
+implementation address) and therefore `deployer ETH cover = Unavailable`;
+the preflight now lowercases the constructor arguments, and its next run's
+figure is to be recorded here — use the script dry run total (12,812,101
+gas) as the bound until then.
+
+Earlier recorded reading — commit **`10f311c`** on `main` (helper-split deploy
 script, now compiling): Forge **126/126**, job `156508530031` (fork block
 26675985); preflight job `156508530798`, block **26675985**, timestamp
 **1797822695**, 0 failures; the deployment script dry run simulated with
@@ -227,9 +252,9 @@ Estimated script gas 12,812,101; required 0.001596296408695668 ETH (max fee
 0.124592868 gwei, base fee 0.062296425 gwei). Creation-bytecode hashes at
 this commit: `EWBTokenBoundAccount` `d5e91c73…1f449` (5,250 bytes),
 `EWBFloorOracleFresh` `fb11d2a5…8427f` (4,194 bytes),
-`EWBWhaleVaultLifecycle` (see next reading; the preflight package listed
-`EWBWhaleVaultFresh` until the lifecycle vault entry was added),
-`EWBCreditBridge` `5e40539d…63fa6` (14,416 bytes),
+`EWBWhaleVaultLifecycle` `4b359eba…940c8c` (18,130 bytes; recorded at
+`b2bca7a` above — this reading's package listed `EWBWhaleVaultFresh` instead
+of the lifecycle vault), `EWBCreditBridge` `5e40539d…63fa6` (14,416 bytes),
 `EWBBackingVerifier` `c23ed148…cff1b` (3,140 bytes). Foundry 1.11.0.
 
 Earlier recorded reading — job `156313290444`, commit `aa9c999`, Mainnet block
