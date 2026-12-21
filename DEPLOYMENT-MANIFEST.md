@@ -190,6 +190,27 @@ Record the transaction hash, block, status and from/to, then re-read:
 - after each setter: the getter returns the set value (oracle floor, bridge
   vault/oracle/usdc/funding/ltv/cap/term, vault `creditBridge`).
 
+The script is **not atomic**: each of the four deployments and each
+configuration call is its own transaction, and a later revert does not roll
+back earlier ones on Mainnet. Stop at the first failed transaction, record the
+hash and block of every transaction before continuing, and re-read the getters
+above against the addresses actually deployed.
+
+Two gates run before `startBroadcast()` (in `DeployFreshRules`,
+`test/DeployFreshGate.t.sol`):
+
+- the sender must be the administrator `0xc82A…46cf` on every run, simulated
+  or broadcast; `EWB_SIMULATE_FUND=true` only deals the simulated sender
+  1 ETH and is refused in a broadcast run (`SimulationFlagDuringBroadcast`,
+  read from Foundry's `isContext(ScriptBroadcast)`);
+- `EWB_TERM_SECONDS`, when set, must equal `31536000` (365 days), the vault's
+  `LOCK_TERM()`; any other value reverts `InvalidConfig`.
+
+After `vault.setCreditBridge(bridge)` the script reads the links back and
+reverts `LinkMismatch`/`TermMismatch` unless `bridge.vault()`,
+`bridge.whaleVault()` and `vault.creditBridge()` agree and
+`bridge.termSeconds() == vault.LOCK_TERM()`.
+
 ## 7. Preflight readings (recorded)
 
 Read-only preflight job `156313290444`, commit `aa9c999`, Mainnet block

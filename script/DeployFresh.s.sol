@@ -35,9 +35,14 @@ interface VmDeploy {
 ///      forge script script/DeployFresh.s.sol:DeployFresh --rpc-url <RPC_URL> \
 ///        --private-key $KEY --broadcast
 ///
-///      Chain-id is checked (1). The sender must be the agreed administrator
-///      wallet in a real run (the vault and oracle owners are that constant,
-///      and the bridge's owner is its deployer). Environment:
+///      Chain-id is checked (1). The sender is checked against the agreed
+///      administrator wallet on every run, simulated or broadcast: the
+///      EWB_SIMULATE_FUND flag funds the simulated sender for a dry run and
+///      is refused outright in a broadcast run (SimulationFlagDuringBroadcast),
+///      so it is never an authorization bypass. The run is NOT atomic: every
+///      deployment and every configuration call is its own transaction, so a
+///      later revert does not roll back earlier ones — record each hash and
+///      address (DEPLOYMENT-MANIFEST.md §7, runbook). Environment:
 ///      - EWB_ORACLE_FEED        Chainlink ETH/USD feed, default recorded one
 ///      - EWB_FUNDING_ADDRESS    USDC funding address; if unset, skipped and
 ///                               the bridge cannot finance until it is set
@@ -45,15 +50,18 @@ interface VmDeploy {
 ///      - EWB_MAX_DEVIATION_BPS  bridge max deviation, default 500 (5%)
 ///      - EWB_MAX_PER_LOCK_USDC  bridge per-lock cap; REQUIRED, no default
 ///                               (it is an owner-approved lending parameter)
-///      - EWB_TERM_SECONDS       bridge loan term, default 365 days
+///      - EWB_TERM_SECONDS       bridge loan term; must equal the agreed
+///                               LOCK_TERM_SECONDS (365 days), no other value
 ///      - EWB_GUARDIAN_ADDRESS   optional separate emergency guardian; if
 ///                               unset the administrator stays the guardian
 ///                               (owner decision; setGuardian is owner-only)
 ///      - EWB_SIMULATE_FUND      true only for a simulation dry run: deals
-///                               the sender 1 ETH so the dry run can simulate;
-///                               it never masks an unfunded real broadcast.
-contract DeployFresh {
-    VmDeploy private constant vm =
+///                               the sender 1 ETH; refused in a broadcast run
+///
+///      The sender gate and the term validation live in DeployFreshRules so
+///      they are testable on their own (test/DeployFreshGate.t.sol).
+abstract contract DeployFreshRules {
+    VmDeploy internal constant vm =
         VmDeploy(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     uint256 public constant CHAIN_ID = 1;
@@ -62,6 +70,12 @@ contract DeployFresh {
     address public constant CHAINLINK_ETH_USD = 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419;
     uint256 public constant EPIC_FLOOR_ETH = 315 ether;
     uint256 public constant SUPER_RARE_FLOOR_ETH = 22 ether;
+    /// @notice The agreed loan and collateral term: 365 days, the vault's
+    ///         `LOCK_TERM()`. The bridge term must equal it.
+    uint256 public constant LOCK_TERM_SECONDS = 365 days;
+    /// @notice forge-std `VmSafe.ForgeContext.ScriptBroadcast` (the eighth
+    ///         enum entry, zero-based index 7), read by ABI signature.
+    uint8 public constant FORGE_CONTEXT_SCRIPT_BROADCAST = 7;
 
     event Deployed(string name, address addr);
     event Configured(string name, uint256 value);
@@ -69,9 +83,70 @@ contract DeployFresh {
 
     error WrongChain(uint256 chainId);
     error NotAdministrator(address sender);
+    error SimulationFlagDuringBroadcast();
+    error BroadcastContextUnavailable();
+    error LinkMismatch(string field, address actual);
+    error TermMismatch(uint256 bridgeTerm, uint256 vaultTerm);
     error MissingConfig(string name);
     error InvalidConfig(string name, uint256 value);
 
+    function _checkCaller() internal {
+        bool simulation = vm.envOr("EWB_SIMULATE_FUND", false);
+        bool broadcasting = simulation && _isBroadcasting();
+        _requireCaller(simulation, broadcasting);
+    }
+
+    /// @dev The gate itself: the chain must be 1 and the sender must be the
+    ///      administrator on every run. `simulation` only funds the sender,
+    ///      and only outside a broadcast run. Kept separate so the four
+    ///      cases (dry run, broadcast, broadcast + flag, non-admin) are
+    ///      testable in test/DeployFreshGate.t.sol.
+    function _requireCaller(bool simulation, bool broadcasting) internal {
+        if (block.chainid != CHAIN_ID) revert WrongChain(block.chainid);
+        if (msg.sender != ADMIN) revert NotAdministrator(msg.sender);
+        if (simulation) {
+            if (broadcasting) revert SimulationFlagDuringBroadcast();
+            vm.deal(ADMIN, 1 ether);
+        }
+    }
+
+    /// @dev Reads forge-std's `VmSafe.isContext(ForgeContext)` by ABI
+    ///      signature (this script is self-contained, no forge-std). If the
+    ///      cheatcode cannot be read the run reverts instead of assuming
+    ///      "not broadcasting".
+    function _isBroadcasting() internal view returns (bool) {
+        (bool ok, bytes memory data) = address(vm).staticcall(
+            abi.encodeWithSignature("isContext(uint8)", FORGE_CONTEXT_SCRIPT_BROADCAST)
+        );
+        if (!ok || data.length < 32) revert BroadcastContextUnavailable();
+        return abi.decode(data, (bool));
+    }
+
+    // The per-lock cap is a lending parameter the owner approves: it has
+    // no default and must be supplied explicitly. The term is the agreed
+    // 365 days, not any non-zero value. Every term is validated before any
+    // transaction is started.
+    function _validateTerms() internal {
+        if (vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(0)) == 0) {
+            revert MissingConfig("EWB_MAX_PER_LOCK_USDC");
+        }
+        uint256 ltvBps = vm.envOr("EWB_LTV_BPS", uint256(8100));
+        if (ltvBps == 0 || ltvBps > 10000) revert InvalidConfig("EWB_LTV_BPS", ltvBps);
+        uint256 maxDeviationBps = vm.envOr("EWB_MAX_DEVIATION_BPS", uint256(500));
+        if (maxDeviationBps == 0 || maxDeviationBps > 10000) {
+            revert InvalidConfig("EWB_MAX_DEVIATION_BPS", maxDeviationBps);
+        }
+        uint256 termSeconds = vm.envOr("EWB_TERM_SECONDS", LOCK_TERM_SECONDS);
+        if (termSeconds != LOCK_TERM_SECONDS) {
+            revert InvalidConfig("EWB_TERM_SECONDS", termSeconds);
+        }
+    }
+}
+
+/// @title DeployFresh
+/// @notice The four fresh deployments and their owner-only configuration, in
+///         the order of DEPLOYMENT-MANIFEST.md.
+contract DeployFresh is DeployFreshRules {
     function run()
         external
         returns (address accountImplementation, address oracle, address vault, address bridge)
@@ -94,33 +169,6 @@ contract DeployFresh {
         vm.stopBroadcast();
     }
 
-    function _checkCaller() private {
-        if (block.chainid != CHAIN_ID) revert WrongChain(block.chainid);
-        bool simulation = vm.envOr("EWB_SIMULATE_FUND", false);
-        if (simulation) {
-            vm.deal(msg.sender, 1 ether);
-        } else if (msg.sender != ADMIN) {
-            revert NotAdministrator(msg.sender);
-        }
-    }
-
-    // The per-lock cap is a lending parameter the owner approves: it has
-    // no default and must be supplied explicitly. Every term is validated
-    // before any transaction is started.
-    function _validateTerms() private {
-        if (vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(0)) == 0) {
-            revert MissingConfig("EWB_MAX_PER_LOCK_USDC");
-        }
-        uint256 ltvBps = vm.envOr("EWB_LTV_BPS", uint256(8100));
-        if (ltvBps == 0 || ltvBps > 10000) revert InvalidConfig("EWB_LTV_BPS", ltvBps);
-        uint256 maxDeviationBps = vm.envOr("EWB_MAX_DEVIATION_BPS", uint256(500));
-        if (maxDeviationBps == 0 || maxDeviationBps > 10000) {
-            revert InvalidConfig("EWB_MAX_DEVIATION_BPS", maxDeviationBps);
-        }
-        uint256 termSeconds = vm.envOr("EWB_TERM_SECONDS", uint256(365 days));
-        if (termSeconds == 0) revert InvalidConfig("EWB_TERM_SECONDS", termSeconds);
-    }
-
     function _deployAccount() private returns (address accountImplementation) {
         accountImplementation = address(new EWBTokenBoundAccount());
         emit Deployed("EWBTokenBoundAccount", accountImplementation);
@@ -134,6 +182,13 @@ contract DeployFresh {
         emit Configured("tierFloor[0]", EPIC_FLOOR_ETH);
         floorOracle.setTierFloor(1, SUPER_RARE_FLOOR_ETH);
         emit Configured("tierFloor[1]", SUPER_RARE_FLOOR_ETH);
+        // Read the two floors back, as read from the contract.
+        if (floorOracle.getTierFloorETH(0) != EPIC_FLOOR_ETH) {
+            revert InvalidConfig("tierFloor[0]", floorOracle.getTierFloorETH(0));
+        }
+        if (floorOracle.getTierFloorETH(1) != SUPER_RARE_FLOOR_ETH) {
+            revert InvalidConfig("tierFloor[1]", floorOracle.getTierFloorETH(1));
+        }
     }
 
     function _deployVault(address oracle, address accountImplementation)
@@ -184,7 +239,7 @@ contract DeployFresh {
         value = vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(0));
         creditBridge.setMaxPerLockUsdc(value);
         emit Configured("maxPerLockUsdc", value);
-        value = vm.envOr("EWB_TERM_SECONDS", uint256(365 days));
+        value = vm.envOr("EWB_TERM_SECONDS", LOCK_TERM_SECONDS);
         creditBridge.setTermSeconds(value);
         emit Configured("termSeconds", value);
     }
@@ -192,5 +247,28 @@ contract DeployFresh {
     function _linkVault(address vault, address bridge) private {
         EWBWhaleVaultLifecycle(vault).setCreditBridge(bridge);
         emit Configured("vault.creditBridge", uint256(uint160(bridge)));
+        _verifyLinks(vault, bridge);
+    }
+
+    /// @dev Reads back the paired-contract links as configured: `setVault`
+    ///      on the bridge is the back-reference that `setCreditBridge`
+    ///      checked, the bridge's `whaleVault()` points at this vault, the
+    ///      vault records this bridge, and the bridge loan term equals the
+    ///      vault's 365-day `LOCK_TERM()`.
+    function _verifyLinks(address vault, address bridge) private view {
+        if (EWBCreditBridge(bridge).vault() != vault) {
+            revert LinkMismatch("bridge.vault", EWBCreditBridge(bridge).vault());
+        }
+        if (EWBCreditBridge(bridge).whaleVault() != vault) {
+            revert LinkMismatch("bridge.whaleVault", EWBCreditBridge(bridge).whaleVault());
+        }
+        if (EWBWhaleVaultLifecycle(vault).creditBridge() != bridge) {
+            revert LinkMismatch(
+                "vault.creditBridge", EWBWhaleVaultLifecycle(vault).creditBridge()
+            );
+        }
+        uint256 bridgeTerm = EWBCreditBridge(bridge).termSeconds();
+        uint256 vaultTerm = EWBWhaleVaultLifecycle(vault).LOCK_TERM();
+        if (bridgeTerm != vaultTerm) revert TermMismatch(bridgeTerm, vaultTerm);
     }
 }

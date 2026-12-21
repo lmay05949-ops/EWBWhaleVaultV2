@@ -9,6 +9,26 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
+- Pending verification (unverified, latest): the deploy-script gate fixes on
+  top of `10f311c`: (1) the administrator check is never bypassed —
+  `EWB_SIMULATE_FUND` only funds the simulated sender and is refused in a
+  broadcast run by reading Foundry's `isContext(ScriptBroadcast)`
+  (`SimulationFlagDuringBroadcast`; if the context cannot be read the run
+  reverts `BroadcastContextUnavailable`); (2) `EWB_TERM_SECONDS` must equal
+  `LOCK_TERM_SECONDS = 365 days`, no other non-zero value; (3) the oracle
+  tier floors are read back after setting; (4) after
+  `vault.setCreditBridge(bridge)` the script reads the links back
+  (`bridge.vault()`, `bridge.whaleVault()`, `vault.creditBridge()`,
+  `bridge.termSeconds() == vault.LOCK_TERM()`), reverting
+  `LinkMismatch`/`TermMismatch`. The gate and term validation moved to
+  `DeployFreshRules` (inherited by `DeployFresh`) so they are tested on
+  their own in `test/DeployFreshGate.t.sol` (12 tests: sender gate with and
+  without the flag, broadcast cases, wrong chain, 365-day term, required
+  per-lock cap, LTV and deviation bounds). The preflight now reads
+  `vault.LOCK_TERM()` and compares it with the bridge term;
+  `DEPLOYMENT-MANIFEST.md` §6 records that the run is not atomic and each
+  hash and address must be recorded. Not yet verified: no CI result has
+  reported for these changes.
 - Pending verification: **`10f311c`** on `main` splits `DeployFresh.run` into
   private helpers (caller check, term validation, one helper for each
   deployment and each per-term configuration, and the vault back-pointer) so the dry-run build no longer

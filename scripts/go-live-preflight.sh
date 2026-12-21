@@ -28,6 +28,7 @@ EXPECT_MAX_PER_LOCK_USDC="${EXPECT_MAX_PER_LOCK_USDC:-}"
 EXPECT_TERM_SECONDS="${EXPECT_TERM_SECONDS:-}"
 EXPECT_MAX_DEVIATION_BPS="${EXPECT_MAX_DEVIATION_BPS:-}"
 CHECK_TOKEN_IDS="${CHECK_TOKEN_IDS:-}"
+VAULT_LOCK_TERM=""
 
 OLD_VAULT="0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529"
 OLD_BRIDGE="0xb4145e014A8338531f136FE73ECFed0dd452BA57"
@@ -244,6 +245,11 @@ else
         info "vault.MAX_LOCK_FACE_ETH() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'MAX_LOCK_FACE_ETH()(uint256)')")"
         info "vault.SNAPSHOT_MAX_DEV_BPS() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'SNAPSHOT_MAX_DEV_BPS()(uint256)')")"
         info "vault.MAX_LOCK_TERM() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'MAX_LOCK_TERM()(uint256)')")"
+        VAULT_LOCK_TERM=$(word_to_dec "$(read_call "$VAULT_ADDRESS" 'LOCK_TERM()(uint256)')")
+        info "vault.LOCK_TERM() = $VAULT_LOCK_TERM"
+        if [[ "$VAULT_LOCK_TERM" != "Unavailable" && -n "$VAULT_LOCK_TERM" ]]; then
+            check_equal "vault.LOCK_TERM() is the agreed 365 days" "$VAULT_LOCK_TERM" "31536000"
+        fi
         info "vault.guardian() = $(word_to_addr "$(read_call "$VAULT_ADDRESS" 'guardian()(address)')")"
         info "vault accountImplementation() = $(word_to_addr "$(read_call "$VAULT_ADDRESS" 'accountImplementation()(address)')")"
         info "vault EXCLUDED_TOKEN_ID_A() = $(word_to_dec "$(read_call "$VAULT_ADDRESS" 'EXCLUDED_TOKEN_ID_A()(uint256)')")"
@@ -292,6 +298,9 @@ else
         fi
         if [[ -n "$EXPECT_TERM_SECONDS" ]]; then
             check_equal "bridge.termSeconds() matches approved value" "$BRIDGE_TERM" "$EXPECT_TERM_SECONDS"
+        fi
+        if [[ -n "$VAULT_ADDRESS" && -n "$VAULT_LOCK_TERM" && "$VAULT_LOCK_TERM" != "Unavailable" ]]; then
+            check_equal "bridge.termSeconds() equals vault.LOCK_TERM()" "$BRIDGE_TERM" "$VAULT_LOCK_TERM"
         fi
         if [[ -n "$EXPECT_MAX_DEVIATION_BPS" ]]; then
             check_equal "bridge.maxDeviationBps() matches approved value" "$BRIDGE_DEV" "$EXPECT_MAX_DEVIATION_BPS"
