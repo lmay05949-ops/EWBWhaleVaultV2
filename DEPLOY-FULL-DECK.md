@@ -14,7 +14,7 @@ real Mainnet contract is filled from a deployment receipt.
 | 3 | `EWBWhaleVaultLifecycle(oracle, implementation)` | #2 and #1 | creation |
 | 3a | guardian setter | only if a separate guardian | call |
 | 4 | `EWBCreditBridge()` | none | creation |
-| 4a | bridge config: vault, oracle, USDC, funding address, 8,100 LTV, 500 deviation, per-lock USDC cap (owner-set; 200,000 is the deploy-workflow default), 365-day term | owner calls on #4 | calls |
+| 4a | bridge config: vault, oracle, USDC, funding address, 8,100 LTV, 500 deviation, per-lock USDC cap (owner-set; at least 483,128.84 USDC for the $1M allocation — the 200,000 default is insufficient), 730-day term | owner calls on #4 | calls |
 | 4b | vault-to-bridge link | owner call on #3 | call |
 
 Not atomic: a later failure leaves the earlier deployments in place.
@@ -54,25 +54,32 @@ is a call. Verify each contract on Etherscan after it deploys.
 - Wallet balance must be re-read live: the recorded 0.000193 ETH was short of
   the 0.000558 ETH four-contract creation cost.
 - Lifecycle safeguards fixed in source on `ring-fence-777` and run in the
-  Cloud Build preview (17/17 lifecycle, 6/6 fork, 75 total, block 26680172):
-  a Bound right that is never borrowed unlocks after 365 days
-  (`unlockMintingRights`), and the account lien can only be released while
-  no secured obligation remains (Bound, Repaid or Resolved).
+  Cloud Build preview (19/19 lifecycle, 6/6 fork, 77 total, block 26680377):
+  a Bound right that is never borrowed unlocks after the term
+  (`unlockMintingRights`); the account lien can only be released while no
+  secured obligation remains (Bound, Repaid or Resolved); default is recorded
+  only by the wired bridge (`recordDefault` is `onlyBridge`); a claim of the
+  lien pays only `OWNER`, up to the recorded lien and up to the outstanding
+  claim at the oracle price, with the surplus left in the account.
 - Collateral is native ETH: `EWBWhaleVaultLifecycle` reads `account.balance`;
   `EWBTokenBoundAccount` holds `lienETH` on `address(this).balance`. No
   wrapped token is read by the deploy stack.
-- The lock-up agreement is corrected: one V1 vault and exactly three fresh
-  rights (22 / 315 / 315 native ETH, 652 ETH face), the 652 ETH backing
-  target segregated per account, the 630 ETH two-lock clone record kept
-  apart, 636 and 640 excluded, the three assets kept distinct. Circle terms
-  still open: APR, funding address, guardian.
-- Owner decisions: 315 / 22 ETH floor valuation evidence, guardian, the 730-day
-  extension ceiling, the funding address; the initial lock term is 365 days
-  (not 730), and a $1M facility needs a higher per-lock USDC cap than the
-  200,000 default (three locks at that cap give 600,000 USDC).
+- Term: `LOCK_TERM = 730 days`, `MAX_LOCK_TERM = 1,095 days`; the bridge term
+  is 730 days and `finance` caps the maturity at the lock's expiry, so a draw
+  after binding never outlives the collateral.
+- The lock-up agreement is corrected (Option A, default-only enforcement): one
+  V1 vault and exactly three fresh rights (22 / 315 / 315 native ETH, 652 ETH
+  face), the 652 ETH backing target segregated per account, the 630 ETH
+  two-lock clone record kept apart, 636 and 640 excluded, the assets kept
+  distinct. $1,000,000 USDC allocation at 81 % LTV and about $1,893.51/ETH:
+  9332 $483,128.83, 9246 $483,128.83, 8949 $33,742.34. Circle terms still
+  open: APR, funding address, guardian, Circle's acceptance.
+- Owner decisions: 315 / 22 ETH floor valuation evidence, guardian, the
+  extension ceiling, the funding address, agreed recovery costs.
 - The Atomic route (`AtomicErc6551Token`, `UsdcEscrowLeg`, `SelectiveLayerPull`,
   `ForkUsdcGorilla`, `CircleMintSettlementGate`) is agreed but has no deploy
   steps in this deck yet; its source check is in `ATOMIC-ROUTE-VERIFICATION.md`
   — three slices allowed, `lockLiquidated` answered, native ETH collateral,
   escrow release not gated by the lock, no deployments yet.
-- Tests passed (141/141 plus the fork suites) are not an independent audit.
+- Tests passed (19/19 lifecycle, 6/6 fork, 3/3 layer, 49/49 three-right in the
+  preview) are not an independent audit.

@@ -7,15 +7,18 @@ USDC escrow leg (`UsdcEscrowLeg`) and the selective layer
 (`SelectiveLayerPull`), gated on the vault's locks and read by
 `CircleMintSettlementGate`.
 
-## 1. The agreed configuration
+## 1. The agreed configuration — Option A (default-only enforcement)
 
 | Term | Agreed |
 | --- | --- |
 | Route | Atomic Token (`ForkUsdcGorilla`) |
+| Deed rights | 9332, 9246, 8949 |
 | Lock-up | 652 ETH face value |
 | Backing target | 22 + 315 + 315 native ETH, segregated (one ERC-6551 account per right) |
-| Duration | 365 days |
-| Settlement currency | USDC |
+| Initial lock | 730 days |
+| Requested facility | 1,000,000 USDC |
+| Liquidation trigger | verified overdue financing default only (no price trigger) |
+| Settlement currency | USDC only |
 | Beneficiary | `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` |
 | Borrowing | Deferred |
 
@@ -24,7 +27,7 @@ USDC escrow leg (`UsdcEscrowLeg`) and the selective layer
 - **Beneficiary.** `ForkUsdcGorilla` mints its whole fixed supply to `OWNER =
   0xc82A…46cf` (`ForkUsdcGorilla.sol` constructor), `AtomicErc6551Token` mints
   its whole supply to the same `OWNER`, and `UsdcEscrowLeg.release` sends USDC
-  only to `OWNER`. Matches.
+  only to `OWNER`. A claim of the account lien is also paid only to `OWNER`.
 - **Native ETH collateral, USDC settlement.** The vault checks the right's own
   ERC-6551 account against its own face with the native ETH balance
   (`account.balance >= face` in `EWBWhaleVaultLifecycle._bind`); the account
@@ -37,52 +40,78 @@ USDC escrow leg (`UsdcEscrowLeg`) and the selective layer
   every `transfer`/`transferFrom` reverts unless the escrow covers the whole
   supply, the chosen lock reads confirmed and the atomic token's
   `fullyBacked()` is true. `SelectiveLayerPull.pull` re-reads the USDC decimals
-  (must be 6), `fullyBacked()`, the USDC ceiling and the escrow balance. No
-  token debt is opened anywhere on this route; the layer's bridge read is
-  skipped when no bridge is wired (borrowing deferred).
+  (must be 6), `fullyBacked()`, the USDC ceiling and the escrow balance. The
+  escrow USDC is the Atomic reserve and is not used for unrelated debt
+  recovery. No token debt is opened anywhere on this route.
 - **652 ETH face across three fresh rights.** The vault tier table prices tier
   0 at 315 ETH and tier 1 at 22 ETH; 315 + 315 + 22 = 652 ETH. The layer
   checks each recorded token's face from the vault's `calculateFaceValue`
   against that token's own tier floor within 500 bps, refuses 636 and 640, and
   refuses a token that is not locked or has no tier. `SelectiveLayerPull`
   allows **three** slices (`MAX_TRANCHES = 3`).
-- **365 days.** `EWBWhaleVaultLifecycle.LOCK_TERM = 365 days`, fixed at
-  binding (`expiresAt = boundAt + LOCK_TERM`). The layer's gate refuses an
-  expired lock, so slicing stops at 365 days unless the loan is extended
-  within the 730-day ceiling (`MAX_LOCK_TERM`). A Bound right that is never
-  borrowed can be unlocked after 365 days without a loan (after its lien is
-  released); the vault releases that lien only in Bound, Repaid or Resolved.
+- **730-day term, capped maturity.** `LOCK_TERM = 730 days`; `MAX_LOCK_TERM =
+  1,095 days` (365 days of extension room). The bridge's `finance` sets
+  `dueAt = min(now + termSeconds, expiresAt)`, so a financing after binding
+  never outlives the collateral; the vault's `reportFinancing` still refuses
+  `dueAt > expiresAt`. A Bound right that is never borrowed unlocks after the
+  term (after its lien is released); the vault releases that lien only in
+  Bound, Repaid or Resolved.
+- **Option A — default-only enforcement.** The lock becomes `Defaulted` only
+  through the vault's `recordDefault`, which now accepts only the wired bridge
+  (`onlyBridge`: the owner's `markDefault` on the bridge, after `dueAt`, when a
+  claim remains) — the guardian can no longer record a default on its own. No
+  price-based or expiry-based trigger exists.
+- **Recovery limits.** `claimAccountLien` (guardian or bridge, in Defaulted)
+  pays only `OWNER`, only a non-zero value no more than the recorded lien and
+  no more than the outstanding claim valued at the vault's oracle ETH/USD price
+  (a stale read reverts). The account's `claimLien` itself refuses a zero
+  recipient, a zero value or a value above the recorded lien; any ETH above the
+  lien (the surplus) stays in the account for the holder.
 
 ## 3. Mismatches found and fixed in source
 
-1. **Three slices, not two.** `SelectiveLayerPull.MAX_TRANCHES` was 2 with
-   docs naming "the two fresh locks" (630 ETH); a third right reverted
-   `AboveTrancheCount`. Set to 3; the fork test uses three rights (9332 and
-   9246 at 315 ETH, 8949 at 22 ETH: 652 ETH) and refuses a fourth slice.
-2. **`lockLiquidated` missing on the lifecycle vault.** The layer calls it;
-   added a read-only view to `EWBWhaleVaultLifecycle` (true for Defaulted or
+1. **Three slices, not two** (`SelectiveLayerPull.MAX_TRANCHES = 3`; fork test
+   uses 22 / 315 / 315 = 652 ETH and refuses a fourth slice).
+2. **`lockLiquidated` added to the lifecycle vault** (true for Defaulted or
    Resolved).
-3. **Native ETH, not a wrapped token.** The collateral read, the account lien
-   and the lien tests now use native ETH: `EWBWhaleVaultLifecycle` reads
-   `account.balance` and has no token constant or token interface;
-   `EWBTokenBoundAccount` holds `lienETH`, checks `address(this).balance` in
-   `setLien` and `execute`, and has no token constant or token interface. The
-   legacy `EWBWhaleVaultFresh` (tests only) still reads a wrapped token; it is
-   not in the deploy stack.
+3. **Native ETH, not a wrapped token** (vault reads `account.balance`; account
+   lien is `lienETH` on `address(this).balance`).
+4. **Claim limits**: value ≤ lien, value ≤ obligation at the oracle price,
+   recipient = `OWNER` only; surplus stays in the account.
+5. **Bridge-recorded default only**: `recordDefault` is `onlyBridge`.
+6. **730-day term with capped maturity**: `LOCK_TERM = 730 days`,
+   `MAX_LOCK_TERM = 1,095 days`; bridge `dueAt` capped at `expiresAt`; the
+   deploy script's `LOCK_TERM_SECONDS` is 730 days.
 
-## 4. Verified run (Cloud Build preview, source at these commits)
+## 4. The $1,000,000 allocation
 
-- `EWBLifecycleTest` 17 passed, 0 failed, including
-  `testAccountLienKeepsEthForTheLender` (native ETH lien and ETH recovery)
-  and `testBoundLockUnlocksAfter365DaysWithoutBorrowing`.
-- `FreshLockForkTest` 6 passed, 0 failed, including the three-slice
-  `testForkA2CherryPickPull` (652 ETH face).
+At the 81 % LTV and the minimum theoretical reference price of about
+$1,893.51 per ETH:
+
+| Token | ETH face | Proposed USDC allocation |
+| --- | --- | --- |
+| 9332 | 315 | $483,128.83 |
+| 9246 | 315 | $483,128.83 |
+| 8949 | 22 | $33,742.34 |
+| Total | 652 | $1,000,000.00 |
+
+A uniform per-lock ceiling of at least 483,128.84 USDC covers a proportional
+split (the 200,000 USDC default is insufficient); it is owner-set on the bridge
+(`setMaxPerLockUsdc`).
+
+## 5. Verified run (Cloud Build preview, source at these commits)
+
+- `EWBLifecycleTest` 19 passed, 0 failed, including
+  `testAccountLienKeepsEthForTheLender`, `testClaimLimitedToObligationAndOwner`,
+  `testClaimLimitedToRecordedLien`, `testFinanceCapsMaturityAtCollateralExpiry`
+  and `testEarlyUnlockRevertsAndUnlockAfterTerm`.
+- `FreshLockForkTest` 6 passed, 0 failed.
 - `SelectiveLayerPullForkTest` 3 passed, 0 failed.
 - `ThreeRightSharedEscrowTest` 49 passed, 0 failed.
-- Full preview run 75 passed, 0 failed, at fork block 26680172 (latest block,
+- Full preview run 77 passed, 0 failed, at fork block 26680377 (latest block,
   not pinned).
 
-## 5. Still open / still requiring on-chain verification
+## 6. Still open / still requiring on-chain verification
 
 - **Nothing is deployed.** `AtomicErc6551Token`, `UsdcEscrowLeg`,
   `SelectiveLayerPull`, `ForkUsdcGorilla`, `CircleMintSettlementGate` and the
@@ -100,14 +129,12 @@ USDC escrow leg (`UsdcEscrowLeg`) and the selective layer
 - **Fork proof is against the legacy vault.** `FreshLockForkTest` deploys
   `EWBWhaleVaultFresh`, not `EWBWhaleVaultLifecycle`; the debt gate on `pull`
   was wired with `bridge = address(0)`.
-- **Term and facility size are still the earlier figures.** The initial lock
-  term is 365 days (`LOCK_TERM`), with a 730-day extension ceiling — not a
-  730-day initial lock. The per-lock USDC cap is an owner-set value
-  (deploy-workflow default 200,000 USDC per lock): three locks at that cap
-  give 600,000 USDC, below a $1 million facility; a $1M facility needs a
-  higher per-lock cap (or a total facility limit) set on the bridge.
 - **Circle terms.** No APR, no funding address, no guardian and no Circle
-  acceptance; no Circle USDC transfer has been read on chain. The 81 % LTV is
-  the deploy workflow's default (`setLtvBps`).
+  acceptance; no Circle USDC transfer has been read on chain. Circle's
+  published borrowing terms lend and liquidate through third-party protocols;
+  a direct bilateral arrangement needs Circle's separate acceptance. The 81 %
+  LTV is the deploy workflow's default (`setLtvBps`).
+- **Agreed recovery costs** have no contract constant; the claim is capped at
+  the outstanding obligation only.
 
 No signature, deployment, transfer or approval has been made.
