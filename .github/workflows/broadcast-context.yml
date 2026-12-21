@@ -115,10 +115,12 @@ jobs:
           term=$(cast call "$BRIDGE" 'termSeconds()(uint256)' --rpc-url "$LOCAL_RPC")
           lock_term=$(cast call "$VAULT" 'LOCK_TERM()(uint256)' --rpc-url "$LOCAL_RPC")
           echo "bridge.termSeconds() = $term ; vault.LOCK_TERM() = $lock_term"
-          [ "$(cast to-dec "$term")" = "31536000" ] || { echo "FAIL: bridge term != 365 days"; exit 1; }
-          [ "$(cast to-dec "$lock_term")" = "31536000" ] || { echo "FAIL: vault LOCK_TERM != 365 days"; exit 1; }
-          owner=$(cast call "$BRIDGE" 'owner()(address)' --rpc-url "$LOCAL_RPC")
-          vault_owner=$(cast call "$VAULT" 'owner()(address)' --rpc-url "$LOCAL_RPC")
+          term_raw=$(echo "$term" | awk '{print $1}')
+          lock_raw=$(echo "$lock_term" | awk '{print $1}')
+          [ "$(cast to-dec "$term_raw")" = "31536000" ] || { echo "FAIL: bridge term != 365 days"; exit 1; }
+          [ "$(cast to-dec "$lock_raw")" = "31536000" ] || { echo "FAIL: vault LOCK_TERM != 365 days"; exit 1; }
+          owner=$(cast call "$BRIDGE" 'owner()(address)' --rpc-url "$LOCAL_RPC" | awk '{print $1}')
+          vault_owner=$(cast call "$VAULT" 'owner()(address)' --rpc-url "$LOCAL_RPC" | awk '{print $1}')
           echo "bridge.owner() = $owner ; vault.owner() = $vault_owner"
           [ "$(echo "$owner" | tr 'A-Z' 'a-z')" = "$(echo "$ADMIN" | tr 'A-Z' 'a-z')" ] \
             || { echo "FAIL: bridge.owner() != administrator"; exit 1; }
