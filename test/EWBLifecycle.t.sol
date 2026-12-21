@@ -706,7 +706,7 @@ contract EWBLifecycleTest {
         require(!vault.tokenIdLocked(5152), "the token is not locked");
         require(vault.tokenIdToLockId(5152) == 0, "no lock link recorded");
         require(bridge.outstandingDebt(lockId) == 0, "no debt recorded");
-        (uint256[] memory idsAfter,,,,,) = vault.getLock(lockId);
+        (uint256[] memory idsAfter,,,,,,) = vault.getLock(lockId);
         require(idsAfter.length == 0, "the lock holds no token");
     }
 
