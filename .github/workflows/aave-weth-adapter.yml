@@ -1,0 +1,29 @@
+name: WETH adapter verification
+on:
+  push:
+    branches: ['feature/aave-weth-lien-delegation']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Compile
+        run: forge build --use 0.8.19 --evm-version paris --force
+      - name: Adapter tests
+        run: forge test --use 0.8.19 --evm-version paris --match-contract EWBAaveWethReadOnlyAdapterTest -vv
+      - name: Upload adapter artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: weth-read-only-adapter
+          path: out/EWBAaveWethReadOnlyAdapter.sol/EWBAaveWethReadOnlyAdapter.json
+          if-no-files-found: error
