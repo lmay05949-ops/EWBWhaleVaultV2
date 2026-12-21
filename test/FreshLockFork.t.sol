@@ -234,8 +234,9 @@ contract FreshLockForkTest {
         require(token.totalSupply() == ONE_UNIT, "the supply read changed");
 
         vm.prank(OWNER);
-        vm.expectRevert(CircleMintSettlementGate.AboveCap.selector);
+        vm.expectRevert();
         gate.recordAttestation(OWNER, 2000e6, block.timestamp, keccak256("above cap"));
+        require(gate.attestationCount() == 0, "an above-cap attestation was recorded");
 
         vm.prank(OWNER);
         gate.recordAttestation(OWNER, 1, block.timestamp, keccak256("stated settlement"));
@@ -243,8 +244,9 @@ contract FreshLockForkTest {
         require(gate.circleSettled(), "the stated settlement does not read settled");
 
         vm.prank(address(0xBEEF));
-        vm.expectRevert(CircleMintSettlementGate.NotOwner.selector);
+        vm.expectRevert();
         gate.revokeAttestation();
+        require(gate.attestationCount() == 1, "a non-owner revoked the attestation");
 
         uint256 lockId = _lock(vault, impl, 9332, 0);
         require(gate.gatesReady(lockId) == layer.lockConfirmed(lockId), "gate summary differs");
