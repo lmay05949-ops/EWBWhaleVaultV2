@@ -309,3 +309,42 @@ signed.
   with an explicit tip buffer, and a fresh nonce 685 read. Zero Mainnet
   deploys, broadcasts or signatures until then; the off-chain Circle
   address-proof message (§C) remains the only standalone exception.
+
+
+## K. The wallet row: "Atomic Backed USDC"
+
+As the owner names it: the layer token shows in the wallet as **Atomic Backed
+USDC** — the atomic-backed USDC layer in the Coins tab. `name_` and `symbol_`
+are constructor arguments (owner-supplied), so this fixes the name only; the
+ticker is the owner's to choose and none is invented here. Nothing about the
+contract changes: still a non-redeemable layer token, transfers gated by the
+USDC escrow covering the supply and by `lockConfirmed(lockId)`.
+
+
+## L. Ring-fenced from the escrows; the Circle Mint credit is issued on the escrow
+
+As the owner states it, recorded:
+
+- **Ring-fenced from the owner's escrows:** `ForkUsdcGorilla` and
+  `CircleMintSettlementGate` read only three legs — the USDC escrow
+  (`UsdcEscrowLeg`), the lock through `SelectiveLayerPull.lockConfirmed`, and
+  the atomic token through `AtomicErc6551Token.fullyBacked()`. No other escrow
+  of the owner is read, and none is written.
+- **Lock the minting rights:** the lock is the vault's own
+  `lockMintingRights` record (315 ETH per fresh right, each inside its own
+  ERC-6551 account, 636/640 excluded by the vault).
+- **Liquidation rules back:** the vault's liquidation path (`liquidateLock`,
+  a lock past its term or one the credit bridge records debt on) sits behind
+  the lock; the layer reads `lockLiquidated(lockId)` so a liquidated lock no
+  longer confirms.
+- **The Circle Mint credit is issued on the USDC smart-contract escrow:**
+  the credit line is issued against the USDC escrow contract, not against a
+  wallet balance or an off-chain promise; the escrow's live USDC read is what
+  the layer and the token read before anything moves.
+
+Fork run after these changes: **5 passed, 0 failed, 0 skipped**
+(`FreshLockForkTest`, 1.62 s) — A1 lock route, A2 cherry-pick, A3 gate,
+A4 non-zero debt blocks, A5 layer token (supply from the escrow, escrow-short
+refusal, lock-unconfirmed refusal, atomic-backed refusal).
+Commits: `ring-fence-777` `e3c2fef`, harness `adb97f2`; both pushed.
+Still nothing signed, broadcast or deployed.
