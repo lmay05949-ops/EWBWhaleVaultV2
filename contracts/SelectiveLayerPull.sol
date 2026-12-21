@@ -100,6 +100,11 @@ contract SelectiveLayerPull {
     ///         bridge read is made and none is claimed.
     address public immutable bridge;
 
+    /// @notice Leg B of the two-sided escrow: the escrow contract holding
+    ///         the USDC backing. Zero when no leg is wired, in which case no
+    ///         escrow read is made and no escrow is claimed.
+    address public immutable usdcEscrow;
+
     /// @notice Owner-approved caps: one call, and the cumulative total of
     ///         one slice (lockId). Both constructor-set, immutable.
     uint256 public immutable maxPerCallUnits;
@@ -144,6 +149,8 @@ contract SelectiveLayerPull {
     error InsufficientSliceBalance(uint256 lockId, uint256 held, uint256 amountUnits);
     error PegShort(uint256 ceilingUnits, uint256 supplyUnits);
     error PegUnavailable();
+    error UsdcEscrowShort(uint256 escrowUsdc, uint256 supplyUnits);
+    error UsdcEscrowUnavailable();
     error UnexpectedUsdcDecimals(uint8 decimals);
     error OracleNotTiered(address oracle);
     error OracleFloorStale(uint256 setAt, uint256 maxAge);
@@ -184,6 +191,7 @@ contract SelectiveLayerPull {
         address vault_,
         address oracle_,
         address bridge_,
+        address usdcEscrow_,
         uint256 maxPerCallUnits_,
         uint256 maxPerLockUnits_
     ) {
@@ -194,6 +202,9 @@ contract SelectiveLayerPull {
         if (token_.code.length == 0) revert NotAContract(token_);
         if (vault_.code.length == 0) revert NotAContract(vault_);
         if (oracle_.code.length == 0) revert NotAContract(oracle_);
+        if (usdcEscrow_ != address(0) && usdcEscrow_.code.length == 0) {
+            revert NotAContract(usdcEscrow_);
+        }
         if (bridge_ != address(0)) {
             if (bridge_.code.length == 0) revert NotAContract(bridge_);
             if (IEWBCreditBridgeSelective(bridge_).whaleVault() != vault_) {
@@ -220,6 +231,7 @@ contract SelectiveLayerPull {
         vault = vault_;
         oracle = oracle_;
         bridge = bridge_;
+        usdcEscrow = usdcEscrow_;
         maxPerCallUnits = maxPerCallUnits_;
         maxPerLockUnits = maxPerLockUnits_;
     }
@@ -475,6 +487,30 @@ contract SelectiveLayerPull {
         if (!IAtomicTokenSelective(token).fullyBacked() || ceilingUnits < supply) {
             revert PegShort(ceilingUnits, supply);
         }
+        if (usdcEscrow != address(0)) {
+            uint256 escrowUsdc = _escrowUsdc();
+            if (escrowUsdc * UNITS_PER_USDC < supply) {
+                revert UsdcEscrowShort(escrowUsdc, supply);
+            }
+        }
+    }
+
+    /// @notice Leg B, as a read: whether the USDC escrow covers the whole
+    ///         supply (1 unit = 1 USDC). False when no escrow leg is wired —
+    ///         then no escrow is claimed.
+    function usdcEscrowCovered() external view returns (bool) {
+        if (usdcEscrow == address(0)) return false;
+        uint256 supply = IAtomicTokenSelective(token).totalSupply();
+        if (supply == 0) return false;
+        return _escrowUsdc() * UNITS_PER_USDC >= supply;
+    }
+
+    function _escrowUsdc() private view returns (uint256) {
+        (bool ok, bytes memory data) = USDC.staticcall(
+            abi.encodeWithSelector(IERC20Selective.balanceOf.selector, usdcEscrow)
+        );
+        if (!ok || data.length < 32) revert UsdcEscrowUnavailable();
+        return abi.decode(data, (uint256));
     }
 
     function _usdcCeilingUnits() private view returns (uint256) {

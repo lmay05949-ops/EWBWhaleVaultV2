@@ -94,6 +94,7 @@ contract SelectiveLayerPullForkTest {
             VERIFIED_VAULT,
             oracle,
             address(0), // bridge not wired in this proof; no bridge read is claimed
+            address(0), // no escrow leg wired here; no escrow read is claimed
             perCall,
             perLock
         );

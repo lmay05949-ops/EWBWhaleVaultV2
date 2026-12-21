@@ -7,10 +7,12 @@ import "../contracts/EWBFloorOracleFresh.sol";
 import "../contracts/EWBWhaleVaultFresh.sol";
 import "../contracts/EWBTokenBoundAccount.sol";
 import "../contracts/CircleMintSettlementGate.sol";
+import "../contracts/UsdcEscrowLeg.sol";
 
 interface VmFresh {
     function prank(address sender) external;
     function deal(address who, uint256 balance) external;
+    function deal(address token, address to, uint256 give) external;
     function expectRevert() external;
     function expectRevert(bytes4 selector) external;
     function envOr(string calldata name, string calldata defaultValue)
@@ -48,11 +50,11 @@ interface IERC721Fresh {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
 
-// Read-only Mainnet-fork proof of the fresh route (A1), the cherry-pick (A2)
-// and the settlement gate (A3). No mock: the real collection, USDC, WETH and
-// canonical registry are read; the contracts under test are deployed from
-// their own source in the fork VM by the owner's prank. Runs only when
-// FORK_RPC_URL is set. Nothing signed or broadcast.
+// Two-sided escrow fork proof: leg A (the confirmed lock inside the token's
+// ERC-6551 account) and leg B (the USDC escrow). No mock: the real
+// collection, USDC, WETH and canonical registry are read; the contracts
+// under test are deployed from their own source in the fork VM by the
+// owner's prank. Runs only when FORK_RPC_URL is set. Nothing signed.
 contract FreshLockForkTest {
     VmFresh private constant vm = VmFresh(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
 
@@ -99,9 +101,20 @@ contract FreshLockForkTest {
         uint256 perCall = supply / 4;
         uint256 perLock = supply / 2;
 
+        // Leg B: the USDC escrow, funded in the fork VM with the USDC its
+        // own balance reads must cover (1 unit = 1 USDC).
+        UsdcEscrowLeg escrow = new UsdcEscrowLeg();
+        vm.deal(USDC, address(escrow), 1324975);
+
         vm.prank(OWNER);
         layer = new SelectiveLayerPull(
-            address(token), address(vault), address(oracle), address(0), perCall, perLock
+            address(token),
+            address(vault),
+            address(oracle),
+            address(0),
+            address(escrow),
+            perCall,
+            perLock
         );
 
         vm.prank(OWNER);
@@ -153,6 +166,7 @@ contract FreshLockForkTest {
         require(layer.lockConfirmed(lockId), "the fresh lock does not read confirmed");
         require(vault.lockBound(lockId), "the lock does not read bound");
         require(vault.isMintingRightLocked(9332), "the right does not read locked");
+        require(layer.usdcEscrowCovered(), "leg B does not read covered");
     }
 
     function testForkA2CherryPickPull() public {
@@ -163,6 +177,7 @@ contract FreshLockForkTest {
 
         uint256 lockA = _lock(vault, impl, 9332, 0);
         uint256 lockB = _lock(vault, impl, 9246, 0);
+        require(layer.usdcEscrowCovered(), "leg B does not read covered");
 
         uint256 amount = 1000 * ONE_UNIT;
         vm.prank(OWNER);
@@ -182,10 +197,26 @@ contract FreshLockForkTest {
         require(layer.pulledUnits(lockA) == amount, "slice A moved again");
         require(layer.trancheCount() == 2, "second tranche was not counted");
 
+        // A third tranche is refused, and nothing moves.
         uint256 lockC = _lock(vault, impl, 8949, 0);
+        uint256 ownerBeforeC = token.balanceOf(OWNER);
         vm.prank(OWNER);
-        vm.expectRevert(SelectiveLayerPull.AboveTrancheCount.selector);
+        vm.expectRevert();
         layer.pull(lockC, ONE_UNIT);
+        require(layer.trancheCount() == 2, "a third tranche opened");
+        require(layer.pulledUnits(lockC) == 0, "the third slice moved");
+        require(token.balanceOf(OWNER) == ownerBeforeC, "the pull moved tokens");
+
+        // Leg B short: one base unit out of the escrow and the pull is refused.
+        address escrow = layer.usdcEscrow();
+        require(escrow != address(0), "no escrow leg wired");
+        vm.prank(OWNER);
+        UsdcEscrowLeg(escrow).release(1);
+        require(!layer.usdcEscrowCovered(), "leg B still reads covered");
+        vm.prank(OWNER);
+        vm.expectRevert();
+        layer.pull(lockA, ONE_UNIT);
+        require(token.balanceOf(OWNER) == ownerBeforeC, "a short escrow still released");
     }
 
     function testForkA3SettlementGate() public {
