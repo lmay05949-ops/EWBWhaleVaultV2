@@ -76,6 +76,25 @@ contract DeployFresh {
         external
         returns (address accountImplementation, address oracle, address vault, address bridge)
     {
+        _checkCaller();
+        _validateTerms();
+        address feed = vm.envOr("EWB_ORACLE_FEED", CHAINLINK_ETH_USD);
+
+        vm.startBroadcast();
+
+        accountImplementation = _deployAccount();
+        oracle = _deployOracle(feed);
+        vault = _deployVault(oracle, accountImplementation);
+        _applyGuardian(vault);
+        bridge = _deployBridge(vault, oracle);
+        _applyFunding(bridge);
+        _applyTerms(bridge);
+        _linkVault(vault, bridge);
+
+        vm.stopBroadcast();
+    }
+
+    function _checkCaller() private {
         if (block.chainid != CHAIN_ID) revert WrongChain(block.chainid);
         bool simulation = vm.envOr("EWB_SIMULATE_FUND", false);
         if (simulation) {
@@ -83,30 +102,31 @@ contract DeployFresh {
         } else if (msg.sender != ADMIN) {
             revert NotAdministrator(msg.sender);
         }
+    }
 
-        address feed = vm.envOr("EWB_ORACLE_FEED", CHAINLINK_ETH_USD);
-        address funding = vm.envOr("EWB_FUNDING_ADDRESS", address(0));
-        address guardian = vm.envOr("EWB_GUARDIAN_ADDRESS", address(0));
+    // The per-lock cap is a lending parameter the owner approves: it has
+    // no default and must be supplied explicitly. Every term is validated
+    // before any transaction is started.
+    function _validateTerms() private {
+        if (vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(0)) == 0) {
+            revert MissingConfig("EWB_MAX_PER_LOCK_USDC");
+        }
         uint256 ltvBps = vm.envOr("EWB_LTV_BPS", uint256(8100));
-        uint256 maxDeviationBps = vm.envOr("EWB_MAX_DEVIATION_BPS", uint256(500));
-        uint256 termSeconds = vm.envOr("EWB_TERM_SECONDS", uint256(365 days));
-        uint256 maxPerLockUsdc = vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(0));
-
-        // The per-lock cap is a lending parameter the owner approves: it has
-        // no default and must be supplied explicitly.
-        if (maxPerLockUsdc == 0) revert MissingConfig("EWB_MAX_PER_LOCK_USDC");
         if (ltvBps == 0 || ltvBps > 10000) revert InvalidConfig("EWB_LTV_BPS", ltvBps);
+        uint256 maxDeviationBps = vm.envOr("EWB_MAX_DEVIATION_BPS", uint256(500));
         if (maxDeviationBps == 0 || maxDeviationBps > 10000) {
             revert InvalidConfig("EWB_MAX_DEVIATION_BPS", maxDeviationBps);
         }
+        uint256 termSeconds = vm.envOr("EWB_TERM_SECONDS", uint256(365 days));
         if (termSeconds == 0) revert InvalidConfig("EWB_TERM_SECONDS", termSeconds);
+    }
 
-        vm.startBroadcast();
-
-        EWBTokenBoundAccount implementation = new EWBTokenBoundAccount();
-        accountImplementation = address(implementation);
+    function _deployAccount() private returns (address accountImplementation) {
+        accountImplementation = address(new EWBTokenBoundAccount());
         emit Deployed("EWBTokenBoundAccount", accountImplementation);
+    }
 
+    function _deployOracle(address feed) private returns (address oracle) {
         EWBFloorOracleFresh floorOracle = new EWBFloorOracleFresh(feed);
         oracle = address(floorOracle);
         emit Deployed("EWBFloorOracleFresh", oracle);
@@ -114,43 +134,63 @@ contract DeployFresh {
         emit Configured("tierFloor[0]", EPIC_FLOOR_ETH);
         floorOracle.setTierFloor(1, SUPER_RARE_FLOOR_ETH);
         emit Configured("tierFloor[1]", SUPER_RARE_FLOOR_ETH);
+    }
 
-        EWBWhaleVaultLifecycle freshVault =
-            new EWBWhaleVaultLifecycle(oracle, accountImplementation);
-        vault = address(freshVault);
+    function _deployVault(address oracle, address accountImplementation)
+        private
+        returns (address vault)
+    {
+        vault = address(new EWBWhaleVaultLifecycle(oracle, accountImplementation));
         emit Deployed("EWBWhaleVaultLifecycle", vault);
+    }
+
+    function _applyGuardian(address vault) private {
+        address guardian = vm.envOr("EWB_GUARDIAN_ADDRESS", address(0));
         if (guardian != address(0) && guardian != ADMIN) {
-            freshVault.setGuardian(guardian);
+            EWBWhaleVaultLifecycle(vault).setGuardian(guardian);
             emit Configured("guardian", uint256(uint160(guardian)));
         } else {
             emit Configured("guardian", uint256(uint160(ADMIN)));
         }
+    }
 
+    function _deployBridge(address vault, address oracle) private returns (address bridge) {
         EWBCreditBridge creditBridge = new EWBCreditBridge();
         bridge = address(creditBridge);
         emit Deployed("EWBCreditBridge", bridge);
-
         creditBridge.setVault(vault);
         creditBridge.setOracle(oracle);
         creditBridge.setUsdc(USDC);
+    }
+
+    function _applyFunding(address bridge) private {
+        address funding = vm.envOr("EWB_FUNDING_ADDRESS", address(0));
         if (funding != address(0)) {
-            creditBridge.setFundingAddress(funding);
+            EWBCreditBridge(bridge).setFundingAddress(funding);
             emit Configured("fundingAddress", uint256(uint160(funding)));
         } else {
             emit Skipped("fundingAddress: setFundingAddress before finance");
         }
-        creditBridge.setLtvBps(ltvBps);
-        emit Configured("ltvBps", ltvBps);
-        creditBridge.setMaxDeviationBps(maxDeviationBps);
-        emit Configured("maxDeviationBps", maxDeviationBps);
-        creditBridge.setMaxPerLockUsdc(maxPerLockUsdc);
-        emit Configured("maxPerLockUsdc", maxPerLockUsdc);
-        creditBridge.setTermSeconds(termSeconds);
-        emit Configured("termSeconds", termSeconds);
+    }
 
-        freshVault.setCreditBridge(bridge);
+    function _applyTerms(address bridge) private {
+        EWBCreditBridge creditBridge = EWBCreditBridge(bridge);
+        uint256 value = vm.envOr("EWB_LTV_BPS", uint256(8100));
+        creditBridge.setLtvBps(value);
+        emit Configured("ltvBps", value);
+        value = vm.envOr("EWB_MAX_DEVIATION_BPS", uint256(500));
+        creditBridge.setMaxDeviationBps(value);
+        emit Configured("maxDeviationBps", value);
+        value = vm.envOr("EWB_MAX_PER_LOCK_USDC", uint256(0));
+        creditBridge.setMaxPerLockUsdc(value);
+        emit Configured("maxPerLockUsdc", value);
+        value = vm.envOr("EWB_TERM_SECONDS", uint256(365 days));
+        creditBridge.setTermSeconds(value);
+        emit Configured("termSeconds", value);
+    }
+
+    function _linkVault(address vault, address bridge) private {
+        EWBWhaleVaultLifecycle(vault).setCreditBridge(bridge);
         emit Configured("vault.creditBridge", uint256(uint160(bridge)));
-
-        vm.stopBroadcast();
     }
 }
