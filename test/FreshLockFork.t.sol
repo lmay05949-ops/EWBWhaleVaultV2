@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.19;
+
+import "../contracts/AtomicErc6551Token.sol";
+import "../contracts/SelectiveLayerPull.sol";
+import "../contracts/EWBFloorOracleFresh.sol";
+import "../contracts/EWBWhaleVaultFresh.sol";
+import "../contracts/EWBTokenBoundAccount.sol";
+import "../contracts/CircleMintSettlementGate.sol";
+
+interface VmFresh {
+    function prank(address sender) external;
+    function deal(address who, uint256 balance) external;
+    function expectRevert() external;
+    function expectRevert(bytes4 selector) external;
+    function envOr(string calldata name, string calldata defaultValue)
+        external
+        returns (string memory);
+    function envOr(string calldata name, uint256 defaultValue) external returns (uint256);
+    function createSelectFork(string calldata urlOrAlias) external returns (uint256);
+    function createSelectFork(string calldata urlOrAlias, uint256 blockNumber)
+        external
+        returns (uint256);
+}
+
+interface IRegFresh {
+    function createAccount(
+        address implementation,
+        bytes32 salt,
+        uint256 chainId,
+        address tokenContract,
+        uint256 tokenId
+    ) external returns (address account);
+}
+
+interface IAcctFresh {
+    function execute(address to, uint256 value, bytes calldata data, uint8 operation)
+        external
+        payable
+        returns (bytes memory);
+}
+
+interface IWethFresh {
+    function deposit() external payable;
+}
+
+interface IERC721Fresh {
+    function ownerOf(uint256 tokenId) external view returns (address);
+}
+
+// Read-only Mainnet-fork proof of the fresh route (A1), the cherry-pick (A2)
+// and the settlement gate (A3). No mock: the real collection, USDC, WETH and
+// canonical registry are read; the contracts under test are deployed from
+// their own source in the fork VM by the owner's prank. Runs only when
+// FORK_RPC_URL is set. Nothing signed or broadcast.
+contract FreshLockForkTest {
+    VmFresh private constant vm = VmFresh(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
+
+    address private constant OWNER = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
+    address private constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
+    address private constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
+    address private constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
+    address private constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
+    address private constant ETH_USD_FEED = 0x5f4eC3Df9cbd43714FE2740f5e3616155c5b8419;
+
+    uint256 private constant EPIC_FACE = 315 ether;
+    uint256 private constant ONE_UNIT = 1e12;
+
+    function _fork() private {
+        string memory rpc = vm.envOr("FORK_RPC_URL", string(""));
+        if (bytes(rpc).length == 0) return;
+        uint256 forkBlock = vm.envOr("FORK_BLOCK_NUMBER", uint256(0));
+        if (forkBlock > 0) vm.createSelectFork(rpc, forkBlock);
+        else vm.createSelectFork(rpc);
+    }
+
+    function _route()
+        private
+        returns (
+            AtomicErc6551Token token,
+            EWBWhaleVaultFresh vault,
+            SelectiveLayerPull layer,
+            CircleMintSettlementGate gate,
+            EWBTokenBoundAccount impl
+        )
+    {
+        EWBFloorOracleFresh oracle = new EWBFloorOracleFresh(ETH_USD_FEED);
+        vm.prank(OWNER);
+        oracle.setTierFloor(0, EPIC_FACE);
+        vm.prank(OWNER);
+        oracle.setTierFloor(1, 22 ether);
+
+        impl = new EWBTokenBoundAccount();
+        vault = new EWBWhaleVaultFresh(address(oracle), address(impl));
+
+        vm.prank(OWNER);
+        token = new AtomicErc6551Token("EWB Atomic 6551", "EWBA6551", OWNER);
+        uint256 supply = token.totalSupply();
+        uint256 perCall = supply / 4;
+        uint256 perLock = supply / 2;
+
+        vm.prank(OWNER);
+        layer = new SelectiveLayerPull(
+            address(token), address(vault), address(oracle), address(0), perCall, perLock
+        );
+
+        vm.prank(OWNER);
+        gate = new CircleMintSettlementGate(OWNER, address(layer), address(0), 1000e6);
+    }
+
+    function _lock(
+        EWBWhaleVaultFresh vault,
+        EWBTokenBoundAccount impl,
+        uint256 tokenId,
+        uint8 tier
+    ) private returns (uint256 lockId) {
+        require(
+            IERC721Fresh(COLLECTION).ownerOf(tokenId) == OWNER,
+            "the token is not held by the owner wallet at this fork block"
+        );
+        uint256[] memory ids = new uint256[](1);
+        ids[0] = tokenId;
+        uint8[] memory tiers = new uint8[](1);
+        tiers[0] = tier;
+
+        vm.prank(OWNER);
+        vault.setTokenTiers(ids, tiers);
+        vm.prank(OWNER);
+        lockId = vault.reserveRight(tier, "right-backed lock for USDC drawdown", 0);
+
+        address acct = IRegFresh(REGISTRY).createAccount(
+            address(impl), bytes32(0), 1, COLLECTION, tokenId
+        );
+        vm.deal(acct, EPIC_FACE + 1 ether);
+        vm.prank(OWNER);
+        IAcctFresh(acct).execute(
+            WETH, EPIC_FACE, abi.encodeWithSelector(IWethFresh.deposit.selector), 0
+        );
+
+        vm.prank(OWNER);
+        vault.bindRight(lockId, tokenId);
+    }
+
+    function testForkA1LockConfirmed() public {
+        _fork();
+        if (block.chainid != 1) return;
+        (, EWBWhaleVaultFresh vault, SelectiveLayerPull layer,, EWBTokenBoundAccount impl) =
+            _route();
+
+        uint256 lockId = _lock(vault, impl, 9332, 0);
+        require(lockId != 0, "no lock id");
+        require(!layer.lockConfirmed(0), "lock 0 reads confirmed");
+        require(layer.lockConfirmed(lockId), "the fresh lock does not read confirmed");
+        require(vault.lockBound(lockId), "the lock does not read bound");
+        require(vault.isMintingRightLocked(9332), "the right does not read locked");
+    }
+
+    function testForkA2CherryPickPull() public {
+        _fork();
+        if (block.chainid != 1) return;
+        (AtomicErc6551Token token, EWBWhaleVaultFresh vault, SelectiveLayerPull layer,,
+            EWBTokenBoundAccount impl) = _route();
+
+        uint256 lockA = _lock(vault, impl, 9332, 0);
+        uint256 lockB = _lock(vault, impl, 9246, 0);
+
+        uint256 amount = 1000 * ONE_UNIT;
+        vm.prank(OWNER);
+        token.transfer(address(layer), amount * 2);
+
+        uint256 ownerBefore = token.balanceOf(OWNER);
+        vm.prank(OWNER);
+        layer.pull(lockA, amount);
+        require(token.balanceOf(OWNER) == ownerBefore + amount, "owner did not receive it");
+        require(layer.pulledUnits(lockA) == amount, "slice A total is wrong");
+        require(layer.pulledUnits(lockB) == 0, "slice B moved");
+        require(layer.trancheCount() == 1, "tranche count is wrong");
+
+        vm.prank(OWNER);
+        layer.pull(lockB, amount);
+        require(layer.pulledUnits(lockB) == amount, "slice B total is wrong");
+        require(layer.pulledUnits(lockA) == amount, "slice A moved again");
+        require(layer.trancheCount() == 2, "second tranche was not counted");
+
+        uint256 lockC = _lock(vault, impl, 8949, 0);
+        vm.prank(OWNER);
+        vm.expectRevert(SelectiveLayerPull.AboveTrancheCount.selector);
+        layer.pull(lockC, ONE_UNIT);
+    }
+
+    function testForkA3SettlementGate() public {
+        _fork();
+        if (block.chainid != 1) return;
+        (AtomicErc6551Token token, EWBWhaleVaultFresh vault, SelectiveLayerPull layer,
+            CircleMintSettlementGate gate, EWBTokenBoundAccount impl) = _route();
+
+        require(gate.settledUsdc() == IERC20Selective(USDC).balanceOf(OWNER), "read is wrong");
+        require(!gate.circleSettled(), "nothing was stated yet");
+        require(!gate.gatesReady(0), "lock 0 reads ready");
+
+        vm.prank(OWNER);
+        gate.recordAttestation(OWNER, 1e6, block.timestamp, keccak256("stated settlement"));
+        require(gate.attestationCount() == 1, "attestation was not recorded");
+        require(gate.circleSettled(), "the stated settlement does not read settled");
+
+        vm.prank(OWNER);
+        vm.expectRevert(CircleMintSettlementGate.AboveCap.selector);
+        gate.recordAttestation(OWNER, 2000e6, block.timestamp, keccak256("above cap"));
+
+        vm.prank(address(0xBEEF));
+        vm.expectRevert(CircleMintSettlementGate.NotOwner.selector);
+        gate.revokeAttestation();
+
+        uint256 lockId = _lock(vault, impl, 9332, 0);
+        require(gate.gatesReady(lockId) == layer.lockConfirmed(lockId), "gate summary differs");
+        require(token.totalSupply() == 1324975000000000000, "supply read changed");
+    }
+}
