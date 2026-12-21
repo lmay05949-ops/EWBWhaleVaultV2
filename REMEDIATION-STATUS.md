@@ -9,6 +9,15 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
+- Pending verification: **`10f311c`** on `main` splits `DeployFresh.run` into
+  private helpers (caller check, term validation, one helper for each
+  deployment and each per-term configuration, and the vault back-pointer) so the dry-run build no longer
+  hits `Stack too deep` at `creditBridge.setOracle(oracle)` (the failure on
+  `140d687`, which first switched the script to `EWBWhaleVaultLifecycle`).
+  Same deployments, same owner-only configuration calls, same events and
+  errors; only the term reads and validation are now done in helpers. CI
+  (forge tests + preflight dry run) queued as jobs `156508530031` and
+  `156508530798`. Not yet recorded as verified: no test result has reported.
 - Verified code commit: **`5506450`** on `main` (adds the lifecycle vault
   `EWBWhaleVaultLifecycle`, the account lien in `EWBTokenBoundAccount`, the
   bridge status reporting and `test/EWBLifecycle.t.sol`; see
