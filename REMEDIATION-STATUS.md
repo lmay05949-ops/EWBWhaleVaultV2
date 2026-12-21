@@ -9,11 +9,18 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
-- Verified code commit: **`cd07140`** on `main` (source baseline `b612090`;
-  scripts and docs after it). It carries the owner-set **LTV 81% (8100 bps)**
-  in the deploy script and preflight expectations, the reserve-first
-  controlling procedure for tokens 4283 (22 ETH), 5919 and 6037 (315 ETH
-  each) with 6234 spare, and the candidate-token check.
+- Verified code commit: **`5506450`** on `main` (adds the lifecycle vault
+  `EWBWhaleVaultLifecycle`, the account lien in `EWBTokenBoundAccount`, the
+  bridge status reporting and `test/EWBLifecycle.t.sol`; see
+  `LIFECYCLE-ARCHITECTURE.md`). Forge **125/125**, job `156502142813`;
+  preflight 0 failures, job `156502142523`. The earlier `cd07140` run
+  (113/113, LTV 81% dry run) is kept below as the recorded baseline for the
+  deploy script.
+- Verified code commit (baseline): **`cd07140`** on `main` (source baseline
+  `b612090`; scripts and docs after it). It carries the owner-set **LTV 81%
+  (8100 bps)** in the deploy script and preflight expectations, the
+  reserve-first controlling procedure for tokens 4283 (22 ETH), 5919 and 6037
+  (315 ETH each) with 6234 spare, and the candidate-token check.
 - GitHub Actions run: **Forge tests passed — 113 of 113 tests, 0 failed, 0
   skipped**, job `156329784350`.
 - Preflight on the same commit: job `156329783789`, block **26673363**,
