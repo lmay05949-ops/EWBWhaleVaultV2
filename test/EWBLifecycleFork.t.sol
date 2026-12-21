@@ -53,7 +53,7 @@ interface IERC6551RegistryLifecycleFork {
 ///         the real USDC and the real Chainlink ETH/USD feed: reserve, bind
 ///         token 4283 with its account lien, finance 1 USDC through the real
 ///         bridge, repay, early unlock reverts, then the lien is released and
-///         the unlock succeeds after 365 days. State-driven: it only runs when
+///         the unlock succeeds after the 730-day term. State-driven: it only runs when
 ///         the admin wallet owns token 4283 at the fork block, and skips
 ///         (returns) when the fork RPC is not set. Nothing is broadcast.
 contract EWBLifecycleForkTest {
@@ -105,7 +105,7 @@ contract EWBLifecycleForkTest {
         bridge.setMaxPerLockUsdc(200_000e6);
         bridge.setLtvBps(8100);
         bridge.setMaxDeviationBps(500);
-        bridge.setTermSeconds(365 days);
+        bridge.setTermSeconds(730 days);
         vm.prank(OWNER);
         vault.setCreditBridge(address(bridge));
 
@@ -159,7 +159,7 @@ contract EWBLifecycleForkTest {
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotElapsed.selector);
         vault.unlockMintingRights(lockId);
 
-        vm.warp(block.timestamp + 365 days);
+        vm.warp(block.timestamp + 730 days);
         vm.prank(OWNER);
         vault.releaseAccountLien(lockId);
         vm.prank(OWNER);

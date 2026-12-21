@@ -17,14 +17,15 @@ interface IEWBCreditBridgeFinance {
 ///      1. Reserved   — a right exists with a tier and face, no token ID yet.
 ///      2. Bound      — the actual NFT, its ERC-6551 account, the account's
 ///                      own native ETH and the oracle floor are verified; the
-///                      365-day clock starts (expiresAt = boundAt + LOCK_TERM).
+///                      730-day clock starts (expiresAt = boundAt + LOCK_TERM).
 ///                      A bound right that is never borrowed unlocks after
-///                      those 365 days with no debt and its ETH in place.
+///                      those 730 days with no debt and its ETH in place.
 ///      3. Financed   — the bridge reported a loan; dueAt <= expiresAt.
 ///      4. Repaid     — principal fully repaid (no write-off counted as
-///                      repayment); unlock only once 365 days have elapsed.
-///         Defaulted  — overdue and unpaid; or Resolved after debt resolved.
-///      5. Unlocked   — only after 365 days AND debt resolved; a Bound
+///                      repayment); unlock only once the term has elapsed.
+///         Defaulted  — overdue and unpaid, recorded only by the bridge's
+///                      `markDefault`; or Resolved after debt resolved.
+///      5. Unlocked   — only after the term AND debt resolved; a Bound
 ///                      right reaches it with no loan at all.
 ///
 ///      Accounting is kept apart and never inferred: principalUsdc, accruedUsdc,
@@ -37,9 +38,11 @@ interface IEWBCreditBridgeFinance {
 ///
 ///      Roles: OWNER (operational: reserve, bind, config, tier, unlock,
 ///      pause/unpause and guardian) — the agreed administrator constant;
-///      guardian (emergency: default, recovery, write-off, resolve, extend,
-///      pause), initialised to the same administrator and changeable only by
-///      the owner with an event, so no new privileged address is assumed.
+///      guardian (emergency: recovery, write-off, resolve, extend, pause and
+///      the lien claim), initialised to the same administrator and changeable
+///      only by the owner with an event, so no new privileged address is
+///      assumed. Default is recorded only by the wired bridge (the owner's
+///      `markDefault` on the bridge) — the guardian cannot record a default.
 ///      The bridge may report its own loan events only through the wired
 ///      `creditBridge` (whose `whaleVault()` must point back here).
 ///
@@ -124,10 +127,12 @@ contract EWBWhaleVaultLifecycle {
     uint256 public constant MAX_LOCK_FACE_ETH = 700 ether;
     uint256 public constant SNAPSHOT_MAX_DEV_BPS = 500;
 
-    /// @notice The 365-day rule: expiresAt = boundAt + LOCK_TERM at binding.
-    uint256 public constant LOCK_TERM = 365 days;
-    /// @notice Hard cap for an approved extension of a financed loan.
-    uint256 public constant MAX_LOCK_TERM = 730 days;
+    /// @notice The 730-day rule: expiresAt = boundAt + LOCK_TERM at binding.
+    uint256 public constant LOCK_TERM = 730 days;
+    /// @notice Hard cap for an approved extension of a financed loan: the
+    ///         total may not go beyond boundAt + MAX_LOCK_TERM (1,095 days),
+    ///         which leaves 365 days of extension room after a 730-day term.
+    uint256 public constant MAX_LOCK_TERM = 1095 days;
 
     enum State {
         None,
@@ -282,6 +287,9 @@ contract EWBWhaleVaultLifecycle {
     error FloorUnavailable(uint8 tier);
     error PriceUnavailable();
     error OracleCallFailed();
+    error UnauthorisedRecipient(address to);
+    error AboveLien(uint256 value, uint256 lienETH);
+    error AboveObligation(uint256 valueETH, uint256 maxETH);
 
     modifier onlyOwner() {
         if (msg.sender != OWNER) revert NotOwner();
@@ -433,7 +441,7 @@ contract EWBWhaleVaultLifecycle {
     ///         held by the administrator wallet, its tier must match the
     ///         reservation, the oracle floor must be fresh, its canonical
     ///         ERC-6551 account must exist and be bound to this token, and
-    ///         that account must hold its own native ETH for the face. The 365-day
+    ///         that account must hold its own native ETH for the face. The 730-day
     ///         clock starts here: expiresAt = boundAt + LOCK_TERM.
     function bindRight(uint256 lockId, uint256 tokenId)
         external
@@ -536,7 +544,7 @@ contract EWBWhaleVaultLifecycle {
     // ── Bridge reporting: Financed, repayment, accrual ─────────────────
 
     /// @notice The wired bridge reports a funded loan for a bound right. The
-    ///         due date must be in the future and within the 365-day expiry
+    ///         due date must be in the future and within the 730-day expiry
     ///         (LoanOutlivesCollateral otherwise), so collateral can never
     ///         expire before the loan.
     function reportFinancing(uint256 lockId, uint256 loanId, uint256 principalUsdc, uint256 dueAt)
@@ -596,7 +604,10 @@ contract EWBWhaleVaultLifecycle {
     // ── Default, recovery, write-off and resolution ────────────────────
 
     /// @notice Record default once the loan is overdue and a claim remains.
-    function recordDefault(uint256 lockId) external onlyGuardianOrBridge {
+    ///         Only the wired bridge may record it (the owner's `markDefault`
+    ///         on the bridge, after the maturity): the guardian cannot record
+    ///         a default on its own.
+    function recordDefault(uint256 lockId) external onlyBridge {
         Lock storage lock = _locks[lockId];
         if (lock.state != State.Financed) revert LockNotInState(lockId, uint8(lock.state));
         if (block.timestamp <= lock.dueAt) revert NotOverdue(lock.dueAt);
@@ -652,7 +663,7 @@ contract EWBWhaleVaultLifecycle {
 
     /// @notice Resolve a default once every part of the claim is accounted
     ///         for (repaid, recovered or written off). Only then is the debt
-    ///         resolved for the 365-day unlock rule.
+    ///         resolved for the unlock rule (the 730-day term).
     function resolveLock(uint256 lockId) external onlyGuardianOrBridge {
         Lock storage lock = _locks[lockId];
         if (lock.state != State.Defaulted) revert LockNotInState(lockId, uint8(lock.state));
@@ -686,7 +697,7 @@ contract EWBWhaleVaultLifecycle {
     }
 
     /// @notice Release the account's lien before the right is unlocked (the
-    ///         repayment path, the no-borrowing path after the 365-day term,
+    ///         repayment path, the no-borrowing path after the 730-day term,
     ///         or the resolved path). Owner-only; refused when no lien is
     ///         set, and refused while a secured obligation remains (Financed
     ///         or Defaulted), so the lender's lien cannot be cleared early.
@@ -702,10 +713,18 @@ contract EWBWhaleVaultLifecycle {
         emit AccountLienReleased(lockId);
     }
 
-    /// @notice The lender takes its lien from the account (a default recovery):
-    ///         the account's own call is made by its lien controller (this
-    ///         vault), for example the account's ETH transfer to the vault.
-    ///         Only the guardian or the wired bridge may call it.
+    /// @notice The lender takes its lien from the account, after a
+    ///         bridge-recorded default (the state is only reachable through
+    ///         the bridge's `markDefault`). The account's own call is made by
+    ///         its lien controller (this vault), for example a plain ETH
+    ///         transfer to the owner wallet. Only the guardian or the wired
+    ///         bridge may call it, and only with these limits: the recipient
+    ///         is the agreed owner wallet `OWNER` (no other address), the
+    ///         value is non-zero and no more than the recorded lien, and the
+    ///         value (at the oracle's ETH/USD price) is no more than the
+    ///         outstanding claim — any surplus stays in the account for the
+    ///         holder. A zero claim (fully written off) has no claim to
+    ///         recover; the lien is then released through `releaseAccountLien`.
     function claimAccountLien(uint256 lockId, address to, uint256 value, bytes calldata data)
         external
         onlyGuardianOrBridge
@@ -713,19 +732,36 @@ contract EWBWhaleVaultLifecycle {
         Lock storage lock = _locks[lockId];
         if (lock.state != State.Defaulted) revert LockNotInState(lockId, uint8(lock.state));
         if (lock.account == address(0)) revert LockNotInState(lockId, uint8(lock.state));
-        if (IAccountLienLifecycle(lock.account).lienETH() == 0) revert LienNotSet();
+        if (to != OWNER) revert UnauthorisedRecipient(to);
+        uint256 lien = IAccountLienLifecycle(lock.account).lienETH();
+        if (lien == 0) revert LienNotSet();
+        if (value == 0) revert ZeroAmount();
+        if (value > lien) revert AboveLien(value, lien);
+        uint256 maxETH = _claimInETH(lock.claimUsdc);
+        if (value > maxETH) revert AboveObligation(value, maxETH);
         IAccountLienLifecycle(lock.account).claimLien(to, value, data);
         emit AccountLienClaimed(lockId, to, value);
     }
 
-    // ── Unlock: Bound/Repaid/Resolved + 365 days + no debt ─────────────
+    /// @dev The outstanding claim in ETH wei at the oracle's ETH/USD price,
+    ///      rounded up: USDC base units (6 decimals) -> 18-decimal USD ->
+    ///      ETH wei. The price read is the vault's tiered oracle; a failed or
+    ///      stale read reverts rather than being read as zero.
+    function _claimInETH(uint256 claimUsdc) private view returns (uint256) {
+        if (claimUsdc == 0) return 0;
+        uint256 usd18 = claimUsdc * 1e12;
+        uint256 ethUsd = _ethUsd();
+        return (usd18 * 1e18 + ethUsd - 1) / ethUsd;
+    }
 
-    /// @notice Unlock a right. Refused before 365 days after binding even if
+    // ── Unlock: Bound/Repaid/Resolved + 730 days + no debt ─────────────
+
+    /// @notice Unlock a right. Refused before 730 days after binding even if
     ///         repaid or never borrowed; refused in Reserved, Financed,
     ///         Defaulted or already Unlocked; refused while the bridge
     ///         records debt; refused while the account's lien is still set.
     ///         A Bound right that was never borrowed needs no loan to reach
-    ///         this once the 365 days have run. After Bound or Repaid the
+    ///         this once the 730 days have run. After Bound or Repaid the
     ///         account must still hold its own ETH (BackingMoved otherwise).
     ///         A transfer of the NFT never matters here — the lock follows
     ///         the token ID.

@@ -326,6 +326,10 @@ contract EWBCreditBridge {
     /// @notice Release USDC from the funding address to a borrower against an
     ///         active vault lock, after the oracle valuation, the deviation rule,
     ///         the LTV and the per-lock cap all pass. Records the loan on chain.
+    ///         The maturity is capped at the lock's expiry: dueAt is the
+    ///         earlier of now + termSeconds and the vault's expiresAt, so a
+    ///         financing after binding never outlives the collateral (the
+    ///         vault's reportFinancing refuses dueAt past expiresAt).
     ///         Callable by the owner or by the configured vault (the vault's
     ///         `bindAndFinance` calls it in the binding transaction).
     function finance(uint256 lockId, address borrower, uint256 principalUsdc)
@@ -346,7 +350,7 @@ contract EWBCreditBridge {
             }
         }
 
-        (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd) =
+        (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd, uint256 dueAt) =
             _draw(lockId, borrower, principalUsdc);
 
         loanCount += 1;
@@ -362,7 +366,7 @@ contract EWBCreditBridge {
             faceValueETH: faceETH,
             faceValueUSD: faceUSD,
             fundedAt: block.timestamp,
-            dueAt: block.timestamp + termSeconds,
+            dueAt: dueAt,
             closed: false,
             defaulted: false
         });
@@ -659,12 +663,17 @@ contract EWBCreditBridge {
     function _value(uint256 lockId)
         private
         view
-        returns (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd)
+        returns (
+            uint256 faceETH,
+            uint256 faceUSD,
+            uint256 floorETH,
+            uint256 ethUsd,
+            uint256 expiresAt
+        )
     {
         uint256[] memory tokenIds;
         {
             uint256 lockedAt;
-            uint256 expiresAt;
             bool active;
             string memory purpose;
             (tokenIds, faceETH, faceUSD, lockedAt, expiresAt, active, purpose) =
@@ -777,12 +786,24 @@ contract EWBCreditBridge {
     }
 
     /// @dev The payment part of `finance`, kept separate to keep the stack
-    ///      shallow: every check runs before any USDC leaves the funding address.
+    ///      shallow: every check runs before any USDC leaves the funding
+    ///      address. The returned dueAt is now + termSeconds, capped at the
+    ///      lock's expiresAt (zero means no expiry), so the due date never
+    ///      outlives the collateral when borrowing comes after binding.
     function _draw(uint256 lockId, address borrower, uint256 principalUsdc)
         private
-        returns (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd)
+        returns (
+            uint256 faceETH,
+            uint256 faceUSD,
+            uint256 floorETH,
+            uint256 ethUsd,
+            uint256 dueAt
+        )
     {
-        (faceETH, faceUSD, floorETH, ethUsd) = _value(lockId);
+        uint256 expiresAt;
+        (faceETH, faceUSD, floorETH, ethUsd, expiresAt) = _value(lockId);
+        dueAt = block.timestamp + termSeconds;
+        if (expiresAt != 0 && dueAt > expiresAt) dueAt = expiresAt;
 
         {
             uint256 maxCreditUsdc = _maxCreditUsdc(faceETH, ethUsd);

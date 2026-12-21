@@ -51,7 +51,7 @@ interface VmDeploy {
 ///      - EWB_MAX_PER_LOCK_USDC  bridge per-lock cap; REQUIRED, no default
 ///                               (it is an owner-approved lending parameter)
 ///      - EWB_TERM_SECONDS       bridge loan term; must equal the agreed
-///                               LOCK_TERM_SECONDS (365 days), no other value
+///                               LOCK_TERM_SECONDS (730 days), no other value
 ///      - EWB_GUARDIAN_ADDRESS   optional separate emergency guardian; if
 ///                               unset the administrator stays the guardian
 ///                               (owner decision; setGuardian is owner-only)
@@ -73,9 +73,11 @@ abstract contract DeployFreshRules {
     address public constant CHAINLINK_ETH_USD = 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419;
     uint256 public constant EPIC_FLOOR_ETH = 315 ether;
     uint256 public constant SUPER_RARE_FLOOR_ETH = 22 ether;
-    /// @notice The agreed loan and collateral term: 365 days, the vault's
-    ///         `LOCK_TERM()`. The bridge term must equal it.
-    uint256 public constant LOCK_TERM_SECONDS = 365 days;
+    /// @notice The agreed loan and collateral term: 730 days, the vault's
+    ///         `LOCK_TERM()`. The bridge term must equal it; the bridge caps
+    ///         a due date at the lock's expiry, so a draw after binding does
+    ///         not outlive the collateral.
+    uint256 public constant LOCK_TERM_SECONDS = 730 days;
     /// @notice Foundry 1.11.0 execution contexts (`Vm.ForgeContext` in
     ///         crates/cheatcodes/spec/src/vm.rs): ScriptDryRun = 5,
     ///         ScriptBroadcast = 6, ScriptResume = 7. Read by ABI signature
@@ -144,7 +146,7 @@ abstract contract DeployFreshRules {
 
     // The per-lock cap is a lending parameter the owner approves: it has
     // no default and must be supplied explicitly. The term is the agreed
-    // 365 days, not any non-zero value. Every term is validated before any
+    // 730 days, not any non-zero value. Every term is validated before any
     // transaction is started.
     function _validateTerms() internal {
         _validateTermsWith(
@@ -285,7 +287,7 @@ contract DeployFresh is DeployFreshRules {
     ///      on the bridge is the back-reference that `setCreditBridge`
     ///      checked, the bridge's `whaleVault()` points at this vault, the
     ///      vault records this bridge, and the bridge loan term equals the
-    ///      vault's 365-day `LOCK_TERM()`.
+    ///      vault's 730-day `LOCK_TERM()`.
     function _verifyLinks(address vault, address bridge) private view {
         if (EWBCreditBridge(bridge).vault() != vault) {
             revert LinkMismatch("bridge.vault", EWBCreditBridge(bridge).vault());

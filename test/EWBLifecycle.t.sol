@@ -167,7 +167,7 @@ contract LifeBadBoundAccount {
 }
 
 /// @notice Regression tests for the lifecycle vault (deep dive 2):
-///         early unlock refused; 365-day invariant; extension extends the
+///         early unlock refused; 730-day term invariant; extension extends the
 ///         collateral expiry safely; NFT transfer leaves the lock active;
 ///         wrong account refused; recovery below debt leaves the residual;
 ///         recovery above debt records the excess; pause keeps protections
@@ -188,7 +188,7 @@ contract EWBLifecycleTest {
 
     uint256 private constant NOW = 1_800_000_000;
     uint256 private constant ETH_USD_ANSWER = 152131320601;
-    uint256 private constant LOCK_TERM = 365 days;
+    uint256 private constant LOCK_TERM = 730 days;
 
     LifeMockFeed private feed;
     EWBFloorOracleFresh private oracle;
@@ -267,9 +267,9 @@ contract EWBLifecycleTest {
         oracle.setTierFloor(1, 22 ether);
     }
 
-    // ── 365-day invariant ─────────────────────────────────────────────
+    // ── 730-day term invariant ────────────────────────────────────────
 
-    function testEarlyUnlockRevertsAndUnlockAfter365Days() public {
+    function testEarlyUnlockRevertsAndUnlockAfterTerm() public {
         uint256 lockId = _reserveBind(4283, 1, 0);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Bound, "bound");
 
@@ -301,9 +301,9 @@ contract EWBLifecycleTest {
     }
 
     // A bound right that is never borrowed can still be released after the
-    // 365-day term: no loan, no debt, its own ETH in place and its lien
-    // released (the vault may release the lien while Bound).
-    function testBoundLockUnlocksAfter365DaysWithoutBorrowing() public {
+    // 730-day term governs the bound right: no loan, no debt, its own ETH in
+    // place and its lien released (the vault may release the lien while Bound).
+    function testBoundLockUnlocksAfterTermWithoutBorrowing() public {
         uint256 lockId = _reserveBind(5283, 1, 0);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Bound, "bound");
         require(bridge.outstandingDebt(lockId) == 0, "a loan was recorded");
@@ -312,12 +312,12 @@ contract EWBLifecycleTest {
         vm.prank(OWNER);
         EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
 
-        // Before 365 days the bound right cannot be unlocked, borrowed or not.
+        // Before the term has run the bound right cannot be unlocked, borrowed or not.
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotElapsed.selector);
         vault.unlockMintingRights(lockId);
 
-        // After 365 days the lien still blocks it until the vault releases it.
+        // After the term the lien still blocks it until the vault releases it.
         vm.warp(NOW + LOCK_TERM);
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LienStillSet.selector);
@@ -386,7 +386,7 @@ contract EWBLifecycleTest {
 
         // An overdue defaulted loan keeps its lien while the claim stands.
         vm.warp(NOW + LOCK_TERM + 1);
-        vm.prank(OWNER);
+        vm.prank(address(bridge));
         vault.recordDefault(secondLock);
         require(vault.stateOf(secondLock) == EWBWhaleVaultLifecycle.State.Defaulted, "defaulted");
 
@@ -399,20 +399,95 @@ contract EWBLifecycleTest {
         );
     }
 
-    function testFinanceRefusesDueBeyondCollateralExpiry() public {
+    // The bridge caps the maturity at the lock's expiry: financing after
+    // binding never outlives the collateral even with a term equal to the
+    // lock term, so the draw succeeds with dueAt == expiresAt.
+    function testFinanceCapsMaturityAtCollateralExpiry() public {
         uint256 lockId = _reserveBind(5919, 0, 0);
         vm.warp(NOW + 1 days);
         feed.set(int256(ETH_USD_ANSWER), NOW + 1 days);
 
-        // The bridge's due date would be now + 365 days, past the bound expiry.
-        vm.expectPartialRevert(EWBCreditBridge.VaultReportFailed.selector);
-        bridge.finance(lockId, BORROWER, 10_000e6);
-
-        // The vault itself refuses a due date beyond expiresAt.
         (, , , , uint256 expiresAt,,) = vault.getLock(lockId);
+        require(expiresAt == NOW + LOCK_TERM, "bound expiry");
+        // now + 730 days would be past the bound expiry; the bridge caps it.
+        uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed, "financed");
+        (, , , , , , , uint256 recordedLoan, uint256 dueAt) = vault.claimOf(lockId);
+        require(recordedLoan == loanId && dueAt == expiresAt, "due date is not capped at expiry");
+
+        // The vault itself still refuses a due date beyond expiresAt.
+        uint256 second = _reserveBind(6037, 0, 0);
+        (, , , , uint256 secondExpiry,,) = vault.getLock(second);
         vm.prank(address(bridge));
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LoanOutlivesCollateral.selector);
-        vault.reportFinancing(lockId, 77, 1_000e6, expiresAt + 1);
+        vault.reportFinancing(second, 77, 1_000e6, secondExpiry + 1);
+    }
+
+    // The claim is limited: only the agreed owner wallet may receive it, only
+    // up to the recorded lien, and only up to the outstanding obligation at
+    // the oracle price. The surplus stays in the account.
+    function testClaimLimitedToObligationAndOwner() public {
+        uint256 lockId = _reserveBind(5250, 1, 0); // 22 ETH face, 22 ETH in the account
+        address account = vault.tokenAccount(5250);
+
+        vm.prank(OWNER);
+        EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
+
+        uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
+        vm.warp(NOW + LOCK_TERM + 1);
+        bridge.markDefault(loanId);
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Defaulted, "defaulted");
+
+        // A stale price read reverts: the obligation cannot be valued as zero.
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBFloorOracleFresh.Unavailable.selector);
+        vault.claimAccountLien(lockId, OWNER, 1 ether, "");
+        feed.set(int256(ETH_USD_ANSWER), NOW + LOCK_TERM + 1);
+
+        // Only the agreed owner wallet may receive the recovery.
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.UnauthorisedRecipient.selector);
+        vault.claimAccountLien(lockId, OTHER, 1 ether, "");
+
+        // Above the outstanding obligation (10,000 USDC ~ 6.57 ETH): refused.
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.AboveObligation.selector);
+        vault.claimAccountLien(lockId, OWNER, 10 ether, "");
+
+        vm.prank(OWNER);
+        vault.claimAccountLien(lockId, OWNER, 6 ether, "");
+        require(address(account).balance == 16 ether, "surplus kept by the account");
+        require(
+            EWBTokenBoundAccount(payable(account)).lienETH() == 0,
+            "the lien was not released by the claim"
+        );
+
+        // The lien is gone: a second claim is refused.
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LienNotSet.selector);
+        vault.claimAccountLien(lockId, OWNER, 1 ether, "");
+    }
+
+    function testClaimLimitedToRecordedLien() public {
+        uint256 lockId = _reserveBind(5251, 1, 0); // 22 ETH face, 22 ETH in the account
+        address account = vault.tokenAccount(5251);
+
+        vm.prank(OWNER);
+        EWBTokenBoundAccount(payable(account)).setLien(address(vault), 1 ether);
+
+        uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
+        vm.warp(NOW + LOCK_TERM + 1);
+        bridge.markDefault(loanId);
+        feed.set(int256(ETH_USD_ANSWER), NOW + LOCK_TERM + 1);
+
+        // 2 ETH is within the obligation (~6.57 ETH) but above the 1 ETH lien.
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.AboveLien.selector);
+        vault.claimAccountLien(lockId, OWNER, 2 ether, "");
+
+        vm.prank(OWNER);
+        vault.claimAccountLien(lockId, OWNER, 1 ether, "");
+        require(account.balance == 21 ether, "surplus kept by the account");
     }
 
     function testExtensionExtendsCollateralExpirySafely() public {
@@ -520,7 +595,7 @@ contract EWBLifecycleTest {
         vault.reportFinancing(lockId, 1, 100_000e6, NOW + LOCK_TERM);
         vm.warp(NOW + LOCK_TERM + 1);
 
-        vm.prank(OWNER);
+        vm.prank(address(bridge));
         vault.recordDefault(lockId);
         vm.prank(OWNER);
         vault.recordRecovery(lockId, 40_000e6, keccak256("recovery-1"));
@@ -551,7 +626,7 @@ contract EWBLifecycleTest {
         vault.reportFinancing(lockId, 1, 10_000e6, NOW + LOCK_TERM);
         vm.warp(NOW + LOCK_TERM + 1);
 
-        vm.prank(OWNER);
+        vm.prank(address(bridge));
         vault.recordDefault(lockId);
         vm.prank(OWNER);
         vault.recordRecovery(lockId, 12_000e6, keccak256("excess-recovery"));
@@ -573,7 +648,7 @@ contract EWBLifecycleTest {
         vault.reportFinancing(lockId, 1, 100_000e6, NOW + LOCK_TERM);
         vm.warp(NOW + LOCK_TERM + 1);
 
-        vm.prank(OWNER);
+        vm.prank(address(bridge));
         vault.recordDefault(lockId);
         vm.prank(OWNER);
         vault.recordWriteOff(lockId, 100_000e6);
@@ -637,9 +712,9 @@ contract EWBLifecycleTest {
         uint256 second = _reserveBind(5801, 1, 0);
         bridge.finance(second, BORROWER, 10_000e6);
         vm.warp(NOW + 2 * LOCK_TERM + 2);
-        vm.prank(OWNER);
+        vm.prank(address(bridge));
         vault.recordDefault(second);
-        vm.prank(OWNER);
+        vm.prank(address(bridge));
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
         vault.recordDefault(second);
         vm.prank(OWNER);
@@ -651,8 +726,13 @@ contract EWBLifecycleTest {
         vm.prank(OTHER);
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.NotGuardian.selector);
         vault.recordWriteOff(second, 1_000e6);
+        // Default is recorded only by the wired bridge, never by a stranger
+        // and never by the guardian on its own.
         vm.prank(OTHER);
-        vm.expectPartialRevert(EWBWhaleVaultLifecycle.NotGuardian.selector);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.NotBridge.selector);
+        vault.recordDefault(second);
+        vm.prank(address(bridge));
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
         vault.recordDefault(second);
     }
 
@@ -675,17 +755,19 @@ contract EWBLifecycleTest {
         vm.expectPartialRevert(EWBTokenBoundAccount.LienProtected.selector);
         EWBTokenBoundAccount(payable(account)).execute(address(0xBEEF), 1 ether, "", 0);
 
-        // Default; the lender takes its lien from the account as native ETH.
+        // Default; the lender takes its lien from the account as native ETH,
+        // limited to the outstanding obligation and to the agreed owner wallet.
         uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
         vm.warp(NOW + LOCK_TERM + 1);
         bridge.markDefault(loanId);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Defaulted, "defaulted");
+        feed.set(int256(ETH_USD_ANSWER), NOW + LOCK_TERM + 1);
 
         vm.deal(OWNER, 0);
         vm.prank(OWNER);
-        vault.claimAccountLien(lockId, OWNER, 10 ether, "");
-        require(address(OWNER).balance == 10 ether, "lender recovered ETH");
-        require(account.balance == 12 ether, "remaining backing");
+        vault.claimAccountLien(lockId, OWNER, 6 ether, "");
+        require(address(OWNER).balance == 6 ether, "lender recovered ETH");
+        require(account.balance == 16 ether, "surplus left in the account");
 
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LienNotSet.selector);
@@ -722,7 +804,7 @@ contract EWBLifecycleTest {
     }
 
     // The owner binds and finances in one transaction: the vault calls the
-    // bridge's finance, which reports back to the vault. The 365-day term is
+    // bridge's finance, which reports back to the vault. The 730-day term is
     // unchanged and the due date equals the bound expiry.
     function testBindAndFinanceBindsAndLendsInOneTransaction() public {
         uint256 lockId = _prepareReserved(5151, 1);
@@ -737,7 +819,7 @@ contract EWBLifecycleTest {
         );
         (, , , , , , uint256 claim, uint256 recordLoan, uint256 dueAt) = vault.claimOf(lockId);
         require(recordLoan == 1 && claim == 10_000e6, "loan reported to the vault");
-        require(dueAt == NOW + LOCK_TERM, "due date equals the 365-day bound expiry");
+        require(dueAt == NOW + LOCK_TERM, "due date equals the 730-day bound expiry");
         (, uint256 faceETH,,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
         require(faceETH == 22 ether && active && expiresAt == NOW + LOCK_TERM, "bound expiry");
         require(dueAt == expiresAt, "the loan does not outlive the collateral");

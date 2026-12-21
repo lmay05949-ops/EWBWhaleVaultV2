@@ -41,7 +41,7 @@ contract DeployFreshRulesHarness is DeployFreshRules {
 
 /// @notice The deployment-script gate: the administrator check is never
 ///         bypassed, the simulation flag is refused in a broadcast run, and
-///         the bridge term must be the agreed 365 days.
+///         the bridge term must be the agreed 730 days.
 contract DeployFreshGateTest {
     VmDeployGate private constant vm =
         VmDeployGate(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -52,7 +52,7 @@ contract DeployFreshGateTest {
     uint256 private constant CAP = 100000000000;
     uint256 private constant LTV = 8100;
     uint256 private constant DEV = 500;
-    uint256 private constant TERM = 365 days;
+    uint256 private constant TERM = 730 days;
 
     DeployFreshRulesHarness private rules;
 
@@ -137,16 +137,16 @@ contract DeployFreshGateTest {
         rules.validateTermsWith(CAP, LTV, DEV, TERM);
     }
 
-    // The term is 365 days, not any non-zero value: 730 days and 1 second
+    // The term is 730 days, not any non-zero value: 365 days and 1 second
     // are both refused.
-    function testTermMustEqual365Days() public {
+    function testTermMustEqual730Days() public {
         vm.expectPartialRevert(DeployFreshRules.InvalidConfig.selector);
-        rules.validateTermsWith(CAP, LTV, DEV, 730 days);
+        rules.validateTermsWith(CAP, LTV, DEV, 365 days);
 
         vm.expectPartialRevert(DeployFreshRules.InvalidConfig.selector);
         rules.validateTermsWith(CAP, LTV, DEV, 1);
 
-        rules.validateTermsWith(CAP, LTV, DEV, 365 days);
+        rules.validateTermsWith(CAP, LTV, DEV, 730 days);
     }
 
     // The per-lock cap has no default and must be supplied by the owner.

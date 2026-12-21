@@ -74,6 +74,8 @@ contract EWBTokenBoundAccount {
     error ZeroLien();
     error LienTooLarge(uint256 amount, uint256 balance);
     error LienProtected(uint256 balanceETH, uint256 lienETH);
+    error ZeroValue();
+    error AboveLien(uint256 value, uint256 lienETH);
     error Reentrant();
 
     modifier nonReentrant() {
@@ -115,13 +117,20 @@ contract EWBTokenBoundAccount {
     /// @notice The lien controller takes the lien and makes one call (for
     ///         example the account's ETH transfer), bumping `state` and
     ///         releasing the lien in the same call. Only the lien controller
-    ///         may call it.
+    ///         may call it. The recovery is limited to the recorded lien: a
+    ///         non-zero value, no more than `lienETH`, sent to a non-zero
+    ///         recipient. Any ETH above the lien stays in the account for
+    ///         the holder.
     function claimLien(address to, uint256 value, bytes calldata data)
         external
         nonReentrant
         returns (bytes memory result)
     {
         if (msg.sender != lienController) revert NotLienController();
+        if (to == address(0)) revert ZeroAddress();
+        if (value == 0) revert ZeroValue();
+        uint256 lien = lienETH;
+        if (value > lien) revert AboveLien(value, lien);
         lienController = address(0);
         lienETH = 0;
         emit LienReleased();
