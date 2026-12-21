@@ -7,6 +7,7 @@ import "../contracts/SelectiveLayerPull.sol";
 interface VmForkSelective {
     function prank(address sender) external;
     function expectRevert() external;
+    function expectRevert(bytes4 selector) external;
     function envOr(string calldata name, string calldata defaultValue)
         external
         returns (string memory);

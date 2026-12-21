@@ -394,7 +394,7 @@ contract SelectiveLayerPull {
     {
         uint256 n = tokenIds.length;
         uint256[] memory one = new uint256[](1);
-        bool tiered = _isTieredOracle();
+        bool tiered = _isTieredOracle(oracle);
         for (uint256 i = 0; i < n; i++) {
             uint256 id = tokenIds[i];
             if (id == EXCLUDED_TOKEN_ID_A || id == EXCLUDED_TOKEN_ID_B) {
