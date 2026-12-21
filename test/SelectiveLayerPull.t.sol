@@ -83,6 +83,7 @@ contract SelectiveLayerPullForkTest {
         vm.prank(OWNER);
         token = new AtomicErc6551Token("EWB Atomic 6551", "EWBA6551", OWNER);
 
+        vm.prank(OWNER);
         layer = new SelectiveLayerPull(
             address(token),
             VERIFIED_VAULT,
