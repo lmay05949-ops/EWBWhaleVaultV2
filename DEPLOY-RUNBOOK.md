@@ -15,7 +15,7 @@ and read back before continuing.
 | Input | Status | Value to record here |
 | --- | --- | --- |
 | Per-lock USDC cap (`EWB_MAX_PER_LOCK_USDC`, required, no default) | **APPROVED — 200,000 USDC per lock** (`200000000000`, 6 decimals). Supply this value; the CI dry run's 100,000 USDC was only an input | 200,000 USDC per lock |
-| Funding address (`EWB_FUNDING_ADDRESS`, USDC holder approved to the bridge) | **OPEN** — read its USDC balance and allowance before `finance` | |
+| Funding address (`EWB_FUNDING_ADDRESS`, USDC holder approved to the bridge) | **OPEN** — the **lender** is a separate, named address; `0xc82A…46cf` is the **borrower** (it wants the loan and receives the USDC), not the lender. Read the lender's USDC balance and allowance before `finance` | |
 | Extension ceiling (365 days kept, or 730 days allowed) | **OPEN** | |
 | Guardian (administrator stays guardian, or a separate one) | **OPEN** | |
 | Excess recovery above the outstanding claim (`excessUsdc`) | **OPEN** | |

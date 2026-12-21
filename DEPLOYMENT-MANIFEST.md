@@ -350,7 +350,7 @@ code or by CI values):
 | Decision | Status | Where it lives |
 | --- | --- | --- |
 | Per-lock USDC cap | **APPROVED — 200,000 USDC per lock** (`200000000000`); the CI's 100,000 USDC dry-run input is superseded | `EWB_MAX_PER_LOCK_USDC` |
-| Funding address (liquidity provider) | **OPEN** — and its USDC balance and bridge allowance must be read before `finance` | `EWB_FUNDING_ADDRESS`, `setFundingAddress`, USDC `approve` |
+| Funding address (liquidity provider) | **OPEN** — the lender is a separate named address; `0xc82A…46cf` is the borrower, not the lender. Its USDC balance and bridge allowance must be read before `finance` | `EWB_FUNDING_ADDRESS`, `setFundingAddress`, USDC `approve` |
 | Extension ceiling | **OPEN** — whether an extension is allowed at all, and whether the maximum stays 365 days or may reach 730 days (`MAX_LOCK_TERM`) | `extendLoan`, `MAX_LOCK_TERM` |
 | Guardian | **OPEN** — the administrator stays guardian, or a separate guardian is appointed | `EWB_GUARDIAN_ADDRESS`, `setGuardian` |
 | Excess recovery | **OPEN** — who receives recovery above the outstanding claim (`excessUsdc`) | `recordRecovery` |

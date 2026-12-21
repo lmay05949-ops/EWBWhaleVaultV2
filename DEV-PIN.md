@@ -148,11 +148,15 @@ the same lock reverts `LockAlreadyFinanced`.
    liquidation. The admin wallet is also short ~0.000394 ETH for the four
    creations (script dry run: 0.001631215293401597 ETH including
    configuration).
-2. **Funding address** (`setFundingAddress`): **can be configured after
+2. **Funding address** (`setFundingAddress`): **the lender is not the
+   borrower.** The borrower is the administrator wallet `0xc82A…46cf` (the one
+   who wants the loan and receives the USDC); the funding address is the
+   separate USDC liquidity provider and must be a **different, named address**
+   — do not set `fundingAddress` to `0xc82A…46cf` and do not read the
+   borrower's 1.324975 USDC as loan liquidity. **Can be configured after
    deployment**, before any `finance` call; financing is not needed to reserve
-   or bind rights. Not named yet; the administrator wallet is not assumed to be
-   the USDC liquidity provider (it holds ~1.325 USDC); it needs USDC and an
-   `approve` to the bridge.
+   or bind rights. Not named yet; it needs USDC and an `approve` to the bridge
+   sent from that address (`finance` pulls from it with `transferFrom`).
 
 ## Hard rules — repeat them, never drift from them
 
