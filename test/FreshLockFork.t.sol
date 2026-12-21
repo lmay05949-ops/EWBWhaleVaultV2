@@ -112,6 +112,10 @@ contract FreshLockForkTest {
 
         vm.prank(OWNER);
         token = new AtomicErc6551Token("EWB Atomic 6551", "EWBA6551", address(escrow));
+        // Link the escrow to the Atomic token once: from here the escrow can
+        // only release the USDC above the Atomic reserve.
+        vm.prank(OWNER);
+        escrow.setBackingToken(address(token));
         uint256 supply = token.totalSupply();
         uint256 perCall = supply / 4;
         uint256 perLock = supply / 2;
@@ -225,17 +229,28 @@ contract FreshLockForkTest {
         require(layer.pulledUnits(lockD) == 0, "the fourth slice moved");
         require(token.balanceOf(OWNER) == ownerBeforeD, "the pull moved tokens");
 
-        // Leg B emptied: the pull is refused and nothing more moves.
+        // The reserve is enforced: release can take only the surplus above the
+        // Atomic token's supply; the reserve itself cannot be withdrawn.
         address escrow = layer.usdcEscrow();
         require(escrow != address(0), "no escrow leg wired");
-        uint256 escrowBalance = UsdcEscrowLeg(escrow).usdcBalance();
+        require(
+            UsdcEscrowLeg(escrow).reserveUsdc() == UsdcEscrowLeg(escrow).usdcBalance(),
+            "the reserve is not the Atomic supply"
+        );
         vm.prank(OWNER);
-        UsdcEscrowLeg(escrow).release(escrowBalance);
-        require(!layer.usdcEscrowCovered(), "leg B still reads covered");
+        IERC20Selective(USDC).transfer(escrow, 2);
+        uint256 ownerBeforeSurplus = IERC20Selective(USDC).balanceOf(OWNER);
+        vm.prank(OWNER);
+        UsdcEscrowLeg(escrow).release(2);
+        require(
+            IERC20Selective(USDC).balanceOf(OWNER) == ownerBeforeSurplus + 2,
+            "the surplus was not released"
+        );
         vm.prank(OWNER);
         vm.expectRevert();
-        layer.pull(lockA, amount);
-        require(token.balanceOf(OWNER) == ownerBeforeD, "an empty escrow still released");
+        UsdcEscrowLeg(escrow).release(1);
+        require(layer.usdcEscrowCovered(), "leg B stopped reading covered");
+        require(token.balanceOf(OWNER) == ownerBeforeD, "the pull moved tokens");
     }
 
     function testForkA3SettlementGate() public {
@@ -322,7 +337,11 @@ contract FreshLockForkTest {
 
         // The escrow address is read before the prank: the staticcall would
         // otherwise consume it and the constructor would see the test contract.
+        // One extra base unit above the Atomic reserve gives the escrow a
+        // releasable surplus, so the layer token can read short.
         address escrowAddress = layer.usdcEscrow();
+        vm.prank(OWNER);
+        IERC20Selective(USDC).transfer(escrowAddress, 1);
         vm.prank(OWNER);
         ForkUsdcGorilla gorilla = new ForkUsdcGorilla(
             "Fork USDC Gorilla", "GORILLA", escrowAddress, address(layer), address(token),
@@ -330,7 +349,7 @@ contract FreshLockForkTest {
         );
 
         uint256 supply = gorilla.totalSupply();
-        require(supply == ONE_UNIT, "the supply is not the escrow USDC read");
+        require(supply == 2 * ONE_UNIT, "the supply is not the escrow USDC read");
         require(gorilla.balanceOf(OWNER) == supply, "the supply is not at the owner");
         require(gorilla.decimals() == 18, "decimals is not 18");
         require(gorilla.fullyBacked(), "the token does not read fully backed");
@@ -340,16 +359,24 @@ contract FreshLockForkTest {
         gorilla.transfer(address(0xBEEF), half);
         require(gorilla.balanceOf(address(0xBEEF)) == half, "the transfer did not land");
 
-        // Leg B emptied: the escrow reads short and the transfer is refused.
+        // Only the surplus (1 base unit) can be released: the escrow then
+        // reads short of the layer token's supply and the transfer is refused,
+        // while the Atomic reserve itself stays.
         address escrow = layer.usdcEscrow();
-        uint256 escrowBalance = UsdcEscrowLeg(escrow).usdcBalance();
+        require(
+            UsdcEscrowLeg(escrow).reserveUsdc() == ONE_UNIT, "reserve is not the Atomic supply"
+        );
         vm.prank(OWNER);
-        UsdcEscrowLeg(escrow).release(escrowBalance);
+        UsdcEscrowLeg(escrow).release(1);
         require(!gorilla.fullyBacked(), "the token still reads fully backed");
         vm.prank(OWNER);
         vm.expectRevert();
         gorilla.transfer(address(0xBEEF), ONE_UNIT / 8);
         require(gorilla.balanceOf(OWNER) == supply - half, "a short escrow still moved");
+        // A further release would take the Atomic reserve: refused.
+        vm.prank(OWNER);
+        vm.expectRevert();
+        UsdcEscrowLeg(escrow).release(1);
 
         // Put leg B back, then drop leg A: the lock stops reading confirmed.
         vm.prank(OWNER);
