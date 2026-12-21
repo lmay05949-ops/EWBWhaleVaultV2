@@ -88,6 +88,24 @@ interface IERC20BridgeView {
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
 }
 
+/// @notice The lifecycle vault (`EWBWhaleVaultLifecycle`). Its `LOCK_TERM()` is
+///         how the bridge recognises it: the vault is the final authority on
+///         collateral release, and the bridge reports every loan event to it.
+interface IEWBLifecycleVaultBridgeView {
+    function LOCK_TERM() external view returns (uint256);
+    function reportFinancing(
+        uint256 lockId,
+        uint256 loanId,
+        uint256 principalUsdc,
+        uint256 dueAt
+    ) external;
+    function reportRepayment(uint256 lockId, uint256 amountUsdc) external;
+    function recordDefault(uint256 lockId) external;
+    function recordRecovery(uint256 lockId, uint256 amountUsdc, bytes32 recoveryRef) external;
+    function recordWriteOff(uint256 lockId, uint256 amountUsdc) external;
+    function resolveLock(uint256 lockId) external;
+}
+
 contract EWBCreditBridge {
     struct Loan {
         uint256 lockId;
@@ -199,6 +217,7 @@ contract EWBCreditBridge {
     error CallbackFaceMismatch(uint256 vaultFaceETH, uint256 callbackFaceETH);
     error TierNotAssigned(uint256 tokenId);
     error InvalidTier(uint8 tier);
+    error VaultReportFailed(uint256 lockId);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -340,6 +359,19 @@ contract EWBCreditBridge {
         totalPrincipalUsdc += principalUsdc;
         totalOutstandingUsdc += principalUsdc;
 
+        if (_isLifecycleVault()) {
+            _report(
+                abi.encodeWithSelector(
+                    IEWBLifecycleVaultBridgeView.reportFinancing.selector,
+                    lockId,
+                    loanId,
+                    principalUsdc,
+                    loan.dueAt
+                ),
+                lockId
+            );
+        }
+
         emit Financed(
             loanId,
             lockId,
@@ -380,6 +412,12 @@ contract EWBCreditBridge {
         if (loan.defaulted) revert AlreadyDefaulted(loanId);
         if (block.timestamp <= loan.dueAt) revert NotDueYet(loan.dueAt);
         loan.defaulted = true;
+        if (_isLifecycleVault()) {
+            _report(
+                abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.recordDefault.selector, loan.lockId),
+                loan.lockId
+            );
+        }
         emit Defaulted(loanId, loan.lockId, loan.outstandingUsdc);
     }
 
@@ -397,6 +435,18 @@ contract EWBCreditBridge {
         outstandingByLock[loan.lockId] -= remaining;
         totalOutstandingUsdc -= remaining;
         totalWrittenOffUsdc += remaining;
+        if (_isLifecycleVault()) {
+            _report(
+                abi.encodeWithSelector(
+                    IEWBLifecycleVaultBridgeView.recordWriteOff.selector, loan.lockId, remaining
+                ),
+                loan.lockId
+            );
+            _report(
+                abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.resolveLock.selector, loan.lockId),
+                loan.lockId
+            );
+        }
         emit WrittenOff(loanId, loan.lockId, remaining);
         emit LoanClosedEvent(loanId, loan.lockId);
     }
@@ -778,6 +828,7 @@ contract EWBCreditBridge {
         }
 
         bool recovered = loan.defaulted;
+        uint256 beforeOutstanding = loan.outstandingUsdc;
         if (recovered) loan.recoveredUsdc += amountUsdc;
         else loan.repaidUsdc += amountUsdc;
         loan.outstandingUsdc -= amountUsdc;
@@ -786,11 +837,51 @@ contract EWBCreditBridge {
         if (recovered) totalRecoveredUsdc += amountUsdc;
         else totalRepaidUsdc += amountUsdc;
 
+        if (_isLifecycleVault()) {
+            if (recovered) {
+                bytes32 recoveryRef = keccak256(abi.encode(loanId, beforeOutstanding, amountUsdc));
+                _report(
+                    abi.encodeWithSelector(
+                        IEWBLifecycleVaultBridgeView.recordRecovery.selector,
+                        loan.lockId,
+                        amountUsdc,
+                        recoveryRef
+                    ),
+                    loan.lockId
+                );
+            } else {
+                _report(
+                    abi.encodeWithSelector(
+                        IEWBLifecycleVaultBridgeView.reportRepayment.selector,
+                        loan.lockId,
+                        amountUsdc
+                    ),
+                    loan.lockId
+                );
+            }
+        }
+
         emit Repaid(loanId, loan.lockId, payer, amountUsdc, loan.outstandingUsdc, recovered);
 
         if (loan.outstandingUsdc == 0) {
             loan.closed = true;
             emit LoanClosedEvent(loanId, loan.lockId);
         }
+    }
+
+    /// @dev True when the wired vault answers `LOCK_TERM()`: the lifecycle
+    ///      vault, to which this bridge reports every loan event.
+    function _isLifecycleVault() private view returns (bool) {
+        (bool ok, bytes memory data) = vault.staticcall(
+            abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.LOCK_TERM.selector)
+        );
+        return ok && data.length >= 32 && abi.decode(data, (uint256)) > 0;
+    }
+
+    /// @dev Report to the lifecycle vault and revert if it refuses, so the
+    ///      vault's state is always the vault's own and never assumed.
+    function _report(bytes memory callData, uint256 lockId) private {
+        (bool ok,) = vault.call(callData);
+        if (!ok) revert VaultReportFailed(lockId);
     }
 }

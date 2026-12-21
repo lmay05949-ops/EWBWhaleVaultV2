@@ -32,7 +32,12 @@ interface IERC6551Executable {
         returns (bytes memory);
 }
 
+interface IERC20LienView {
+    function balanceOf(address account) external view returns (uint256);
+}
+
 contract EWBTokenBoundAccount {
+    address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     bytes4 private constant MAGIC_IS_VALID_SIGNER = 0x523e3260;
     bytes4 private constant MAGIC_ERC1271 = 0x1626ba7e;
     uint256 private constant OP_CALL = 0;
@@ -50,9 +55,94 @@ contract EWBTokenBoundAccount {
     ///         this account itself; a transfer to another owner ends it.
     address public signerHolder;
 
+    /// @notice The lender's lien on the account (ERC-6551 collateral boundary).
+    ///         `lienController` (the vault) may take up to `lienWETH` of this
+    ///         account's WETH; while the lien is set, `execute` cannot drop the
+    ///         account's WETH balance below `lienWETH`. Zero means no lien.
+    ///         The account's token holder may move the NFT to another holder,
+    ///         which changes who controls this account; the lien stays with the
+    ///         account, not with the holder, so a transfer does not erase it.
+    address public lienController;
+    uint128 public lienWETH;
+
+    bool private _entered;
+
     event SignerSet(address indexed previousSigner, address indexed newSigner);
+    event LienSet(address indexed controller, uint128 wethAmount);
+    event LienReleased();
+
+    error NotOwner();
+    error OnlyCall();
+    error LienExists();
+    error NotLienController();
+    error ZeroAddress();
+    error ZeroLien();
+    error LienTooLarge(uint256 amount, uint256 balance);
+    error LienProtected(uint256 balanceWETH, uint256 lienWETH);
+    error Reentrant();
+
+    modifier nonReentrant() {
+        if (_entered) revert Reentrant();
+        _entered = true;
+        _;
+        _entered = false;
+    }
 
     receive() external payable {}
+
+    /// @notice Set the lender's lien, once, by the current token holder: the
+    ///         controller may take up to `wethAmount` WETH held here, and no
+    ///         `execute` can reduce the WETH balance below it. The amount must
+    ///         be present at that moment and non-zero.
+    function setLien(address controller, uint128 wethAmount) external nonReentrant {
+        if (lienController != address(0)) revert LienExists();
+        address currentOwner = owner();
+        if (currentOwner == address(0) || msg.sender != currentOwner) revert NotOwner();
+        if (controller == address(0)) revert ZeroAddress();
+        if (wethAmount == 0) revert ZeroLien();
+        uint256 balance = IERC20LienView(WETH).balanceOf(address(this));
+        if (wethAmount > balance) revert LienTooLarge(wethAmount, balance);
+        lienController = controller;
+        lienWETH = wethAmount;
+        emit LienSet(controller, wethAmount);
+    }
+
+    /// @notice Release the lien without taking anything. Only the lien
+    ///         controller may call it, so a holder cannot clear the lender's
+    ///         lien while a debt is outstanding.
+    function releaseLien() external nonReentrant {
+        if (msg.sender != lienController) revert NotLienController();
+        lienController = address(0);
+        lienWETH = 0;
+        emit LienReleased();
+    }
+
+    /// @notice The lien controller takes the lien and makes one call (for
+    ///         example the account's WETH `withdraw`), bumping `state` and
+    ///         releasing the lien in the same call. Only the lien controller
+    ///         may call it.
+    function claimLien(address to, uint256 value, bytes calldata data)
+        external
+        nonReentrant
+        returns (bytes memory result)
+    {
+        if (msg.sender != lienController) revert NotLienController();
+        lienController = address(0);
+        lienWETH = 0;
+        emit LienReleased();
+
+        unchecked {
+            ++state;
+        }
+
+        bool success;
+        (success, result) = to.call{value: value}(data);
+        if (!success) {
+            assembly {
+                revert(add(result, 32), mload(result))
+            }
+        }
+    }
 
     /// @notice Name a signer. Callable only by the current holder, so a
     ///         previous holder's signer cannot outlive the transfer of the
@@ -97,9 +187,14 @@ contract EWBTokenBoundAccount {
     }
 
     /// @notice A call, from the holder only, and every call bumps `state`.
+    ///         While the lender's lien is set, the account's WETH balance may
+    ///         not fall below `lienWETH` through this call (so the holder of a
+    ///         transferred NFT cannot strip the lender's backing); only the
+    ///         lien controller's `claimLien` may go below it.
     function execute(address to, uint256 value, bytes calldata data, uint8 operation)
         external
         payable
+        nonReentrant
         returns (bytes memory result)
     {
         if (!_isValidSigner(msg.sender)) revert NotOwner();
@@ -115,6 +210,12 @@ contract EWBTokenBoundAccount {
             assembly {
                 revert(add(result, 32), mload(result))
             }
+        }
+
+        uint256 lien = lienWETH;
+        if (lien != 0) {
+            uint256 afterBalance = IERC20LienView(WETH).balanceOf(address(this));
+            if (afterBalance < lien) revert LienProtected(afterBalance, lien);
         }
     }
 
@@ -174,7 +275,4 @@ contract EWBTokenBoundAccount {
             tokenContract.staticcall(abi.encodeWithSelector(0x6352211e, tokenId)); // ownerOf(uint256)
         if (ok && result.length >= 32) account = abi.decode(result, (address));
     }
-
-    error NotOwner();
-    error OnlyCall();
 }
