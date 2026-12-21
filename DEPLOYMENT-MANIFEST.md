@@ -197,6 +197,21 @@ back earlier ones on Mainnet. Stop at the first failed transaction, record the
 hash and block of every transaction before continuing, and re-read the getters
 above against the addresses actually deployed.
 
+**Broadcast-context check (job `156538064565`, commit `cb463db`, local
+anvil Mainnet fork, Foundry 1.11.0, no real key, no Mainnet transaction):**
+broadcast from a non-admin sender → `NotAdministrator`; broadcast from the
+administrator with `EWB_SIMULATE_FUND=true` → `SimulationFlagDuringBroadcast`;
+broadcast from the administrator without the flag → `ONCHAIN EXECUTION
+COMPLETE & SUCCESSFUL`, four creations with code, and on the fork
+`bridge.whaleVault()` = vault, `vault.creditBridge()` = bridge,
+`bridge.termSeconds()` = `vault.LOCK_TERM()` = 31536000, both owners
+`0xc82A…46cf`. `--resume` does not simulate the script again: with the flag
+it completed without the script re-running (flag had no effect), so the gate
+is decided at preparation time, in the broadcast context. Foundry 1.11.0's
+`ForgeContext` numbers: dry run 5, broadcast 6, resume 7 (there is no
+`Script` entry); the script refuses the flag in 6 and 7 and in any context
+that is not positively 5.
+
 Two gates run before `startBroadcast()` (in `DeployFreshRules`,
 `test/DeployFreshGate.t.sol`):
 
@@ -328,6 +343,17 @@ The existing verified route (context only): `0x7048…7529` owner `0xc82A…46cf
 `0xb414…BA57` `whaleVault()` `0x2E4C…738D`.
 
 ## 8. What still blocks the first transaction
+
+Owner approvals, recorded here as explicit decisions (none of them is made by
+code or by CI values):
+
+| Decision | Status | Where it lives |
+| --- | --- | --- |
+| Per-lock USDC cap | **OPEN** — the script has no default; CI's 100,000 USDC dry-run input is not an approval | `EWB_MAX_PER_LOCK_USDC` |
+| Funding address (liquidity provider) | **OPEN** — and its USDC balance and bridge allowance must be read before `finance` | `EWB_FUNDING_ADDRESS`, `setFundingAddress`, USDC `approve` |
+| Extension ceiling | **OPEN** — whether an extension is allowed at all, and whether the maximum stays 365 days or may reach 730 days (`MAX_LOCK_TERM`) | `extendLoan`, `MAX_LOCK_TERM` |
+| Guardian | **OPEN** — the administrator stays guardian, or a separate guardian is appointed | `EWB_GUARDIAN_ADDRESS`, `setGuardian` |
+| Excess recovery | **OPEN** — who receives recovery above the outstanding claim (`excessUsdc`) | `recordRecovery` |
 
 1. **Funding address decision (owner)**: name `FUNDING`, set it with
    `setFundingAddress` (or by the script's `EWB_FUNDING_ADDRESS`), and read its

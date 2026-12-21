@@ -9,6 +9,30 @@ are in `DEV-PIN.md` — read it first and do not drift from it.
 
 ## 0. Test report
 
+- Verified: broadcast-context check on **`cb463db`** — job `156538064565`,
+  Foundry **1.11.0** pinned, on a **LOCAL anvil Mainnet fork** (chain 1,
+  administrator impersonated, `--unlocked`; no real key, no Mainnet
+  transaction, no funds moved):
+  - broadcast from a non-admin sender: refused `NotAdministrator`;
+  - broadcast from the administrator with `EWB_SIMULATE_FUND=true`: refused
+    `SimulationFlagDuringBroadcast` — a real `ScriptBroadcast` context (6);
+  - broadcast from the administrator without the flag: `ONCHAIN EXECUTION
+    COMPLETE & SUCCESSFUL`; four creations on the fork with code
+    (`0xCe3f…f0FC` 5,218 bytes, `0xFa12…22D6` 3,743, `0xD0f2…6288` 17,751,
+    `0xb84F…0C99` 14,346);
+  - read back on the fork: `bridge.whaleVault()` = vault,
+    `vault.creditBridge()` = bridge, `bridge.termSeconds()` =
+    `vault.LOCK_TERM()` = 31536000, `bridge.owner()` = `vault.owner()` =
+    `0xc82A…46cf`;
+  - `--resume` with the flag: **completed without re-running the script**
+    (the flag had no effect) — resume only submits the prepared transactions
+    and, per `forge script --help`, does not simulate the script again, so
+    the gate ran at preparation time in the broadcast context; the
+    ScriptResume (7) branch is kept for the case the script does re-run.
+  The same commit's preflight passed (job `156538064427`, dry run accepted
+  the flag, which confirms the dry-run context is 5 in 1.11.0).
+  Earlier in the sequence `38f64b8` passed Forge tests (job `156520090614`)
+  and preflight (job `156520090833`).
 - Verified code commit: **`57a6075`** on `main` (preflight placeholder fix):
   Forge job `156516050911` and preflight job `156516051014` both passed;
   preflight block **26676085**, timestamp **1797823895**, 0 failures;
