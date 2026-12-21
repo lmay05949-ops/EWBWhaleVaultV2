@@ -29,21 +29,34 @@ sign only (hellonode.net is stale). Aave stays out: E-Mode 0, section-6c cap
 changes no state.** Signing it triggers no fiat issuance and mints no USDC; it is
 KYB/settlement proof only.
 
-Sign with `personal_sign` (EIP-191) on the cold wallet, exact text, placeholders
-filled by the owner before signing:
+Sign with `personal_sign` (EIP-191) on the cold wallet, exact text. Filled by the
+owner on 2026-12-21; the only remaining placeholder is the Circle account id.
+Verify every line against the Circle Mint application before signing:
 
 ```
 EWB Circle Mint settlement address proof
 Address: 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
 Chain: 1
 Purpose: bind this address to the EWB Circle Mint settlement profile
-Account holder: <legal entity name, exactly as on the Circle Mint application>
+Account holder: Wayne Lee Fyffe (sole proprietor — confirm exact match on Circle Mint KYB)
 Circle account id: <Circle Mint account id, once opened>
 IP reference: UK00003897277 (as stated by the holder)
-Issued at: <ISO-8601 UTC timestamp>
+Issued at: 2026-12-21T09:46:00Z
 This is a signed message, not a transaction. It authorizes no transfer,
 no mint, no redemption and no approval, and it does not change state.
 ```
+
+Signing checks, in the owner's words:
+
+- **Sign method:** an off-chain message signature (`personal_sign` / EIP-191)
+  through the Ballet cold wallet — not a state transaction, so it does not
+  consume nonce 685 and does not touch the ETH balance.
+- **Exact KYB alignment:** if the Circle Mint application lists the trading or
+  sole-proprietor name in a format different from `Wayne Lee Fyffe`, mirror that
+  exact string before signing.
+- **Scope boundary:** the signed proof is for Circle Mint KYB / settlement
+  verification only; it authorizes no on-chain USDC minting, no avaaa or E-Mode 0
+  change, and no section-6c allowance adjustment.
 
 | # | Item | Status |
 | --- | --- | --- |
