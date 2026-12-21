@@ -224,3 +224,24 @@ Still to read before a signature is possible (no value is invented here):
    transaction moves it and re-derives the predicted implementation.
 
 Nothing signed, broadcast or deployed.
+
+
+## H. Coins-tab target (dev instruction)
+
+- **Settled funds land in the existing USDC row** on the wallet
+  `0xc82A…46cf` — the Mainnet USDC ERC-20
+  `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`. No new ERC-20 economy token
+  is proposed for the Coins tab: `AtomicErc6551Token` stays scoped to the
+  ERC-6551 route only, and would need an explicit scope, a fork run and owner
+  approval before it is treated as an economy token.
+- **Legacy rows stay outside** `SelectiveLayerPull`, `AtomicErc6551Token` and
+  `CircleMintSettlementGate`: L1T / L2T / L3T, AAVE, CRO, PERP,
+  `EWBCreditBridge`, and the Aave-side terms (E-Mode 0, the 855162000
+  section-6c cap to `0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D`).
+- **Hold:** no Mainnet deploy, broadcast or Etherscan/Ballet signature until
+  the C2 fork proofs pass review.
+- **Open gap (unchanged):** the gate's non-zero `outstandingDebt` refusal is
+  still untested — the fork run wired `bridge = address(0)`, so no bridge debt
+  was read. Closing it needs a configured, financed `EWBCreditBridge` on the
+  fork. The stale-attestation read (`circleSettled() == false` after revoke)
+  is now asserted in `testForkA3SettlementGate`.

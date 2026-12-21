@@ -243,6 +243,11 @@ contract FreshLockForkTest {
         require(gate.attestationCount() == 1, "attestation was not recorded");
         require(gate.circleSettled(), "the stated settlement does not read settled");
 
+        // A revoked (stale) attestation reads false again.
+        vm.prank(OWNER);
+        gate.revokeAttestation();
+        require(!gate.circleSettled(), "a revoked attestation still reads settled");
+
         vm.prank(address(0xBEEF));
         vm.expectRevert();
         gate.revokeAttestation();
