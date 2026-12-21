@@ -129,3 +129,98 @@ Still open before any signature: the decoded calldata gate (targets are not
 deployed on Mainnet, selectors not computed, nonce 685 to re-read, gas limit
 and tip buffer to set), and the Circle account id in the address-proof
 message. Nothing signed, broadcast or deployed.
+
+
+---
+
+## G. The four C2 items, returned (fork only, no signature)
+
+Cloud Build verify stage, Ethereum Mainnet fork. No Etherscan/Ballet signature
+on `0xc82A…46cf`, no broadcast, no deployment, no Aave-side call.
+
+### 1. Fresh lock + TBA fork run — PASS (3 of 3 tests in the suite)
+
+`FreshLockForkTest`, 3 passed, 0 failed, 0 skipped, 1.25 s
+(`/fresh-lock.log`): `testForkA1LockConfirmed` (gas 7,954,717),
+`testForkA2CherryPickPull` (gas 9,272,275), `testForkA3SettlementGate`
+(gas 8,153,973). Baseline suite `SelectiveLayerPullForkTest`, 3 passed
+(`/selective-layer.log`).
+
+Route proven in the trace: `EWBFloorOracleFresh` (feed `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`,
+answer 1,495.72 USD, floor 315 ETH set by the owner) → `EWBWhaleVaultFresh`
+→ `setTokenTiers([9332],[0])` → `reserveRight(0, "right-backed lock for USDC
+drawdown", 0)` → registry `createAccount(impl, 0, 1, 0x0c06…e3A4, 9332)` →
+account's own `deposit{value: 315 ether}()` → `bindRight(1, 9332)` →
+`lockConfirmed(1)` true, `lockBound(1)` true, `isMintingRightLocked(9332)`
+true.
+
+**Flag — fork-VM address collision, do not read it as a deployment:** in the
+fork VM the `AtomicErc6551Token` was created at
+`0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC` — the *same address* recorded
+for the ERC-6551 implementation. That is the test contract's CREATE address
+at its nonce, not a claim that the implementation exists; the recorded
+implementation still has no code on Mainnet.
+
+### 2. Cherry-pick `pull()` fork log — PASS, with two gaps stated
+
+- Tranche 1 pulled to `0xc82A…46cf` (tranche count 1), tranche 2 pulled
+  (count 2), both amounts in slice units (1 unit = 1 USDC, 6-decimal USDC
+  required, `fullyBacked()` true); `pulledUnits` per lock kept apart; a third
+  lock refused (expectRevert, tranche count stays 2, `pulledUnits` 0, owner
+  balance unchanged); leg B emptied via `UsdcEscrowLeg.release(usdcBalance)`
+  → `usdcEscrowCovered()` false and the pull refused with nothing moved.
+- **Gap 1 — no mint in the fork test.** The run uses real, already-minted
+  owner-held token IDs (9332, 9246, 8949), not a fresh mint; the collection's
+  `onERC721Received` ID capture is therefore not exercised here (a fresh mint
+  needs the owner's merkle proof).
+- **Gap 2 — 636/640 exclusion is enforced by the vault, not by the layer.**
+  `setTokenTiers`/`bindRight` revert `ExcludedTokenId` for 636 and 640, so a
+  fresh vault can never record a lock on them; `SelectiveLayerPull`'s own
+  `ExcludedTokenId` branch is unreachable in this route (it is reachable only
+  on a vault that records 636/640, e.g. the clone).
+
+### 3. `CircleMintSettlementGate` fork log — PASS, with three gaps stated
+
+`settledUsdc()` read 1,324,974 base units, equal to `USDC.balanceOf(0xc82A…46cf)`
+at that block; `circleSettled()` false with no attestation; `gatesReady(0)`
+false; `recordAttestation` above the cap reverted `AboveCap(2e9, 1e9)` with
+`attestationCount` staying 0; the owner's attestation recorded → count 1,
+`circleSettled()` true; non-owner `revokeAttestation()` reverted and the
+count stayed 1; `gatesReady(lockId)` equalled `lockConfirmed(lockId)`.
+
+- **Gap 3 — a stale/revoked attestation reading false is not tested**, and
+  **non-zero `outstandingDebt` blocking release is not tested** (no bridge was
+  wired in the fork run — `bridge` was `address(0)`), and the isolation
+  assertions (no E-Mode change, no section-6c allowance, no bridge debt, no
+  layer-token reads) are not yet automated in a test.
+
+### 4. Signing package — what can be fixed now, what must be read first
+
+Determined and stable:
+
+| Item | Value |
+| --- | --- |
+| Chain | 1 (Ethereum Mainnet) |
+| Owner / signer / beneficiary | `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` |
+| USDC | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` (decimals 6) |
+| WETH | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` |
+| Collection | `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4` |
+| ERC-6551 registry | `0x000000006551c19487814612e58FE06813775758` |
+| Verified vault (today, tiers locked) | `0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529` |
+| Fixture oracle (current) | `0x5a82a37899219f58cBd21D7F1873554eb5A21bEe` |
+| Chainlink ETH/USD feed | `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419` |
+| Gas observed on the fork (no tip buffer) | `setTokenTiers` 26,135; `reserveRight` 223,687; `createAccount` 72,721; `account.execute` (WETH deposit) 81,082; `bindRight` 135,365; `pull` 159,129; `recordAttestation` 44,242 |
+| Nonce | 685 as last read (block 26677711) — **must be re-read right before signing** |
+
+Still to read before a signature is possible (no value is invented here):
+
+1. **Deployment addresses** for a fresh vault route (they do not exist yet, so
+   no decoded call to a Mainnet target can be signed) — and, if the clone
+   route is chosen, its unverified source must stay labelled.
+2. **Selectors**: computed at signing time (`cast sig`), not written down now.
+3. **Gas limit**: proposed as the fork estimate + 20 %, plus an explicit tip
+   buffer stated in the prompt — not a default, never the 18 wei default.
+4. **Nonce**: a fresh read immediately before the prompt; any owner
+   transaction moves it and re-derives the predicted implementation.
+
+Nothing signed, broadcast or deployed.
