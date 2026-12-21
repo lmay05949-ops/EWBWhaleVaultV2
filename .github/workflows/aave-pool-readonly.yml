@@ -1,0 +1,34 @@
+name: Aave WETH pool read-only
+on:
+  push:
+    branches: ['feature/aave-weth-lien-delegation']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pool:
+    runs-on: ubuntu-latest
+    env:
+      RPC: https://ethereum-rpc.publicnode.com
+      PROVIDER: "0x2f39d218133AFaB8F2B819B1066c7E434Ad94E9e"
+      WETH: "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
+    steps:
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Read pool and reserve
+        run: |
+          set -euo pipefail
+          test "$(cast chain-id --rpc-url "$RPC")" = 1
+          BLOCK=$(cast block-number --rpc-url "$RPC")
+          POOL=$(cast call "$PROVIDER" 'getPool()(address)' --rpc-url "$RPC" --block "$BLOCK")
+          DATA=$(cast call "$PROVIDER" 'getPoolDataProvider()(address)' --rpc-url "$RPC" --block "$BLOCK")
+          echo "Block: $BLOCK Pool: $POOL Data provider: $DATA"
+          cast call "$DATA" 'getReserveTokensAddresses(address)(address,address,address)' "$WETH" --rpc-url "$RPC" --block "$BLOCK" | tee tokens.txt
+          ATOKEN=$(sed -n '1p' tokens.txt)
+          DEBT=$(sed -n '3p' tokens.txt)
+          test "$(cast call "$DEBT" 'UNDERLYING_ASSET_ADDRESS()(address)' --rpc-url "$RPC" --block "$BLOCK" | tr A-Z a-z)" = "$(echo "$WETH" | tr A-Z a-z)"
+          echo "WETH held by aToken (raw units):"
+          cast call "$WETH" 'balanceOf(address)(uint256)' "$ATOKEN" --rpc-url "$RPC" --block "$BLOCK"
+          echo "Reserve configuration:"
+          cast call "$DATA" 'getReserveConfigurationData(address)(uint256,uint256,uint256,uint256,uint256,bool,bool,bool,bool,bool)' "$WETH" --rpc-url "$RPC" --block "$BLOCK"
