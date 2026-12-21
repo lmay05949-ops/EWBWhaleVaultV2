@@ -20,6 +20,27 @@ and read back before continuing.
 | Guardian (administrator stays guardian, or a separate one) | **OPEN** | |
 | Excess recovery above the outstanding claim (`excessUsdc`) | **OPEN** | |
 
+## 0b. Gas funding — the owner's plan
+
+Owner's plan: **fund the deployer wallet `0xc82A…46cf` with 2 ETH** (not sent
+by this runbook; the owner sends it from their own wallet). Balance would then
+be 2.000193227 ETH (today 0.000193226908279146 ETH at block 26676702).
+
+The 2 ETH is gas only. It buys no tokens, creates no approval and implies no
+loan. It is far more than the measured need:
+
+| Estimate (block 26676610, Foundry 1.11.0, 1.3× multiplier included) | Gas | ETH at the read fee |
+| --- | ---: | ---: |
+| Four creations | 9,460,346 | 0.000404 (at 0.0427 gwei) |
+| Whole script: creations + configuration | 12,938,023 | 0.001105 (at 0.0854 gwei max fee) |
+
+2 ETH covers 12,938,023 gas up to **~154.6 gwei** per gas (about 1,800× the
+dry run's max fee of 0.08544 gwei), leaving ~1.9989 ETH for the later steps
+(ERC-6551 account creation through the registry, `setTokenTiers`,
+`reserveRight`, the account lien and the three `bindAndFinance` transactions),
+which are not in the script estimate and will be measured separately. Any ETH
+not spent stays in the wallet; it is not a commitment to deploy.
+
 ## 1. Deploy (owner = administrator `0xc82A…46cf`, chain 1, Foundry 1.11.0)
 
 Order: `EWBTokenBoundAccount` → `EWBFloorOracleFresh(feed)` →
