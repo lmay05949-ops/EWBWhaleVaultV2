@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>EWB collective minting-rights lock — signing structure</title>
+<title>EWB Deployment 1 — Ballet signing interface</title>
 <style>
   :root { color-scheme: dark; --bg:#0b0d10; --card:#11161c; --line:#2a3340; --text:#e7ecf2; --muted:#9aa7b6; --good:#7fe0a8; --warn:#f2c46d; --bad:#ff8d8d; --accent:#9fe3c0; }
   * { box-sizing: border-box; }
@@ -11,6 +11,7 @@
   main { max-width: 760px; margin: 0 auto; padding: 16px 14px 56px; }
   h1 { font-size: 21px; margin: 6px 0 4px; }
   h2 { font-size: 17px; margin: 0 0 10px; }
+  h3 { font-size: 14px; margin: 18px 0 8px; color:var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   p { margin: 8px 0; color: #c3cbd6; }
   .small { font-size: 13px; color: var(--muted); }
   .card { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 14px; margin: 14px 0; }
@@ -18,180 +19,885 @@
   .status.good { border-color: #2d6a4a; color: var(--good); }
   .status.warn { border-color: #6b5527; color: var(--warn); }
   .status.bad { border-color: #7a2f2f; color: var(--bad); }
+  button { background: #1c2632; color: var(--text); border: 1px solid #354354; border-radius: 10px; padding: 11px 14px; font-size: 15px; font-weight: 600; }
+  button:disabled { opacity: .45; }
+  button.primary { background: #234a38; border-color: #3d7a5e; color: #eafff3; }
+  button.wide { width: 100%; }
   .row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid #1d2630; }
   .row:last-child { border-bottom: 0; }
   .k { color: var(--muted); flex: 0 0 42%; }
   .v { text-align: right; word-break: break-all; font-variant-numeric: tabular-nums; }
-  code { color: var(--accent); }
+  .v code, code { color: var(--accent); }
+  .note { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #0e141a; color: #c3cbd6; }
+  .note.good { border-color: #2d6a4a; }
+  .note.warn { border-color: #6b5527; }
+  .note.bad { border-color: #7a2f2f; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; color: var(--accent); }
+  pre { white-space: pre-wrap; word-break: break-all; background:#0a0f14; border:1px solid var(--line); border-radius:8px; padding:10px; font-size:12px; color:#cfe8da; }
+  #qrBox { display:none; margin-top: 12px; }
+  #qrBox.show { display:block; }
+  #qrSvg { background:#fff; border-radius: 10px; padding: 8px; width: 100%; max-width: 320px; margin: 10px auto; display:block; }
+  #qrSvg svg { display:block; width:100%; height:auto; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .actions button { flex: 1 1 160px; }
+  label.check { display:flex; gap:10px; align-items:flex-start; margin:12px 0; color:#c3cbd6; }
+  input[type=checkbox] { margin-top:3px; width:18px; height:18px; }
+  input[type=text] { width:100%; margin-top:6px; background:#0a0f14; color:var(--text); border:1px solid #354354; border-radius:8px; padding:9px 10px; font:12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  a { color: var(--accent); }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-  button { background: #1c2632; color: var(--text); border: 1px solid #354354; border-radius: 10px; padding: 11px 14px; font-size: 15px; font-weight: 600; }
-  button:disabled { opacity: .45; }
-  .wide { width: 100%; }
 </style>
 </head>
 <body>
 <main>
-  <h1>EWB collective minting-rights lock — signing structure</h1>
-  <p class="small">Ethereum Mainnet · collective lock of restricted NFT minting rights 9332 (315 ETH), 9246 (315 ETH) and 8949 (22 ETH) · 652 ETH recorded face · 730 days · fresh oracle · Ballet wallet as controller and beneficiary. No borrowing or liquidation.</p>
-  <div id="globalStatus" class="status warn">Loading the read-only baseline…</div>
+  <h1>EWB Deployment 1</h1>
+  <p class="small"><strong>Ethereum Mainnet · ERC-6551 · 0 ETH transfer.</strong> Contract creation for <code>EWBTokenBoundAccount</code> (deployment sequence 1 of 6). WalletConnect is used only to ask the Ballet wallet for approval; no private key, passphrase or recovery phrase is entered in this page.</p>
+  <div id="globalStatus" class="status">Loading the deployment package…</div>
 
   <section class="card">
-    <h2>Agreed original architecture</h2>
+    <h2>Deployment</h2>
     <div id="configBox"></div>
   </section>
 
   <section class="card">
-    <h2>Read-only baseline — live chain reads</h2>
-    <div id="baselineBox" class="status">Loading…</div><button id="retry" class="wide">Refresh live baseline</button>
+    <h2>1. Connect Ballet</h2>
+    <p class="small">Tap below to create a WalletConnect pairing code. In Ballet Crypto, open WalletConnect and scan the QR code (or use the deep-link button on this phone). Only the wallet address and chain are read at connection. The public relay project ID is configured by default; it can be overridden with <code>?reownProjectId=&lt;32 hex&gt;</code>.</p>
+    <div class="actions">
+      <button id="connectBtn" class="primary">Connect Ballet</button>
+      <button id="refreshBtn" disabled>Refresh and simulate deployment</button>
+    </div>
+    <div id="walletInfo" class="status">Not connected.</div>
+    <div id="qrBox">
+      <div id="qrSvg"></div>
+      <div id="qrUri" class="mono" style="word-break:break-all"></div>
+      <div class="actions">
+        <button id="copyUriBtn">Copy pairing URI</button>
+        <a id="openBalletBtn" class="small" href="#">Open Ballet Crypto</a>
+      </div>
+      <p class="small">Ballet Crypto → WalletConnect scans the displayed QR code. The pairing URI stays open until your wallet answers.</p>
+    </div>
   </section>
 
   <section class="card">
-    <h2>Collective signing sequence — signing disabled</h2>
-    <p class="small">The primary collateral is the restricted minting rights, not deposited ETH. The collective lock is one <code>EWBWhaleVaultFresh.lockMintingRights([9332,9246,8949], purpose, expiresAt)</code> call; no native-ETH lien route is used. No wallet is connected and no transaction is requested here.</p>
-    <div id="sequenceBox"></div>
-    <button class="wide" disabled>Signing disabled — verified deployment calldata pending</button>
-    <div class="status warn">Nothing has been signed, deployed or moved. The old standalone Atomic token payload is obsolete for this route; do not sign it.</div>
+    <h2>2. Review and simulate deployment</h2>
+    <div id="reviewBox" class="status">Connect the wallet and refresh to build the transaction.</div>
+    <div id="simBox"></div>
+    <label class="check"><input type="checkbox" id="reviewed"> I have reviewed the decoded contract-creation transaction above and the live simulation.</label>
+    <button id="signBtn" class="primary wide" disabled>Request wallet approval</button>
+    <div id="signStatus" class="status">Nothing signed yet. HOLD remains for all other operations.</div>
   </section>
 
-  <section class="card">
-    <h2>Corrections and remaining enforcement issues</h2>
-    <div id="fixBox"></div>
+  <section class="card" id="resultCard" style="display:none">
+    <h2>3. Result</h2>
+    <div id="resultBox"></div>
+    <div class="actions">
+      <button id="copyResultBtn">Copy result JSON</button>
+    </div>
   </section>
 
-  <p class="small">The fresh minting-rights vault and its collective lock are not yet deployed; the verified 0x7048…07529 vault is the older route and records no lock today. Expiry enforcement was committed in 263e19b: the fresh vault's unlock now reverts LockNotExpired before expiresAt and still checks outstanding debt. The liquidation flag does not independently establish recoverable proceeds or enforce restrictions in an external minting contract; that protection needs verification before the rights are treated as enforceable collateral. The source compiles, but no verified signing hash or signing package exists yet; lending and liquidation remain on HOLD.</p>
+  <p class="small">Nothing else is sent: one deployment transaction only. No constructor arguments. Lending, liquidation and NFT operations remain on HOLD. The primary collateral is the restricted NFT minting rights (9332, 9246, 8949; 652 ETH recorded face; 730 days), not deposited ETH. The collective instrument valuation is separate from any USDC-backed supply.</p>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
 const OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf";
-const COLLECTION = "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4";
-const OLD_VERIFIED_VAULT = "0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529";
-const FEED = "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419";
-const RPCS = ["https://ethereum-rpc.publicnode.com", "https://eth.llamarpc.com"];
-const RIGHTS = [
-  { id: 9332, face: "315 ETH", tier: 0 },
-  { id: 9246, face: "315 ETH", tier: 0 },
-  { id: 8949, face: "22 ETH", tier: 1 }
-];
+const RPCs = ["https://ethereum-rpc.publicnode.com", "https://eth.llamarpc.com"];
+const DEFAULT_PROJECT_ID = "dd83e8154cb2207859f908450268a808";
+const EXPECTED_DATA_SHA256 = "0x5c2f7e6e82f4f02cea3da881a1eef85ee653b2fefd5f7ff13dbae767500f89a6";
+const EXPECTED_DATA_BYTES = 5064;
+const EXPECTED_CREATION_BYTES = 5064;
+const EXPECTED_CTOR_ARGS_BYTES = 0;
+const EXPECTED_DEPLOYED_BYTES = 5032;
+const EXPECTED_DEPLOYED_SHA256 = "0x26de88a8d3ef6c569d20fcd663a70be2db9d9da7b7fd83ad6eaf0d97556226d9";
+const PACKAGE_PREDICTED = "0xDa4c4c759BbbCF2eDf48B5f6388C5fa486847bE3";
+const PRIORITY_FEE = 2000000000n; // explicit 2 gwei
+const STORAGE_KEY = "ewbDeployment1Result";
+
 const $ = (id) => document.getElementById(id);
-const clear = (n) => { if (n) n.textContent = ""; };
-function addRow(parent, label, value, mono) {
+let ethers = null;
+let accountIface = null;
+let deployData = null, creationHex = null, ctorArgsHex = null, deployedRefHex = null;
+let dataOk = false, dataError = "";
+let provider = null;
+let prepared = null;
+let connection = { connected: false, account: "", chainId: NaN, methods: [] };
+let signing = false;
+let lastSigned = null;
+let broadcastDone = false;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const normAddr = (a) => String(a || "").trim();
+const sameAddr = (a, b) => normAddr(a).toLowerCase() === normAddr(b).toLowerCase();
+const stripCaip = (a) => { const s = String(a || ""); const p = s.split(":"); return p[p.length - 1]; };
+const parseChain = (c) => { if (typeof c === "string" && c.includes(":")) return Number(c.split(":")[1]); return Number(c); };
+const fmtEther = (wei) => { try { return ethers.formatEther(BigInt(wei)); } catch { return String(wei); } };
+const fmtUnits = (v, d) => { try { return ethers.formatUnits(BigInt(v), d); } catch { return String(v); } };
+const asHex = (t) => { const s = String(t || "").trim(); return s.startsWith("0x") ? s : "0x" + s; };
+
+function setStatus(id, text, cls) {
+  const n = $(id);
+  if (!n) return;
+  n.textContent = text;
+  n.className = "status" + (cls ? " " + cls : "");
+}
+function setGlobal(text, cls) { setStatus("globalStatus", text, cls); }
+function clear(node) { if (node) node.textContent = ""; }
+function addRow(parent, label, value, opts) {
   const row = document.createElement("div");
   row.className = "row";
-  const a = document.createElement("span"); a.className = "k"; a.textContent = label;
-  const b = document.createElement("span"); b.className = "v" + (mono ? " mono" : "");
+  const a = document.createElement("span");
+  a.className = "k"; a.textContent = label;
+  const b = document.createElement("span");
+  b.className = "v" + (opts && opts.mono ? " mono" : "");
   b.textContent = value == null ? "Unavailable" : String(value);
-  row.append(a, b); parent.append(row); return b;
+  row.append(a, b);
+  parent.append(row);
+  return b;
 }
 function addNote(parent, text, cls) {
-  const p = document.createElement("p"); p.className = "note " + (cls || "");
-  p.style.border = "1px solid var(--line)"; p.style.borderRadius = "10px"; p.style.padding = "10px 12px";
-  p.textContent = text; parent.append(p); return p;
+  const p = document.createElement("p");
+  p.className = "note" + (cls ? " " + cls : "");
+  p.textContent = text;
+  parent.append(p);
+  return p;
 }
+
 async function rpc(method, params) {
   let last;
-  for (const endpoint of RPCS) {
+  for (const endpoint of RPCs) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
+    const timer = setTimeout(() => controller.abort(), 9000);
     try {
-      const res = await fetch(endpoint, {signal: controller.signal, method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      const res = await fetch(endpoint, {
+        signal: controller.signal,
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: Date.now() + Math.floor(Math.random() * 100000), method, params })
+      });
       if (!res.ok) throw new Error("RPC HTTP " + res.status);
       const j = await res.json();
-      if (j.error || j.result == null) throw new Error(j.error?.message || "Missing RPC result");
+      if (j.error) throw new Error(method + ": " + (j.error.message || JSON.stringify(j.error)));
+      if (j.result == null) throw new Error(method + ": missing result");
       return j.result;
-    } catch(e) { last=e; } finally { clearTimeout(timer); }
+    } catch (e) { last = e; } finally { clearTimeout(timer); }
   }
   throw last || new Error("RPC unavailable");
 }
-async function ethCall(to, data, block) { return rpc("eth_call", [{ to, data }, block]); }
-const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
-const decodeAddr = (h) => (h && h.length >= 66 ? "0x" + h.slice(-40) : "Unavailable");
-const decodeUint = (h) => { try { return BigInt(h).toString(); } catch { return "Unavailable"; } };
-const decodeBool = (h) => { try { return BigInt(h) === 1n; } catch { return null; } };
-const encOwnerOf = (id) => "0x6352211e" + BigInt(id).toString(16).padStart(64, "0");
 
-function renderConfig() {
-  const box = $("configBox"); clear(box);
-  addRow(box, "Primary collateral", "Restricted NFT minting rights supporting the collective lock — not deposited ETH");
-  addRow(box, "Rights", "9332 — 315 ETH · 9246 — 315 ETH · 8949 — 22 ETH");
-  addRow(box, "Collective face", "652 ETH recorded face; one collective lock, MAX_LOCK_FACE_ETH 700 ETH");
-  addRow(box, "Vault credit ceiling", "6,391 ETH (TOTAL_CREDIT_ETH)");
-  addRow(box, "Lock function", "EWBWhaleVaultFresh.lockMintingRights(uint256[] tokenIds, string purpose, uint256 expiresAt) — multiple rights in one lock");
-  addRow(box, "Duration", "730 days from the collective lock timestamp");
-  addRow(box, "Valuation", "Fresh EWBFloorOracleFresh; tier floors 0 = 315 ETH, 1 = 22 ETH");
-  addRow(box, "Feed", FEED, true);
-  addRow(box, "Controller and beneficiary", OWNER, true);
-  addRow(box, "Excluded", "636 and 640; borrowing and liquidation; the separate EWBRingFence6551 ETH ring-fence");
+async function loadEthers() {
+  if (ethers) return ethers;
+  ethers = await import("https://esm.sh/ethers@6.13.4");
+  accountIface = new ethers.Interface([
+    "function state() view returns (uint256)",
+    "function signer() view returns (address)",
+    "function lienETH() view returns (uint128)",
+    "function lienController() view returns (address)",
+    "function owner() view returns (address)",
+    "function supportsInterface(bytes4) view returns (bool)"
+  ]);
+  return ethers;
 }
 
-function renderSequence(ownerOk) {
-  const box = $("sequenceBox"); clear(box);
-  const steps = [
-    ["1", "Compile and targeted fork-test the fresh minting-rights vault, fresh oracle, collective gate and collective token; verify exact bytecode and owner", "Updated bytecode compilation with solc-js 0.8.19 (paris, optimizer 200): 0 errors; fresh vault creation bytecode 15,297 bytes. Targeted fork tests not run — Pending"],
-    ["2", "Deploy account implementation, fresh oracle and EWBWhaleVaultFresh with verified constructor arguments; record receipts and addresses; set floors 0=315 ETH, 1=22 ETH; assign tiers 9332=0, 9246=0, 8949=1; lock tiers; record the fresh feed round", "Pending — the fresh vault has no verified Mainnet address"],
-    ["3", "Verify actual NFT ownership and the existing fresh-vault bindings; no native-ETH ring-fence or new whole-face deposit is added by the collective gate", ownerOk ? "Ownership read: 9332, 9246 and 8949 are held by the owner wallet. Deployment of the fresh vault and any account/binding checks remain pending." : "Ownership read not confirmed"],
-    ["4", "Owner signs one collective lock: EWBWhaleVaultFresh.lockMintingRights([9332,9246,8949], purpose, expiresAt = lock time + 730 days); simulate, keep the receipt, verify getLock, token links, face 652 ETH, active/bound/not liquidated and expiry", "Pending — waits on the fresh vault address and verified calldata; the old standalone payload is not this lock"],
-    ["5", "Deploy EWBCollectiveLockGate with the actual fresh vault address; verify confirmed() and confirmedFaceUSD() at a recorded block; the gate now reads the minting-rights vault and enforces the 730-day term in its confirmation", "Source corrected; deployment pending"],
-    ["6", "Deploy the dedicated USDC escrow and EWBCollectiveAtomicToken after the collective lock is confirmed; then UsdcEscrowLeg.setBackingToken(token) for the reciprocal link; transfers require gate confirmed, reciprocal link and reserve backing", "Source committed (527bb03, 161e7db); deployment and tests pending; do not issue the standalone AtomicErc6551Token or count the reserve twice"],
-    ["7", "For each verified transaction show chain, from, to, value, calldata, nonce, fees, simulation and Etherscan contract write page", "Not generated — no signing request until actual addresses and calldata are established"]
-  ];
-  for (const [n, text, status] of steps) {
-    addNote(box, "Step " + n + ". " + text + "\n" + status, "warn");
+async function loadDeployData() {
+  const [d, c, a, r] = await Promise.all([
+    fetch("deployments/01-EWBTokenBoundAccount/deploy-data.hex", { cache: "no-store" }).then((x) => { if (!x.ok) throw new Error("deploy-data.hex HTTP " + x.status); return x.text(); }),
+    fetch("deployments/01-EWBTokenBoundAccount/creation-bytecode.hex", { cache: "no-store" }).then((x) => { if (!x.ok) throw new Error("creation-bytecode.hex HTTP " + x.status); return x.text(); }),
+    fetch("deployments/01-EWBTokenBoundAccount/constructor-args.hex", { cache: "no-store" }).then((x) => { if (!x.ok) throw new Error("constructor-args.hex HTTP " + x.status); return x.text(); }),
+    fetch("deployments/01-EWBTokenBoundAccount/deployed-bytecode-reference.hex", { cache: "no-store" }).then((x) => { if (!x.ok) throw new Error("deployed-bytecode-reference.hex HTTP " + x.status); return x.text(); })
+  ]);
+  deployData = asHex(d);
+  creationHex = asHex(c);
+  ctorArgsHex = asHex(a);
+  deployedRefHex = asHex(r);
+  dataOk = false; dataError = "";
+  try {
+    const dataBytes = (deployData.length - 2) / 2;
+    const creationBytes = (creationHex.length - 2) / 2;
+    const argsBytes = (ctorArgsHex.length - 2) / 2;
+    const deployedBytes = (deployedRefHex.length - 2) / 2;
+    if (!/^0x[0-9a-fA-F]+$/.test(deployData)) throw new Error("deploy data is not 0x hex");
+    if (!/^0x[0-9a-fA-F]*$/.test(ctorArgsHex)) throw new Error("constructor args is not 0x hex");
+    if (dataBytes !== EXPECTED_DATA_BYTES) throw new Error("deploy data bytes " + dataBytes + " != " + EXPECTED_DATA_BYTES);
+    if (creationBytes !== EXPECTED_CREATION_BYTES) throw new Error("creation bytes " + creationBytes + " != " + EXPECTED_CREATION_BYTES);
+    if (argsBytes !== EXPECTED_CTOR_ARGS_BYTES) throw new Error("constructor args bytes " + argsBytes + " != " + EXPECTED_CTOR_ARGS_BYTES);
+    if (deployedBytes !== EXPECTED_DEPLOYED_BYTES) throw new Error("deployed reference bytes " + deployedBytes + " != " + EXPECTED_DEPLOYED_BYTES);
+    if (ethers.sha256(deployData).toLowerCase() !== EXPECTED_DATA_SHA256.toLowerCase()) throw new Error("deploy data sha256 differs from the recorded package");
+    if (ethers.sha256(deployedRefHex).toLowerCase() !== EXPECTED_DEPLOYED_SHA256.toLowerCase()) throw new Error("deployed reference sha256 differs from the recorded package");
+    if (deployData.toLowerCase() !== ("0x" + creationHex.slice(2) + ctorArgsHex.slice(2)).toLowerCase()) throw new Error("deploy data is not creation bytecode + constructor args");
+    dataOk = true;
+  } catch (e) {
+    dataError = e && e.message ? e.message : String(e);
+  }
+  renderConfig();
+  return dataOk;
+}
+
+function renderConfig() {
+  const box = $("configBox");
+  if (!box) return;
+  clear(box);
+  addRow(box, "Deployment", "1 — EWBTokenBoundAccount (implementation)");
+  addRow(box, "Network", "Ethereum Mainnet · chainId 1 · ERC-6551");
+  addRow(box, "Cost / value", "0 ETH transfer for contract creation");
+  addRow(box, "Contract", "EWBTokenBoundAccount");
+  addRow(box, "Source", "contracts/EWBTokenBoundAccount.sol at commit 355fbb2");
+  addRow(box, "Constructor", "constructor() — no arguments");
+  addRow(box, "Constructor arguments", "None (0 bytes)");
+  addRow(box, "Deploy data", (deployData ? (deployData.length - 2) / 2 : "—") + " bytes");
+  addRow(box, "Deploy data sha256", deployData ? ethers.sha256(deployData) : "—", { mono: true });
+  addRow(box, "Deployed runtime reference", deployedRefHex ? ((deployedRefHex.length - 2) / 2 + " bytes · sha256 " + ethers.sha256(deployedRefHex)) : "—", { mono: true });
+  addRow(box, "Package predicted address", PACKAGE_PREDICTED, { mono: true });
+  addRow(box, "WalletConnect project ID", projectId(), { mono: true });
+  const validProject = /^[0-9a-fA-F]{32}$/.test(projectId());
+  addRow(box, "Project configuration", validProject ? "Ready — valid 32-hex WalletConnect project ID configured" : "Required — enter a valid 32-hex WalletConnect project ID");
+  addRow(box, "Package check", dataOk ? "matches the recorded deploy data" : ("FAILED: " + (dataError || "not loaded")));
+  if (!dataOk) addNote(box, "The deploy data could not be validated; signing stays disabled until it matches.", "bad");
+  const d = document.createElement("details");
+  const s = document.createElement("summary"); s.textContent = "Full deploy data (hex)";
+  const pre = document.createElement("pre"); pre.textContent = deployData || "Unavailable";
+  d.append(s, pre); box.append(d);
+}
+
+function normalizeProviderState() {
+  if (!provider) return;
+  let accounts = [];
+  try { accounts = provider.accounts || []; } catch (e) { accounts = []; }
+  if ((!accounts || accounts.length === 0) && provider.session && provider.session.namespaces) {
+    const ns = provider.session.namespaces.eip155;
+    if (ns && Array.isArray(ns.accounts)) accounts = ns.accounts.map(stripCaip);
+  }
+  const acct = accounts && accounts[0] ? normAddr(stripCaip(accounts[0])) : "";
+  let chain = NaN;
+  try { chain = parseChain(provider.chainId); } catch (e) { chain = NaN; }
+  if (!isFinite(chain) && provider.session && provider.session.namespaces) {
+    const ns = provider.session.namespaces.eip155;
+    if (ns && Array.isArray(ns.accounts) && ns.accounts[0]) chain = parseChain(ns.accounts[0].split(":")[1]);
+  }
+  const methods = provider.session && provider.session.namespaces && provider.session.namespaces.eip155 && Array.isArray(provider.session.namespaces.eip155.methods)
+    ? provider.session.namespaces.eip155.methods : [];
+  connection = { connected: !!(provider.connected || (provider.session && provider.session.topic)), account: acct, chainId: chain, methods };
+  renderWalletInfo();
+  updateSignButton();
+  return connection;
+}
+
+function renderWalletInfo() {
+  const box = $("walletInfo");
+  if (!box) return;
+  clear(box);
+  if (!connection.connected) {
+    box.textContent = "Not connected. Tap Connect Ballet, then approve the connection in Ballet Crypto.";
+    box.className = "status";
+    return;
+  }
+  const acctOk = sameAddr(connection.account, OWNER);
+  const chainOk = connection.chainId === 1;
+  addRow(box, "Connected account", connection.account || "Unavailable", { mono: true });
+  addRow(box, "Account is the owner wallet", acctOk ? "yes (0xc82A…46cf)" : "NO — this deployment must be sent from " + OWNER);
+  addRow(box, "Chain", isFinite(connection.chainId) ? String(connection.chainId) : "Unavailable");
+  addRow(box, "Signing method offered", connection.methods.includes("eth_signTransaction")
+    ? "eth_signTransaction (interface verifies sender and broadcasts once)"
+    : "eth_sendTransaction (wallet signs and broadcasts; sender checked on chain)");
+  box.className = "status " + (acctOk && chainOk ? "good" : "bad");
+}
+
+function projectId() {
+  try {
+    const p = new URLSearchParams(location.search).get("reownProjectId");
+    if (p && /^[0-9a-fA-F]{32}$/.test(p)) return p;
+  } catch (e) {}
+  return DEFAULT_PROJECT_ID;
+}
+
+function showPairing(uri) {
+  const box = $("qrBox");
+  const svgBox = $("qrSvg");
+  const uriBox = $("qrUri");
+  box.classList.add("show");
+  uriBox.textContent = uri;
+  try {
+    if (typeof window.qrcode === "function") {
+      const qr = window.qrcode(0, "M");
+      qr.addData(uri);
+      qr.make();
+      svgBox.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true });
+    } else {
+      svgBox.textContent = "QR library did not load; use Copy pairing URI and open Ballet WalletConnect.";
+    }
+  } catch (e) {
+    svgBox.textContent = "QR could not be drawn: " + (e && e.message ? e.message : e);
+  }
+  const deep = "balletcrypto://wc?uri=" + encodeURIComponent(uri);
+  const a = $("openBalletBtn");
+  if (a) a.href = deep;
+}
+
+async function connectWallet() {
+  if (signing) return;
+  if (provider && connection.connected) { setStatus("signStatus", "Already connected. Refresh and simulate the deployment.", ""); return; }
+  const connectBtn = $("connectBtn");
+  connectBtn.disabled = true;
+  setStatus("signStatus", "Creating the WalletConnect pairing code…", "");
+  try {
+    await loadEthers();
+    const mod = await import("https://esm.sh/@walletconnect/ethereum-provider@2.17.2");
+    const EthereumProvider = mod.default;
+    provider = await EthereumProvider.init({
+      projectId: projectId(),
+      chains: [1],
+      showQrModal: false,
+      metadata: {
+        name: "EWB Deployment 1",
+        description: "Ballet signing interface for EWBTokenBoundAccount deployment sequence 1",
+        url: location.origin,
+        icons: []
+      }
+    });
+    provider.on("display_uri", (uri) => {
+      showPairing(uri);
+      setStatus("signStatus", "Pairing code ready. In Ballet Crypto open WalletConnect and scan the QR (or use Open Ballet Crypto on this phone).", "warn");
+    });
+    provider.on("accountsChanged", () => { normalizeProviderState(); });
+    provider.on("chainChanged", () => { normalizeProviderState(); });
+    provider.on("disconnect", () => {
+      connection = { connected: false, account: "", chainId: NaN, methods: [] };
+      renderWalletInfo(); updateSignButton();
+      setStatus("signStatus", "Wallet disconnected. Nothing was signed.", "");
+    });
+    setStatus("signStatus", "Waiting for Ballet wallet to pair… (WalletConnect sheet / QR shown below)", "");
+    await provider.connect();
+    normalizeProviderState();
+    if (connection.connected) {
+      const acctOk = sameAddr(connection.account, OWNER);
+      const chainOk = connection.chainId === 1;
+      if (!acctOk) {
+        setStatus("signStatus", "Connected account " + connection.account + " is not the owner wallet " + OWNER + ". Signing is disabled; switch to that account in Ballet Crypto and reconnect.", "bad");
+      } else if (!chainOk) {
+        setStatus("signStatus", "Connected chain is " + connection.chainId + ", not Ethereum Mainnet (1). Signing is disabled.", "bad");
+      } else {
+        setStatus("signStatus", "Connected to " + connection.account + " on chain 1. Refreshing parameters…", "good");
+        await refreshParameters();
+        setStatus("signStatus", "Connected to " + connection.account + " on chain 1. Parameters refreshed at block " + (prepared ? prepared.blockNumber : "?") + ". Review the decoded transaction, check the box, then request wallet approval. Nothing signed yet.", prepared && prepared.simOk ? "good" : "warn");
+      }
+    } else {
+      setStatus("signStatus", "WalletConnect did not report a connected session.", "warn");
+    }
+  } catch (e) {
+    setStatus("signStatus", "WalletConnect: " + (e && e.message ? e.message : String(e)) + " Nothing was signed.", "bad");
+  } finally {
+    connectBtn.disabled = false;
+    updateSignButton();
   }
 }
 
-function renderFixes(compiled) {
-  const box = $("fixBox"); clear(box);
-  addRow(box, "Collective gate wired to the wrong vault", "Corrected: the gate was connected to the native-ETH-backed EWBWhaleVaultLifecycle; it now reads EWBWhaleVaultFresh, the original minting-rights lock architecture, and confirms one collective lock of 9332, 9246 and 8949 (652 ETH, 730 days).");
-  addRow(box, "Gate oracle defect", "Fixed: the gate had deployed a second EWBFloorOracleFresh using the vault's oracle contract as the Chainlink feed; it now casts vault.oracle(), checks its code and verifies ethUsdFeed() == FEED.");
-  addRow(box, "No whole-face ETH deposit requirement", "The collective gate does not require native ETH in the rights' accounts or native-ETH liens; the primary collateral is the restricted minting rights in the fresh vault.");
-  addRow(box, "Expiry enforcement committed", "263e19b — EWBWhaleVaultFresh.unlockMintingRights now reverts LockNotExpired(lockId, expiresAt) when block.timestamp < lock.expiresAt, before the debt check; the collective face and oracle valuation are unchanged.");
-  addRow(box, "Integration tests", "test/CollectiveIntegration.t.sol — gate uses the fresh vault and its oracle; gate reads not confirmed with no lock; escrow accepts only a token whose backingAddress points back at the escrow");
-  addRow(box, "Updated bytecode compilation", compiled ? "solc-js 0.8.19 (paris, optimizer 200): 0 errors on the updated fresh vault and changed contracts/test; fresh vault creation bytecode 15,297 bytes. A deployable transaction and signing hash are not established until the constructor addresses exist." : "Not checked here");
-  addRow(box, "Targeted fork regression / signing package", "Targeted fork regression not run here; external minting-rights enforcement not verified; unsigned deployment transaction and signing hash await verified deployment addresses and constructor arguments.");
-  addRow(box, "Signing package", "Incomplete — source correction compiled, but no authentic signing hash or unsigned deployment transaction yet; no signing request generated.");
-  addNote(box, "Expiry enforcement is now in the fresh vault; the remaining enforcement issue is that the liquidateLock flag does not independently establish recoverable proceeds or enforce restrictions in an external minting contract. Verify that before treating the rights as enforceable collateral.", "warn");
-  addNote(box, "The instrument's face valuation is separate from its USDC-backed supply; neither is fabricated. Nothing was signed, deployed or moved.", "warn");
+function currentAccountCalls(iface, predicted) {
+  return [
+    ["state()", []],
+    ["signer()", []],
+    ["lienETH()", []],
+    ["lienController()", []],
+    ["supportsInterface(bytes4)", ["0x01ffc9a7"]],
+    ["supportsInterface(bytes4)", ["0x6faff5f1"]],
+    ["supportsInterface(bytes4)", ["0x51945447"]],
+    ["owner()", []]
+  ].map(([fn, args]) => ({ fn, data: iface.encodeFunctionData(fn, args), to: predicted }));
 }
 
-async function boot() {
-  $("retry").disabled = true;
-  $("baselineBox").textContent = "Refreshing live chain reads…";
-  renderConfig();
-  renderSequence(false);
-  renderFixes(true);
+function decodeAccountValue(fn, data) {
+  const r = accountIface.decodeFunctionResult(fn, data);
+  const v = r[0];
+  if (typeof v === "bigint") return v.toString();
+  if (typeof v === "boolean") return v ? "true" : "false";
+  return String(v);
+}
+
+async function runSimulation(blockHex, predicted) {
+  const calls = [{ from: OWNER, data: deployData }];
+  const qs = currentAccountCalls(accountIface, predicted);
+  for (const q of qs) calls.push({ to: q.to, data: q.data });
+  const result = await rpc("eth_simulateV1", [{ blockStateCalls: [{ calls }], validation: false, traceTransfers: true }, blockHex]);
+  const block = Array.isArray(result) ? result[0] : result;
+  if (!block || !Array.isArray(block.calls) || block.calls.length !== calls.length) throw new Error("eth_simulateV1 returned an unexpected shape");
+  const deploy = block.calls[0];
+  const logs = Array.isArray(deploy.logs) ? deploy.logs : [];
+  const returnData = deploy.returnData || deploy.return || deploy.result || "0x";
+  const returnMatchesDeployed = returnData.toLowerCase() === deployedRefHex.toLowerCase();
+  const after = [];
+  const checks = {
+    deployStatus: deploy.status === "0x1",
+    returnMatchesDeployed,
+    noLogs: logs.length === 0,
+    stateZero: false,
+    signerZero: false,
+    lienETHZero: false,
+    lienControllerZero: false,
+    supports165: false,
+    supportsAccount: false,
+    supportsExecutable: false
+  };
+  for (let i = 1; i < block.calls.length; i++) {
+    const c = block.calls[i];
+    const q = qs[i - 1];
+    let decoded = "Unavailable";
+    if (c.status === "0x1") {
+      try { decoded = decodeAccountValue(q.fn, c.returnData); } catch (e) { decoded = "decode failed"; }
+    } else {
+      decoded = "reverted (expected for bare implementation)";
+    }
+    after.push({ fn: q.fn, args: q.fn === "supportsInterface(bytes4)" ? q.data.slice(-8) : "", status: c.status, decoded });
+    if (q.fn === "state()") checks.stateZero = decoded === "0";
+    if (q.fn === "signer()") checks.signerZero = sameAddr(decoded, "0x0000000000000000000000000000000000000000");
+    if (q.fn === "lienETH()") checks.lienETHZero = decoded === "0";
+    if (q.fn === "lienController()") checks.lienControllerZero = sameAddr(decoded, "0x0000000000000000000000000000000000000000");
+    if (q.fn === "supportsInterface(bytes4)" && q.data.endsWith("01ffc9a7")) checks.supports165 = decoded === "true";
+    if (q.fn === "supportsInterface(bytes4)" && q.data.endsWith("6faff5f1")) checks.supportsAccount = decoded === "true";
+    if (q.fn === "supportsInterface(bytes4)" && q.data.endsWith("51945447")) checks.supportsExecutable = decoded === "true";
+  }
+  const ok = Object.values(checks).every(Boolean);
+  return {
+    ok, checks,
+    deploy: {
+      status: deploy.status,
+      gasUsed: BigInt(deploy.gasUsed).toString(),
+      logCount: logs.length,
+      returnBytes: (returnData.length - 2) / 2,
+      returnMatchesDeployed
+    },
+    after
+  };
+}
+
+async function refreshParameters() {
+  const refreshBtn = $("refreshBtn");
+  if (refreshBtn) refreshBtn.disabled = true;
   try {
-    if (await rpc("eth_chainId", []) !== "0x1") throw new Error("Unexpected chain");
+    await loadEthers();
+    if (!deployData) await loadDeployData();
+    if (!dataOk) throw new Error("deploy data is not validated: " + (dataError || "not loaded"));
     const blockHex = await rpc("eth_blockNumber", []);
     const block = await rpc("eth_getBlockByNumber", [blockHex, false]);
-    const box = $("baselineBox"); clear(box);
-    addRow(box, "Read block", BigInt(blockHex).toString() + " · " + new Date(Number(BigInt(block.timestamp)) * 1000).toISOString());
-    let ownerOk = true;
-    for (const r of RIGHTS) {
-      const owner = decodeAddr(await ethCall(COLLECTION, encOwnerOf(r.id), blockHex));
-      const ok = same(owner, OWNER);
-      ownerOk = ownerOk && ok;
-      addRow(box, "Right " + r.id + " ownerOf", owner + (ok ? " (owner wallet)" : " (NOT the owner wallet)"), true);
-      addRow(box, "Right " + r.id + " approved tier / face", String(r.tier) + " / " + r.face);
+    const noncePending = BigInt(await rpc("eth_getTransactionCount", [OWNER, "pending"]));
+    const nonceLatest = BigInt(await rpc("eth_getTransactionCount", [OWNER, blockHex]));
+    const estimate = BigInt(await rpc("eth_estimateGas", [{ from: OWNER, data: deployData }]));
+    const predicted = ethers.getCreateAddress({ from: OWNER, nonce: noncePending });
+    const codeAt = await rpc("eth_getCode", [predicted, blockHex]);
+    const baseFee = BigInt(block.baseFeePerGas);
+    const maxFee = 2n * baseFee + PRIORITY_FEE;
+    const gasLimit = (estimate * 120n + 99n) / 100n;
+    const unsigned = ethers.Transaction.from({
+      type: 2, chainId: 1, nonce: noncePending, maxPriorityFeePerGas: PRIORITY_FEE,
+      maxFeePerGas: maxFee, gasLimit, to: null, value: 0, data: deployData, accessList: []
+    });
+    const signingHash = ethers.keccak256(unsigned.unsignedSerialized);
+    let sim = null, simError = "";
+    try {
+      sim = await runSimulation(blockHex, predicted);
+    } catch (e) {
+      simError = e && e.message ? e.message : String(e);
     }
-    addRow(box, "Fresh minting-rights vault", "Not deployed — no verified Mainnet address; the collective lock is pending");
-    addRow(box, "Older verified vault 0x7048…07529", "Older route — read in the Position Desk, not treated as the fresh collective lock here");
-    renderSequence(ownerOk);
-    const status = $("globalStatus");
-    if (!ownerOk) {
-      status.textContent = "SIGNING DISABLED — a right is not held by the owner wallet at this read. Resolve ownership before the collective lock; nothing is signable.";
-      status.className = "status bad";
-    } else {
-      status.textContent = "SIGNING DISABLED — the fresh minting-rights vault and its collective lock are not yet deployed. Rights 9332, 9246 and 8949 are held by the owner wallet; no verified deployment addresses or calldata exist. The old standalone payload is obsolete; do not sign it.";
-      status.className = "status bad";
+    prepared = {
+      blockHex, blockNumber: BigInt(blockHex).toString(),
+      blockTimestamp: BigInt(block.timestamp).toString(),
+      blockTimestampUtc: new Date(Number(BigInt(block.timestamp)) * 1000).toISOString(),
+      baseFee, priority: PRIORITY_FEE, maxFee, estimate, gasLimit,
+      nonce: noncePending, nonceLatest,
+      predicted, codeAt,
+      data: deployData, signingHash,
+      maxCostWei: gasLimit * maxFee,
+      maxCostEth: fmtEther(gasLimit * maxFee),
+      expectedCostWei: estimate * (baseFee + PRIORITY_FEE),
+      expectedCostEth: fmtEther(estimate * (baseFee + PRIORITY_FEE)),
+      sim, simError,
+      simOk: !!(sim && sim.ok),
+      codeEmpty: codeAt === "0x",
+      packagePredictedMatches: sameAddr(predicted, PACKAGE_PREDICTED)
+    };
+    renderReview();
+    updateSignButton();
+    return prepared;
+  } catch (e) {
+    prepared = null;
+    clear($("reviewBox"));
+    addNote($("reviewBox"), "Refresh failed: " + (e && e.message ? e.message : String(e)), "bad");
+    clear($("simBox"));
+    updateSignButton();
+    throw e;
+  } finally {
+    if (refreshBtn) refreshBtn.disabled = false;
+  }
+}
+
+function renderReview() {
+  const box = $("reviewBox");
+  const simBox = $("simBox");
+  clear(box); clear(simBox);
+  if (!prepared) {
+    box.textContent = "No prepared transaction yet. Connect Ballet and tap Refresh and simulate deployment.";
+    box.className = "status";
+    return;
+  }
+  const p = prepared;
+  box.className = "status";
+  addRow(box, "Live read block", p.blockNumber + " · " + p.blockTimestampUtc);
+  addRow(box, "Transaction type", "EIP-1559 contract creation (no to address)");
+  addRow(box, "Chain ID", "1 (Ethereum Mainnet)");
+  addRow(box, "From", OWNER, { mono: true });
+  addRow(box, "To", "none — contract creation");
+  addRow(box, "Nonce (pending)", p.nonce.toString() + (p.nonce.toString() === p.nonceLatest.toString() ? " (latest matches)" : " (latest " + p.nonceLatest + ")"));
+  addRow(box, "Value", "0 wei — 0 ETH transfer");
+  addRow(box, "Gas limit", p.gasLimit.toString() + " (estimate " + p.estimate.toString() + " + 20%)");
+  addRow(box, "Max priority fee per gas", p.priority.toString() + " wei (2 gwei)");
+  addRow(box, "Base fee per gas", p.baseFee.toString() + " wei");
+  addRow(box, "Max fee per gas", p.maxFee.toString() + " wei (" + fmtUnits(p.maxFee, 9) + " gwei)");
+  addRow(box, "Maximum cost", p.maxCostEth + " ETH");
+  addRow(box, "Expected cost", p.expectedCostEth + " ETH");
+  addRow(box, "Signing hash (if signed exactly as above)", p.signingHash, { mono: true });
+  addRow(box, "Deploy data", (p.data.length - 2) / 2 + " bytes · sha256 " + ethers.sha256(p.data), { mono: true });
+  addRow(box, "Predicted contract address", p.predicted, { mono: true });
+  addRow(box, "Package predicted reference", p.packagePredictedMatches ? "matches " + PACKAGE_PREDICTED : "nonce changed — live predicted differs from package reference " + PACKAGE_PREDICTED);
+  addRow(box, "Code at predicted address", p.codeAt === "0x" ? "0x (empty)" : p.codeAt);
+  const decoded = document.createElement("details");
+  const sm = document.createElement("summary"); sm.textContent = "Decoded contract creation";
+  const pre = document.createElement("pre");
+  pre.textContent = "contract: EWBTokenBoundAccount\nconstructor: constructor()\nconstructor arguments: none (0 bytes)\nvalue: 0 wei (0 ETH transfer)\n\ncreation bytecode: " + EXPECTED_CREATION_BYTES + " bytes\ndeploy data: " + (p.data.length - 2) / 2 + " bytes\n\nfull deploy data:\n" + p.data;
+  decoded.append(sm, pre);
+  box.append(decoded);
+  if (!p.codeEmpty) addNote(box, "The predicted address already has code. The pending nonce may already be used; do not sign until it is resolved.", "bad");
+  if (!p.packagePredictedMatches) addNote(box, "The live pending nonce differs from the package snapshot (693). The predicted address changed; review the live predicted address above before signing.", "warn");
+
+  if (p.simOk) {
+    addNote(simBox, "Simulation passed at block " + p.blockNumber + ". Deployment succeeds with no logs and returns 5,032 bytes matching the compiled runtime bytecode.", "good");
+    const s = document.createElement("div");
+    addRow(s, "Simulation deploy status", p.sim.deploy.status + " · gas used " + p.sim.deploy.gasUsed + " · no logs");
+    addRow(s, "Returned runtime bytes", p.sim.deploy.returnBytes + (p.sim.deploy.returnMatchesDeployed ? " · matches deployed reference" : " · DOES NOT match"));
+    for (const a of p.sim.after) addRow(s, a.fn + (a.args ? " " + a.args : ""), a.decoded);
+    simBox.append(s);
+  } else {
+    addNote(simBox, "Simulation did not pass" + (p.simError ? ": " + p.simError : "") + ". Signing is disabled until the simulation passes.", "bad");
+    if (p.sim && p.sim.after) {
+      const s = document.createElement("div");
+      for (const a of p.sim.after) addRow(s, a.fn + (a.args ? " " + a.args : ""), a.decoded);
+      simBox.append(s);
+    }
+  }
+}
+
+function updateSignButton() {
+  const b = $("signBtn");
+  if (!b) return;
+  const reviewedOk = $("reviewed") ? $("reviewed").checked : false;
+  const ready = !!(connection.connected && sameAddr(connection.account, OWNER) && connection.chainId === 1 && prepared && prepared.simOk && prepared.codeEmpty && dataOk && reviewedOk && !signing && !broadcastDone);
+  b.disabled = !ready;
+  b.textContent = broadcastDone ? "Deployment submitted" : "Request wallet approval";
+}
+
+function rlpSafeTxParam(p) {
+  return {
+    from: OWNER,
+    data: p.data,
+    gas: "0x" + p.gasLimit.toString(16),
+    maxFeePerGas: "0x" + p.maxFee.toString(16),
+    maxPriorityFeePerGas: "0x" + p.priority.toString(16),
+    nonce: "0x" + p.nonce.toString(16),
+    value: "0x0"
+  };
+}
+
+function extractSigned(resp) {
+  if (typeof resp === "string") return resp;
+  if (resp && typeof resp.raw === "string") return resp.raw;
+  if (resp && typeof resp.rawTransaction === "string") return resp.rawTransaction;
+  if (resp && typeof resp.serialized === "string") return resp.serialized;
+  if (resp && resp.tx && typeof resp.tx === "object") throw new Error("The wallet returned a transaction object without raw bytes.");
+  throw new Error("The wallet did not return a signed raw transaction.");
+}
+
+function extractHash(resp) {
+  if (typeof resp === "string") return resp;
+  if (resp && typeof resp.hash === "string") return resp.hash;
+  if (resp && typeof resp.result === "string") return resp.result;
+  throw new Error("The wallet did not return a transaction hash.");
+}
+
+function isUnsupportedMethod(err) {
+  const code = err && (err.code || (err.data && err.data.code));
+  const msg = String(err && (err.message || err));
+  return code === -32601 || /unsupported|not supported|method not found/i.test(msg);
+}
+
+async function requestWalletApproval() {
+  if (signing) return;
+  if (!provider || !connection.connected) { setStatus("signStatus", "Connect the Ballet wallet first.", "warn"); return; }
+  if (!sameAddr(connection.account, OWNER)) { setStatus("signStatus", "Connected account is not the owner wallet.", "bad"); return; }
+  if (connection.chainId !== 1) { setStatus("signStatus", "Wallet is not on chain 1.", "bad"); return; }
+  if (!dataOk) { setStatus("signStatus", "Deploy data is not validated.", "bad"); return; }
+  signing = true;
+  updateSignButton();
+  setStatus("signStatus", "Refreshing nonce and network fees immediately before requesting approval…", "");
+  let method = connection.methods.includes("eth_signTransaction") ? "eth_signTransaction" : "eth_sendTransaction";
+  try {
+    await loadEthers();
+    const fresh = await refreshParameters();
+    if (!fresh || !fresh.simOk || !fresh.codeEmpty) throw new Error("The refreshed simulation did not pass; nothing was requested from the wallet.");
+    const param = rlpSafeTxParam(fresh);
+    setStatus("signStatus", "Refreshed at block " + fresh.blockNumber + " · nonce " + fresh.nonce.toString() + " · signing hash " + fresh.signingHash + ". Waiting for approval in Ballet wallet…", "warn");
+
+    let signedRaw = null;
+    let txHashFromWallet = null;
+    if (method === "eth_signTransaction") {
+      try {
+        const resp = await provider.request({ method: "eth_signTransaction", params: [param] });
+        signedRaw = extractSigned(resp);
+      } catch (err) {
+        if (isUnsupportedMethod(err)) {
+          method = "eth_sendTransaction";
+          setStatus("signStatus", "The wallet session does not offer eth_signTransaction; asking it to sign and broadcast the same transaction (eth_sendTransaction)…", "warn");
+        } else {
+          throw err;
+        }
+      }
+    }
+    if (method === "eth_sendTransaction") {
+      const resp = await provider.request({ method: "eth_sendTransaction", params: [param] });
+      if (typeof resp === "string" && resp.length > 100) {
+        signedRaw = resp;
+        method = "eth_signTransaction";
+      } else {
+        txHashFromWallet = extractHash(resp);
+      }
+    }
+
+    if (signedRaw) {
+      const tx = ethers.Transaction.from(signedRaw);
+      const recovered = tx.from;
+      if (!recovered) throw new Error("The signed transaction has no recoverable sender.");
+      if (!sameAddr(recovered, OWNER)) throw new Error("Recovered sender " + recovered + " is not the owner wallet " + OWNER + ". Nothing was broadcast.");
+      if (tx.chainId !== 1n) throw new Error("Signed chainId is " + tx.chainId + ", not 1. Nothing was broadcast.");
+      if (tx.to !== null) throw new Error("Signed transaction has a recipient; it is not a contract creation. Nothing was broadcast.");
+      if (tx.value !== 0n) throw new Error("Signed value is not 0. Nothing was broadcast.");
+      if ((tx.data || "").toLowerCase() !== fresh.data.toLowerCase()) throw new Error("Signed data does not match the deploy data. Nothing was broadcast.");
+      const signedNonce = tx.nonce;
+      const signedPredicted = ethers.getCreateAddress({ from: OWNER, nonce: signedNonce });
+      const signedHash = ethers.keccak256(signedRaw);
+      const feeWei = tx.gasLimit * (tx.maxFeePerGas ?? tx.gasPrice ?? 0n);
+      lastSigned = { raw: signedRaw, tx, recovered, signedPredicted, signedHash, feeWei, fresh, method };
+      setStatus("signStatus", "Signature verified: recovered sender " + recovered + " · signed nonce " + signedNonce.toString() + " · predicted contract " + signedPredicted + " · tx hash " + signedHash + ". Broadcasting one transaction…", "good");
+      broadcastDone = true;
+      let hash = signedHash;
+      try {
+        const sent = await rpc("eth_sendRawTransaction", [signedRaw]);
+        if (typeof sent === "string") hash = sent;
+      } catch (e) {
+        const msg = String(e && e.message ? e.message : e);
+        if (!/already known|known transaction|already exists/i.test(msg)) throw new Error("Broadcast failed: " + msg + ". The signed transaction was not accepted; it is shown below and nothing else was sent.");
+      }
+      await waitForReceipt(hash, { fresh, signedNonce, signedPredicted, recovered, method: "eth_signTransaction", signedRaw, feeWei });
+      return;
+    }
+
+    if (txHashFromWallet) {
+      broadcastDone = true;
+      let recovered = null;
+      try {
+        const raw = await rpc("eth_getRawTransactionByHash", [txHashFromWallet]);
+        if (raw && typeof raw === "string") {
+          const stx = ethers.Transaction.from(raw);
+          recovered = stx.from;
+          if (recovered && !sameAddr(recovered, OWNER)) throw new Error("Recovered sender " + recovered + " is not the owner wallet " + OWNER + ".");
+        }
+      } catch (e) {
+        if (e && /Recovered sender/.test(String(e.message || e))) throw e;
+      }
+      setStatus("signStatus", "Wallet returned transaction hash " + txHashFromWallet + ". Checking the receipt and deployed contract…", "good");
+      await waitForReceipt(txHashFromWallet, { fresh, recovered, method: "eth_sendTransaction", signedRaw: null, signedNonce: null, signedPredicted: null, feeWei: null });
+      return;
+    }
+
+    throw new Error("The wallet returned neither a signed transaction nor a transaction hash.");
+  } catch (e) {
+    setStatus("signStatus", "Not signed/broadcast: " + (e && e.message ? e.message : String(e)), "bad");
+    if (lastSigned && lastSigned.raw) renderResultPending(lastSigned.signedHash, lastSigned);
+  } finally {
+    signing = false;
+    updateSignButton();
+  }
+}
+
+function showResultCard() { const c = $("resultCard"); if (c) c.style.display = "block"; }
+
+function renderResultPending(hash, info) {
+  showResultCard();
+  const box = $("resultBox");
+  clear(box);
+  addNote(box, "Deployment submitted. Waiting for the Mainnet receipt…", "warn");
+  addRow(box, "Transaction hash", hash, { mono: true });
+  if (info && info.fresh) addRow(box, "Prepared nonce", info.fresh.nonce.toString());
+  if (info && info.signedNonce != null) addRow(box, "Signed nonce", info.signedNonce.toString());
+  if (info && info.signedPredicted) addRow(box, "Predicted contract address", info.signedPredicted, { mono: true });
+  if (info && info.recovered) addRow(box, "Recovered sender", info.recovered + (sameAddr(info.recovered, OWNER) ? " (owner wallet)" : " (NOT the owner wallet)"), { mono: true });
+  if (info && info.feeWei != null) addRow(box, "Maximum fee", fmtEther(info.feeWei) + " ETH");
+}
+
+async function waitForReceipt(hash, info) {
+  renderResultPending(hash, info);
+  const start = Date.now();
+  let receipt = null;
+  while (Date.now() - start < 180000) {
+    try { receipt = await rpc("eth_getTransactionReceipt", [hash]); } catch (e) {}
+    if (receipt) break;
+    await sleep(2500);
+  }
+  if (!receipt) {
+    addNote($("resultBox"), "The receipt is not available yet. The transaction is still pending; nothing else was sent.", "warn");
+    setStatus("signStatus", "Transaction hash " + hash + " is still pending; no receipt yet.", "warn");
+    return;
+  }
+  if (receipt.status !== "0x1") {
+    addNote($("resultBox"), "The transaction was mined but reverted (status 0x0). No contract was deployed.", "bad");
+    setStatus("signStatus", "Transaction " + hash + " reverted.", "bad");
+    renderReceiptOnly(hash, receipt);
+    return;
+  }
+  const contract = receipt.contractAddress;
+  if (!contract) throw new Error("Successful receipt has no contractAddress.");
+  await readDeployed(hash, receipt, contract, info);
+}
+
+function renderReceiptOnly(hash, receipt) {
+  const box = $("resultBox");
+  const d = document.createElement("details");
+  const s = document.createElement("summary"); s.textContent = "Receipt JSON";
+  const pre = document.createElement("pre"); pre.textContent = JSON.stringify(receipt, null, 2);
+  d.append(s, pre); box.append(d);
+}
+
+async function callAccount(contract, fn, args) {
+  const data = accountIface.encodeFunctionData(fn, args || []);
+  const out = await rpc("eth_call", [{ to: contract, data }, "latest"]);
+  return decodeAccountValue(fn, out);
+}
+
+async function readDeployed(hash, receipt, contract, info) {
+  const box = $("resultBox");
+  clear(box);
+  const code = await rpc("eth_getCode", [contract, "latest"]);
+  const codeMatches = code.toLowerCase() === deployedRefHex.toLowerCase();
+  const row = {
+    transactionHash: hash, status: receipt.status, blockNumber: BigInt(receipt.blockNumber).toString(),
+    gasUsed: BigInt(receipt.gasUsed || "0x0").toString(),
+    effectiveGasPrice: receipt.effectiveGasPrice ? BigInt(receipt.effectiveGasPrice).toString() : null,
+    contractAddress: contract, codePresent: code && code !== "0x", codeBytes: code && code !== "0x" ? (code.length - 2) / 2 : 0,
+    codeMatchesReference: codeMatches,
+    recoveredSender: info && info.recovered ? info.recovered : null,
+    signatureChecked: !!(info && info.recovered),
+    expectedAddress: info && info.signedPredicted ? info.signedPredicted : (info && info.fresh ? info.fresh.predicted : null)
+  };
+  try {
+    row.state = await callAccount(contract, "state()", []);
+    row.signer = await callAccount(contract, "signer()", []);
+    row.lienETH = await callAccount(contract, "lienETH()", []);
+    row.lienController = await callAccount(contract, "lienController()", []);
+    row.supports165 = await callAccount(contract, "supportsInterface(bytes4)", ["0x01ffc9a7"]);
+    row.supportsAccount = await callAccount(contract, "supportsInterface(bytes4)", ["0x6faff5f1"]);
+    row.supportsExecutable = await callAccount(contract, "supportsInterface(bytes4)", ["0x51945447"]);
+  } catch (e) {
+    row.readError = e && e.message ? e.message : String(e);
+  }
+  try { row.owner = await callAccount(contract, "owner()", []); }
+  catch (e) { row.owner = "reverted (expected for bare implementation; token footer is zero)"; }
+  const chainTx = await rpc("eth_getTransactionByHash", [hash]).catch(() => null);
+  if (chainTx && chainTx.from) row.chainFrom = chainTx.from;
+  row.addressMatchesExpected = row.expectedAddress ? sameAddr(contract, row.expectedAddress) : null;
+  row.senderIsOwner = row.recoveredSender ? sameAddr(row.recoveredSender, OWNER) : (row.chainFrom ? sameAddr(row.chainFrom, OWNER) : null);
+  window.__EWB_RESULT = row;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(row)); } catch (e) {}
+
+  addNote(box, "Deployment confirmed on Ethereum Mainnet.", "good");
+  addRow(box, "Transaction hash", hash, { mono: true });
+  addRow(box, "Status", receipt.status === "0x1" ? "success (0x1)" : "failed (" + receipt.status + ")");
+  addRow(box, "Block", row.blockNumber);
+  addRow(box, "Contract address", contract, { mono: true });
+  addRow(box, "Contract address matches expected", row.addressMatchesExpected === null ? "not compared" : (row.addressMatchesExpected ? "yes" : "NO"));
+  addRow(box, "Recovered sender (signature)", row.recoveredSender || (row.signatureChecked ? "Unavailable" : "not returned by eth_sendTransaction; chain sender " + (row.chainFrom || "Unavailable")), { mono: true });
+  addRow(box, "Sender is the owner wallet", row.senderIsOwner === null ? "Unavailable" : (row.senderIsOwner ? "yes" : "NO"));
+  addRow(box, "Runtime code", row.codePresent ? row.codeBytes + " bytes" : "NO CODE");
+  addRow(box, "Runtime code matches reference", row.codeMatchesReference ? "yes (5,032 bytes)" : "NO");
+  addRow(box, "state()", row.state || "Unavailable");
+  addRow(box, "signer()", row.signer || "Unavailable", { mono: true });
+  addRow(box, "lienETH()", row.lienETH || "Unavailable");
+  addRow(box, "lienController()", row.lienController || "Unavailable", { mono: true });
+  addRow(box, "supportsInterface(0x01ffc9a7)", row.supports165 || "Unavailable");
+  addRow(box, "supportsInterface(0x6faff5f1)", row.supportsAccount || "Unavailable");
+  addRow(box, "supportsInterface(0x51945447)", row.supportsExecutable || "Unavailable");
+  addRow(box, "owner()", row.owner || "Unavailable");
+  if (row.readError) addNote(box, "Some contract reads failed: " + row.readError, "warn");
+  const d = document.createElement("details");
+  const s = document.createElement("summary"); s.textContent = "Receipt and result JSON";
+  const pre = document.createElement("pre");
+  pre.textContent = JSON.stringify({ result: row, receipt: receipt }, null, 2);
+  d.append(s, pre); box.append(d);
+  setStatus("signStatus", "Deployment confirmed: " + hash + " · contract " + contract + " · code " + row.codeBytes + " bytes" + (row.codeMatchesReference ? " (matches reference)" : " (DOES NOT match reference)") + ".", row.codeMatchesReference ? "good" : "warn");
+  setGlobal("EWBTokenBoundAccount deployed at " + contract + " · transaction " + hash + ".", row.codeMatchesReference ? "good" : "warn");
+  broadcastDone = true;
+  updateSignButton();
+}
+
+function restoreResult() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const r = JSON.parse(raw);
+    if (!r || !r.transactionHash || !r.contractAddress) return;
+    const box = $("resultBox");
+    showResultCard();
+    clear(box);
+    addNote(box, "Last saved deployment result from this browser. Re-read on chain to confirm.", "");
+    addRow(box, "Transaction hash", r.transactionHash, { mono: true });
+    addRow(box, "Contract address", r.contractAddress, { mono: true });
+    addRow(box, "Runtime code", r.codeBytes + " bytes", {});
+    addRow(box, "Code matches reference", r.codeMatchesReference ? "yes" : "NO");
+  } catch (e) {}
+}
+
+// Events
+$("connectBtn").addEventListener("click", connectWallet);
+$("refreshBtn").addEventListener("click", async () => {
+  try { await refreshParameters(); setStatus("signStatus", "Parameters refreshed and simulated at block " + (prepared ? prepared.blockNumber : "?") + ". Review the decoded transaction above.", prepared && prepared.simOk ? "good" : "warn"); }
+  catch (e) { setStatus("signStatus", "Refresh failed: " + (e && e.message ? e.message : String(e)), "bad"); }
+});
+$("copyUriBtn").addEventListener("click", () => {
+  const t = $("qrUri").textContent;
+  if (navigator.clipboard && t) navigator.clipboard.writeText(t).then(() => setStatus("signStatus", "Pairing URI copied.", "")).catch(() => setStatus("signStatus", "Copy the pairing URI from the text above.", ""));
+});
+$("signBtn").addEventListener("click", requestWalletApproval);
+$("reviewed").addEventListener("change", updateSignButton);
+$("copyResultBtn").addEventListener("click", () => {
+  const r = window.__EWB_RESULT || {};
+  const raw = JSON.stringify(r, null, 2);
+  if (navigator.clipboard) navigator.clipboard.writeText(raw).then(() => setStatus("signStatus", "Result JSON copied.", "")).catch(() => setStatus("signStatus", "Copy the result JSON from the details below.", ""));
+});
+
+window.__EWB = {
+  refresh: refreshParameters,
+  state: () => ({ prepared, connection, dataOk, dataError, broadcastDone, lastSigned })
+};
+
+(async function boot() {
+  try {
+    await loadEthers();
+    await loadDeployData();
+    restoreResult();
+    setGlobal(dataOk ? "Deployment package loaded and validated. Connect Ballet to review and request approval for the single 0 ETH contract-creation transaction." : "Deployment package loaded with a validation error; see below.", dataOk ? "" : "bad");
+    $("refreshBtn").disabled = false;
+    try {
+      await refreshParameters();
+      setStatus("signStatus", "Prepared (not connected). Connect Ballet to sign. Nothing signed yet.", "");
+    } catch (e) {
+      setStatus("signStatus", "Initial refresh failed: " + (e && e.message ? e.message : String(e)), "warn");
     }
   } catch (e) {
-    const status = $("globalStatus");
-    status.textContent = "SIGNING DISABLED — baseline read unavailable: " + (e && e.message ? e.message : String(e)) + ". No signing request was generated.";
-    status.className = "status warn";
-    $("baselineBox").textContent = "Live baseline unavailable. Tap Refresh live baseline to retry.";
-  } finally { $("retry").disabled = false; }
-}
-$("retry").addEventListener("click", boot);
-boot();
+    setGlobal("Interface could not load: " + (e && e.message ? e.message : String(e)), "bad");
+  }
+})();
 </script>
 </body>
 </html>

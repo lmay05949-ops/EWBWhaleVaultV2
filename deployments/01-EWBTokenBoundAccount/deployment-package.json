@@ -100,11 +100,11 @@
     "deployedReferenceNote": "Compiled deployed runtime bytecode; eth_call on the creation data returned 5,032 bytes matching this reference"
   },
   "liveReads": {
-    "readBlock": 26683325,
-    "readBlockHex": "0x19727bd",
-    "blockTimestamp": 1797911027,
-    "blockTimestampUtc": "2026-12-22T03:43:47.000Z",
-    "baseFeePerGasWei": "116778504",
+    "readBlock": 26683382,
+    "readBlockHex": "0x19727f6",
+    "blockTimestamp": 1797911723,
+    "blockTimestampUtc": "2026-12-22T03:55:23.000Z",
+    "baseFeePerGasWei": "118370119",
     "owner": {
       "address": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
       "ethBalanceWei": "37538068908279146",
@@ -120,7 +120,7 @@
     }
   },
   "simulation": {
-    "method": "eth_simulateV1 at block 26683325: one blockStateCall containing the creation call followed by reads on the predicted address",
+    "method": "eth_simulateV1 at block 26683391: one blockStateCall containing the creation call followed by reads on the predicted address",
     "deploy": {
       "status": "0x1",
       "gasUsed": "1140085",
@@ -180,19 +180,19 @@
     "note": "The deployment call succeeded with no logs and returned the exact compiled runtime bytecode size. State/signer/lien reads and all three interface checks succeeded; owner() reverts as expected for an implementation with no ERC-6551 footer."
   },
   "fees": {
-    "baseFeePerGasWei": "116778504",
+    "baseFeePerGasWei": "118370119",
     "proposedPriorityFeePerGasWei": "2000000000",
     "priorityFeeRule": "explicit 2 gwei",
-    "maxFeePerGasWei": "2233557008",
+    "maxFeePerGasWei": "2236740238",
     "maxFeePerGasRule": "2 * baseFeePerGas + priorityFeePerGas",
     "gasEstimate": "1150301",
     "gasLimit": "1380362",
     "gasLimitRule": "ceil(gasEstimate * 1.20)",
-    "maxCostWei": "3083117218676896",
-    "maxCostEth": "0.003083117218676896",
+    "maxCostWei": "3087511228406156",
+    "maxCostEth": "0.003087511228406156",
     "maxCostRule": "gasLimit * maxFeePerGas",
-    "expectedCostWei": "2434932429929704",
-    "expectedCostEth": "0.002434932429929704",
+    "expectedCostWei": "2436763266255819",
+    "expectedCostEth": "0.002436763266255819",
     "expectedCostRule": "gasEstimate * (baseFeePerGas + priorityFeePerGas)",
     "ownerEthCoversMaxCost": true,
     "note": "Base fee changes every block; re-read base fee, gas estimate and the fee fields immediately before signing"
@@ -205,20 +205,20 @@
     "nonce": "693",
     "value": "0",
     "gasLimit": "1380362",
-    "maxFeePerGas": "2233557008",
+    "maxFeePerGas": "2236740238",
     "maxPriorityFeePerGas": "2000000000",
     "dataFile": "deploy-data.hex",
     "accessList": [],
     "unsignedSerializedFile": "unsigned-tx-eip1559.hex",
     "unsignedSerializedBytes": 5092,
-    "signingHash": "0xc0eb3ee84a675cec330aa691eb073076c8c16ee33fde53e175610a0ecb90c927",
+    "signingHash": "0x9e7003ca2fbe44eb4426ff3a79b7f873985592b821924ac0da6cc45085a62b78",
     "signingHashInput": "keccak256 of the EIP-1559 unsigned serialized bytes (0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit, to, value, data, accessList]))",
     "legacyAlternative": {
       "note": "only if the wallet signs legacy transactions; same nonce, gasLimit and data, with gasPrice = maxFeePerGas and EIP-155 chainId 1",
-      "gasPriceWei": "2233557008",
+      "gasPriceWei": "2236740238",
       "unsignedSerializedFile": "unsigned-tx-legacy.hex",
       "unsignedSerializedBytes": 5087,
-      "signingHash": "0x6591ca9dc7262945ffeb825cd194da8af46c3482133e044e50b4bed42d75c143",
+      "signingHash": "0x1d9cc8c01024b4958d314af041c3d72c3e1478873cca6253e157dc91dc0a861e",
       "signingHashInput": "keccak256 of the legacy unsigned serialized bytes (rlp([nonce, gasPrice, gasLimit, to, value, data, chainId, 0, 0]))"
     }
   },
@@ -234,7 +234,7 @@
     "broadcast": "only after explicit authorization; eth_sendRawTransaction with the signed raw transaction",
     "reReadBeforeSigning": [
       "owner nonce (eth_getTransactionCount, pending): if it changes, the predicted address and the whole transaction must be rebuilt",
-      "base fee and eth_estimateGas: the fee fields and gasLimit recorded here are the snapshot at block 26683325",
+      "base fee and eth_estimateGas: the fee fields and gasLimit recorded here are the snapshot at block 26683382",
       "code at the predicted address: must still be 0x (an already used nonce gives a different address)",
       "verify creation bytecode, deploy data and constructor arguments against this package and commit 355fbb2"
     ]
@@ -253,6 +253,21 @@
       "owner(): expected to revert for the bare implementation, because tokenContract is zero without an ERC-6551 footer; record the observed result",
       "only after sequence 2 is separately authorized and deployed: proceed to EWBFloorOracleFresh, then EWBWhaleVaultFresh and the remaining sequence in order"
     ]
+  },
+  "underlyingMintingContract": {
+    "name": "ExposedWallsBanksy",
+    "address": "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4",
+    "verification": "Sourcify exact_match, matchId 1922727, solc 0.8.4",
+    "owner": "0xCbe253E5363C13bff96974BDA6fA0cc25D949696",
+    "mintPaths": [
+      "mint(bytes32[] _merkleProof, uint256 _mintAmount, uint256 _clientNumber) — public payable, onlyCompletedPool, checks !paused, amount > 0, msg.value == tokenPrice * amount, selects a random token from tokenPool; no vault call and no locked-token check",
+      "airdropList(address[] _users, uint256 _clientNumber) — onlyOwner, random token per address; no vault check",
+      "airdropUser(address _user, uint256 _amount, uint256 _clientNumber) — onlyOwner, random tokens; no vault check"
+    ],
+    "randomSelection": "_random uses block.difficulty, block.timestamp, a counter and msg.sender; _mint pops a random index from tokenPool. tokenPool is private and not enumerable. There is no function to mint a chosen token ID.",
+    "enforcement": "The collection does not check EWBWhaleVaultFresh, a vault lock, or isMintingRightLocked. Locking a right does not reserve or prevent the collection from minting that token ID, and anyone can call public mint while the collection is unpaused.",
+    "conclusion": "The escrow restriction is NOT enforceable by the collection contract alone. Without replacing the collection, operational control is the collection owner's setPaused(true) plus owner-only airdrops while paused, or a separately authorized lock-aware wrapper/minter. A liquidation flag alone is not recovery.",
+    "sourceNote": "The collection is verified as ExposedWallsBanksy; its mint, airdropList and airdropUser do not read the vault. The collection owner is 0xCbe253E5363C13bff96974BDA6fA0cc25D949696, not the 0xc82A admin."
   },
   "boundaries": {
     "hold": "HOLD remains active for signing, broadcasting, lending, liquidation and NFT operations until explicitly authorized",
@@ -311,13 +326,13 @@
       "id": "C8",
       "check": "unsigned EIP-1559 transaction built and signing hash computed",
       "ok": true,
-      "read": "0xc0eb3ee84a675cec330aa691eb073076c8c16ee33fde53e175610a0ecb90c927"
+      "read": "0x9e7003ca2fbe44eb4426ff3a79b7f873985592b821924ac0da6cc45085a62b78"
     },
     {
       "id": "C9",
       "check": "legacy alternative signing hash computed",
       "ok": true,
-      "read": "0x6591ca9dc7262945ffeb825cd194da8af46c3482133e044e50b4bed42d75c143"
+      "read": "0x1d9cc8c01024b4958d314af041c3d72c3e1478873cca6253e157dc91dc0a861e"
     },
     {
       "id": "C10",

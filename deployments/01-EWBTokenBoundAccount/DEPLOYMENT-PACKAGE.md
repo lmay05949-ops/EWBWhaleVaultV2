@@ -55,7 +55,7 @@ Hashes of decoded bytes (sha256):
 The implementation has no constructor-time dependencies. It is deployed first;
 later contracts use its address.
 
-## Live reads at block 26,683,325 (2026-12-22T03:43:47Z) — snapshot
+## Live reads at block 26,683,382 (2026-12-22T03:55:23Z) — snapshot
 
 | Read | Value |
 | --- | --- |
@@ -63,13 +63,13 @@ later contracts use its address.
 | Owner nonce (latest and pending) | **693** |
 | Predicted contract address | **`0xDa4c4c759BbbCF2eDf48B5f6388C5fa486847bE3`** |
 | Code at predicted address | `0x` (not deployed) |
-| Base fee | `116778504` wei |
+| Base fee | `118370119` wei |
 
 The predicted address is `keccak256(rlp([owner, 693]))[12:]`. If the owner sends
 any transaction before deployment, the nonce changes and the predicted address
 changes with it: re-read the nonce and rebuild before signing.
 
-## Simulation (`eth_simulateV1` at block 26,683,325)
+## Simulation (`eth_simulateV1` at block 26,683,391)
 
 The creation call and reads on the predicted address ran in one simulated block:
 
@@ -96,13 +96,13 @@ the creation data returned 5,032 bytes matching the compiled runtime code.
 
 | Field | Value |
 | --- | --- |
-| Base fee | `116778504` wei |
+| Base fee | `118370119` wei |
 | Proposed priority fee | **2 gwei** (`2000000000` wei, explicit) |
-| Max fee per gas | `2233557008` wei (`2 × base fee + priority`) |
+| Max fee per gas | `2236740238` wei (`2 × base fee + priority`) |
 | Gas estimate | `1150301` |
 | Gas limit | **`1380362`** (`ceil(estimate × 1.20)`) |
-| Max cost | `0.003083117218676896 ETH` (`gasLimit × maxFeePerGas`) |
-| Expected cost | `0.002434932429929704 ETH` (`gasEstimate × (base fee + priority)`) |
+| Max cost | `0.003087511228406156 ETH` (`gasLimit × maxFeePerGas`) |
+| Expected cost | `0.002436763266255819 ETH` (`gasEstimate × (base fee + priority)`) |
 
 The owner's 0.037538068908279146 ETH covers the maximum cost. The base fee
 changes every block: re-read it and the fee fields immediately before signing.
@@ -118,19 +118,19 @@ changes every block: re-read it and the fee fields immediately before signing.
 | Nonce | **693** |
 | Value | 0 |
 | Gas limit | `1380362` |
-| Max fee per gas | `2233557008` wei |
+| Max fee per gas | `2236740238` wei |
 | Max priority fee per gas | `2000000000` wei |
 | Data | `deploy-data.hex` (5,064 bytes) |
 | Access list | empty |
 | Unsigned serialized | `unsigned-tx-eip1559.hex` (5,092 bytes) |
-| Signing hash | **`0xc0eb3ee84a675cec330aa691eb073076c8c16ee33fde53e175610a0ecb90c927`** |
+| Signing hash | **`0x9e7003ca2fbe44eb4426ff3a79b7f873985592b821924ac0da6cc45085a62b78`** |
 
 The signing hash is `keccak256` of the EIP-1559 unsigned serialized bytes
 (`0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit,
 to, value, data, accessList])`). If the wallet signs legacy transactions only,
 use `unsigned-tx-legacy.hex` (same nonce, gasLimit and data, gasPrice =
-`2233557008` wei, EIP-155 chainId 1); its signing hash is
-`0x6591ca9dc7262945ffeb825cd194da8af46c3482133e044e50b4bed42d75c143`.
+`2236740238` wei, EIP-155 chainId 1); its signing hash is
+`0x1d9cc8c01024b4958d314af041c3d72c3e1478873cca6253e157dc91dc0a861e`.
 
 ### Wallet-compatible signing step (Ballet)
 
@@ -166,6 +166,27 @@ reported, read back and record:
 
 Only then proceed to deployment sequence 2 (`EWBFloorOracleFresh`), with its own
 unsigned transaction and authorization.
+
+## Underlying minting contract — enforcement gap
+
+The collection is `ExposedWallsBanksy` at
+`0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4` (Sourcify exact_match, matchId
+1922727, solc 0.8.4). Its collection owner is
+`0xCbe253E5363C13bff96974BDA6fA0cc25D949696`, not the `0xc82A` admin.
+
+Its `mint(bytes32[],uint256,uint256)`, `airdropList` and `airdropUser` do **not**
+read `EWBWhaleVaultFresh`, a vault lock, or `isMintingRightLocked`.
+`tokenPool` is private and not enumerable; token IDs are selected randomly, and
+there is no function to mint a chosen token ID. While the collection is
+unpaused, anyone can mint. Locking a right therefore does not reserve or prevent
+the collection from minting that token ID.
+
+**Conclusion:** the escrow restriction is **not enforceable by the collection
+contract alone**. Without replacing the collection, the available operational
+control is the collection owner's `setPaused(true)` plus owner-only airdrops while
+paused, or a separately authorized lock-aware wrapper/minter. A liquidation flag
+alone is not recovery; lender-facing release still requires verification that the
+actual minting authority enforces the vault lock.
 
 ## Boundaries
 

@@ -361,38 +361,54 @@ contract ForkInstrumentFinanceTest {
             "owner USDC did not fall by 1"
         );
 
-        (
-            uint256[] memory tokenIds,
-            uint256 faceETH,
-            uint256 faceUSD,
-            uint256 lockedAt,
-            uint256 expiresAt,
-            bool active,
-            string memory purpose
-        ) = vault.getLock(lockId);
-        tokenIds;
-        lockedAt;
-        purpose;
-        require(active, "lock is not active");
-        require(faceETH == SUPER_RARE_FACE, "face is not 22 ETH");
-        require(faceUSD == (faceETH * ethUsd) / 1e18, "face USD is not face * ETH/USD");
+        uint256 faceETH;
+        uint256 expiresAt;
+        {
+            (
+                uint256[] memory tokenIds,
+                uint256 faceETH_,
+                uint256 faceUSD,
+                uint256 lockedAt,
+                uint256 expiresAt_,
+                bool active,
+                string memory purpose
+            ) = vault.getLock(lockId);
+            tokenIds;
+            lockedAt;
+            purpose;
+            require(active, "lock is not active");
+            require(faceETH_ == SUPER_RARE_FACE, "face is not 22 ETH");
+            require(faceUSD == (faceETH_ * ethUsd) / 1e18, "face USD is not face * ETH/USD");
+            faceETH = faceETH_;
+            expiresAt = expiresAt_;
+        }
 
-        (
-            uint256 principalUsdc,
-            uint256 accruedUsdc,
-            uint256 repaidUsdc,
-            uint256 recoveredUsdc,
-            uint256 writtenOffUsdc,
-            uint256 excessUsdc,
-            uint256 claimUsdc,
-            uint256 loanId,
-            uint256 dueAt
-        ) = vault.claimOf(lockId);
-        accruedUsdc;
-        repaidUsdc;
-        recoveredUsdc;
-        writtenOffUsdc;
-        excessUsdc;
+        uint256 principalUsdc;
+        uint256 claimUsdc;
+        uint256 loanId;
+        uint256 dueAt;
+        {
+            (
+                uint256 principalUsdc_,
+                uint256 accruedUsdc,
+                uint256 repaidUsdc,
+                uint256 recoveredUsdc,
+                uint256 writtenOffUsdc,
+                uint256 excessUsdc,
+                uint256 claimUsdc_,
+                uint256 loanId_,
+                uint256 dueAt_
+            ) = vault.claimOf(lockId);
+            accruedUsdc;
+            repaidUsdc;
+            recoveredUsdc;
+            writtenOffUsdc;
+            excessUsdc;
+            principalUsdc = principalUsdc_;
+            claimUsdc = claimUsdc_;
+            loanId = loanId_;
+            dueAt = dueAt_;
+        }
         require(principalUsdc == ONE_USDC && claimUsdc == ONE_USDC, "claim is not 1 USDC");
         require(loanId != 0, "no loan id");
         require(dueAt <= expiresAt, "the loan outlives the collateral");
