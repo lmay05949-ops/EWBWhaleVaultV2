@@ -226,24 +226,28 @@ contract ForkInstrumentFinanceTest {
         if (!_fork()) return;
         if (block.chainid != 1) return;
 
-        EWBFloorOracleFresh oracle = _freshOracle();
-        uint256 ethUsd = oracle.getETHUSDPrice();
-        require(ethUsd > 0, "the fork has no ETH/USD price");
+        uint256 ethUsd;
+        EWBWhaleVaultLifecycle vault;
+        EWBCreditBridge bridge;
+        {
+            EWBFloorOracleFresh oracle = _freshOracle();
+            ethUsd = oracle.getETHUSDPrice();
+            require(ethUsd > 0, "the fork has no ETH/USD price");
 
-        EWBTokenBoundAccount implementation = new EWBTokenBoundAccount();
-        EWBWhaleVaultLifecycle vault =
-            new EWBWhaleVaultLifecycle(address(oracle), address(implementation));
-        EWBCreditBridge bridge = new EWBCreditBridge();
-        bridge.setVault(address(vault));
-        bridge.setOracle(address(oracle));
-        bridge.setUsdc(USDC);
-        bridge.setFundingAddress(OWNER);
-        bridge.setMaxPerLockUsdc(PER_LOCK_CAP_USDC);
-        bridge.setLtvBps(LTV_BPS);
-        bridge.setMaxDeviationBps(MAX_DEVIATION_BPS);
-        bridge.setTermSeconds(vault.LOCK_TERM());
-        vm.prank(OWNER);
-        vault.setCreditBridge(address(bridge));
+            EWBTokenBoundAccount implementation = new EWBTokenBoundAccount();
+            vault = new EWBWhaleVaultLifecycle(address(oracle), address(implementation));
+            bridge = new EWBCreditBridge();
+            bridge.setVault(address(vault));
+            bridge.setOracle(address(oracle));
+            bridge.setUsdc(USDC);
+            bridge.setFundingAddress(OWNER);
+            bridge.setMaxPerLockUsdc(PER_LOCK_CAP_USDC);
+            bridge.setLtvBps(LTV_BPS);
+            bridge.setMaxDeviationBps(MAX_DEVIATION_BPS);
+            bridge.setTermSeconds(vault.LOCK_TERM());
+            vm.prank(OWNER);
+            vault.setCreditBridge(address(bridge));
+        }
 
         uint8[3] memory tiers = [TIER_SUPER_RARE, TIER_EPIC, TIER_EPIC];
         uint256 totalFaceETH;
