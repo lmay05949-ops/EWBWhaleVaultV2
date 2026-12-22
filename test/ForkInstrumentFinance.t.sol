@@ -59,6 +59,13 @@ interface IERC6551RegistryInstrumentFinance {
 ///         tests return when FORK_RPC_URL is empty or the fork is not
 ///         Mainnet.
 contract ForkInstrumentFinanceTest {
+    struct FinanceTierResult {
+        uint256 faceETH;
+        uint256 faceUSD;
+        uint256 credit;
+        uint256 drawable;
+    }
+
     VmInstrumentFinance private constant vm =
         VmInstrumentFinance(address(uint160(uint256(keccak256("hevm cheat code")))));
 
@@ -255,11 +262,11 @@ contract ForkInstrumentFinanceTest {
         uint256 totalCredit;
         uint256 totalDrawable;
         for (uint256 i = 0; i < tiers.length; i++) {
-            (uint256 faceETH, uint256 faceUSD, uint256 credit, uint256 drawable) = _financeTier(vault, bridge, tiers[i], ethUsd);
-            totalFaceETH += faceETH;
-            totalFaceUSD += faceUSD;
-            totalCredit += credit;
-            totalDrawable += drawable;
+            FinanceTierResult memory r = _financeTier(vault, bridge, tiers[i], ethUsd);
+            totalFaceETH += r.faceETH;
+            totalFaceUSD += r.faceUSD;
+            totalCredit += r.credit;
+            totalDrawable += r.drawable;
         }
         require(totalFaceETH == TOTAL_FACE, "the three rights are not 652 ETH");
         require(
@@ -280,21 +287,21 @@ contract ForkInstrumentFinanceTest {
         );
     }
 
-    function _financeTier(EWBWhaleVaultLifecycle vault, EWBCreditBridge bridge, uint8 tier, uint256 ethUsd) private returns (uint256 faceETH, uint256 faceUSD, uint256 credit, uint256 drawable) {
+    function _financeTier(EWBWhaleVaultLifecycle vault, EWBCreditBridge bridge, uint8 tier, uint256 ethUsd) private returns (FinanceTierResult memory r) {
             vm.prank(OWNER);
             uint256 lockId = vault.reserveRight(tier, "right instrument to finance", 0);
-            (, faceETH, faceUSD,,,,) = vault.getLock(lockId);
+            (, r.faceETH, r.faceUSD,,,,) = vault.getLock(lockId);
             uint256 expectedFace = tier == TIER_EPIC ? EPIC_FACE : SUPER_RARE_FACE;
-            require(faceETH == expectedFace, "lock face is not the approved tier face");
-            require(faceUSD == (faceETH * ethUsd) / 1e18, "lock USD face is not face * ETH/USD");
-            credit = bridge.maxCreditForLock(lockId);
+            require(r.faceETH == expectedFace, "lock face is not the approved tier face");
+            require(r.faceUSD == (r.faceETH * ethUsd) / 1e18, "lock USD face is not face * ETH/USD");
+            r.credit = bridge.maxCreditForLock(lockId);
             require(
-                credit == _maxCreditUsdc(faceETH, ethUsd),
+                r.credit == _maxCreditUsdc(r.faceETH, ethUsd),
                 "maxCreditForLock is not the face, LTV and ETH/USD formula"
             );
-            drawable = credit < PER_LOCK_CAP_USDC ? credit : PER_LOCK_CAP_USDC;
+            r.drawable = r.credit < PER_LOCK_CAP_USDC ? r.credit : PER_LOCK_CAP_USDC;
             emit FinanceLock(
-                lockId, tier, faceETH, faceUSD, credit, PER_LOCK_CAP_USDC, drawable
+                lockId, tier, r.faceETH, r.faceUSD, r.credit, PER_LOCK_CAP_USDC, r.drawable
             );
     }
 
