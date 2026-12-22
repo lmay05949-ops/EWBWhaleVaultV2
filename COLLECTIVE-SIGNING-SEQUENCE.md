@@ -78,3 +78,11 @@ lock face, 6,391 ETH total vault credit ceiling; 652 ETH fits both.
 - Signing is disabled at https://ewbwhalevaultv2-tp4t--preview.freemilk.app/.
   The old standalone preview payload is obsolete for this route — do not sign it.
   Nothing was signed, deployed or moved; lending and liquidation remain HOLD.
+
+## Negotiated credit-line escrow mandate
+
+The collective rights lock is preparation for a separately negotiated USDC credit line, not an instant collection-floor NFT pawn. The owner authorizes preparation of the rights escrow only. No parent NFT transfer, approval, borrowing, liquidation, or additional native ETH deposit is authorized by this mandate.
+
+Before lender-facing release, verify that the actual minting authority enforces the vault lock, that rights cannot be exercised or pledged through an alternative path, and that recovery is enforceable against the agreed collateral and capped at the outstanding contractual obligation. A liquidation flag alone is not recovery. Lender identity, acceptance, funding, credit terms and recovery mechanism require separate approval. Do not represent any third-party platform as accepting this instrument without confirmation.
+
+Deployment signing packages must include exact compiled bytecode, constructor arguments, chain ID 1, owner, nonce, gas and fee parameters, successful simulation and the full unsigned transaction and signing hash. Etherscan broadcasting requires a signed raw transaction; a signing hash alone cannot be broadcast. Do not reuse the obsolete standalone payload. The fresh vault's exact 730-day expiry must be derived on chain or otherwise reconciled with the gate's exact timestamp equality before release.
