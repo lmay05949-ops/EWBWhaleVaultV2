@@ -145,4 +145,14 @@ contract EWBTokenBoundAccountTest {
             "new holder signature rejected"
         );
     }
+    function testSelfHeldDeedSignature() public {
+        vm.prank(vm.addr(HOLDER_KEY));
+        account.setSigner(vm.addr(SIGNER_KEY));
+        nft.setOwner(ACCOUNT);
+        bytes32 digest = keccak256("self-held-deed");
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(SIGNER_KEY, digest);
+        require(account.isValidSignature(digest, abi.encodePacked(r,s,v)) == 0x1626ba7e, "registered signer rejected");
+        (v,r,s) = vm.sign(NEW_KEY, digest);
+        require(account.isValidSignature(digest, abi.encodePacked(r,s,v)) == bytes4(0), "unauthorized signer accepted");
+    }
 }
