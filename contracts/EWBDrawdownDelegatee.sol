@@ -249,9 +249,14 @@ contract EWBDrawdownDelegatee {
                 : 0;
         } else {
             // Aave's variable debt is a single debt that includes accrued
-            // interest. Apply the repayment to interest first, then reduce the
-            // tracked principal by only the principal portion.
-            uint256 principalPaid = repaid > interest ? repaid - interest : 0;
+            // interest, and its token balance rounds in scaled units. Use the
+            // actual debt reduction rather than the nominal amount so the
+            // principal split matches the balance Aave reports. Apply the
+            // repayment to interest first, then reduce the tracked principal
+            // by only the principal portion.
+            uint256 debtReduction = debt > remaining ? debt - remaining : 0;
+            uint256 principalPaid =
+                debtReduction > interest ? debtReduction - interest : 0;
             uint256 reduce = principalPaid > tracked ? tracked : principalPaid;
             outstanding[onBehalfOf] = tracked - reduce;
             totalOutstanding = totalOutstanding > reduce
