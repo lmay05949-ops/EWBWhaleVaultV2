@@ -29,7 +29,14 @@ contract EWBCollectiveLockGate {
         require(oracle.ethUsdFeed() == FEED, "feed");
     }
 
+    // Legacy vault only records a lock and checks WETH at binding. It does not
+    // enforce deed rights at the collection. Never certify it for rights lending.
+    function rightsEnforcementVerified() public pure returns (bool) {
+        return false;
+    }
+
     function confirmed() public view returns (bool) {
+        if (!rightsEnforcementVerified()) return false;
         if (oracle.getTierFloorETH(0) != FACE_9332 || oracle.getTierFloorETH(1) != FACE_8949) {
             return false;
         }

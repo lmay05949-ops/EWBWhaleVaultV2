@@ -243,6 +243,14 @@ contract EWBTokenBoundAccount {
         (uint256 chainId, address tokenContract, uint256 tokenId) = token();
         if (chainId != block.chainid) return bytes4(0);
         address holder = _ownerOf(tokenContract, tokenId);
+        // Self-held controlling deed: do not recursively call this account's
+        // ERC-1271 endpoint. Only the previously registered signer may attest.
+        if (holder == address(this)) {
+            if (signer != address(0) && signerHolder != address(0) && recovered == signer) {
+                return MAGIC_ERC1271;
+            }
+            return bytes4(0);
+        }
         if (holder.code.length > 0) {
             (bool ok, bytes memory result) = holder.staticcall(
                 abi.encodeWithSelector(0x1626ba7e, hash, signature)

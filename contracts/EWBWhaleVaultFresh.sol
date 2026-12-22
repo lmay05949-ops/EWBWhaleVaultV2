@@ -44,10 +44,9 @@ pragma solidity ^0.8.19;
 ///        registry (0x000000006551c19487814612e58FE06813775758), created for
 ///        the actual token ID before binding. The account must already have code
 ///        and return `token()` bound to this chain, this collection and this
-///        token ID, and its own WETH balance (`WETH.balanceOf(account)`) must
-///        cover the right's own face (22 / 315 / 315) at the moment the right
-///        is bound, or the binding is refused (`BackingShort`). Backing is
-///        never pooled: a balance at another account does not count. Accounts
+///        token ID. No WETH deposit is required for recording rights face.
+///        This is a registry record, not proof of external rights enforcement.
+///        Accounts
 ///        exist only while `accountImplementation` has code; the constructor
 ///        refuses an implementation with no code (F-8).
 ///      - Liquidation is held in the ERC-6551 account: `liquidateLock` moves
@@ -117,6 +116,7 @@ contract EWBWhaleVaultFresh {
     address public constant OWNER = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address public constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
+    // Legacy ABI compatibility only; not a collateral requirement.
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     uint256 public constant CHAIN_ID = 1;
     bytes32 public constant ACCOUNT_SALT = bytes32(0);
@@ -227,6 +227,7 @@ contract EWBWhaleVaultFresh {
     error AccountImplementationNotDeployed(address implementation);
     error AccountNotDeployed(address account);
     error AccountNotBound(address account, uint256 tokenId);
+    // Legacy ABI compatibility only; no longer emitted by this vault.
     error BackingShort(address account, uint256 balanceWETH, uint256 requiredWETH);
     error LockNotFound(uint256 lockId);
     error LockNotActive(uint256 lockId);
@@ -387,7 +388,6 @@ contract EWBWhaleVaultFresh {
 
         uint256 faceUSD = (lock.faceValueETH * _ethUsd()) / 1e18;
         address account = _boundAccount(tokenId);
-        _requireBacking(account, lock.faceValueETH);
 
         tokenAccount[tokenId] = account;
         tokenIdLocked[tokenId] = true;
@@ -416,6 +416,8 @@ contract EWBWhaleVaultFresh {
     ) external onlyOwner whenNotPaused returns (uint256 lockId) {
         uint256 n = tokenIds.length;
         if (n == 0) revert NoTokens();
+        // Collective term is derived from the mined timestamp, never a predicted timestamp.
+        if (expiresAt == 0) expiresAt = block.timestamp + 730 days;
         _checkTerms(purpose, expiresAt);
 
         uint256 faceETH = _validateBatch(tokenIds);
@@ -698,10 +700,9 @@ contract EWBWhaleVaultFresh {
     }
 
     /// @dev Bind one token to its lock: require its ERC-6551 account to exist
-    ///      and hold the right's own WETH backing, then record the links.
+    ///      and record the links without a WETH deposit.
     function _recordToken(uint256 lockId, uint256 tokenId) private returns (address account) {
         account = _boundAccount(tokenId);
-        _requireBacking(account, _tierFaceETH(tokenTiers[tokenId].tier));
         tokenAccount[tokenId] = account;
         tokenIdLocked[tokenId] = true;
         tokenIdToLockId[tokenId] = lockId;
@@ -710,8 +711,7 @@ contract EWBWhaleVaultFresh {
 
     /// @dev Read the token's ERC-6551 account from the canonical registry and
     ///      require it to be deployed and bound. The account must exist before
-    ///      the right is bound: its own WETH backing is checked at that
-    ///      account, not pooled across rights.
+    ///      the right is bound. No WETH balance is checked.
     function _boundAccount(uint256 tokenId) private view returns (address account) {
         if (accountImplementation.code.length == 0) {
             revert AccountImplementationNotDeployed(accountImplementation);
@@ -729,14 +729,6 @@ contract EWBWhaleVaultFresh {
         if (cid != CHAIN_ID || tc != COLLECTION || tid != tokenId) {
             revert AccountNotBound(account, tokenId);
         }
-    }
-
-    /// @dev Each right's own WETH backing: the balance at its own ERC-6551
-    ///      account must cover its own face. One account's WETH never backs
-    ///      another right.
-    function _requireBacking(address account, uint256 requiredWETH) private view {
-        uint256 balance = IERC20BackingFresh(WETH).balanceOf(account);
-        if (balance < requiredWETH) revert BackingShort(account, balance, requiredWETH);
     }
 
     function _debtOf(uint256 lockId) private view returns (uint256) {
