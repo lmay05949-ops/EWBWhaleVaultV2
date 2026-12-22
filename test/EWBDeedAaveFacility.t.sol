@@ -35,7 +35,7 @@ contract EWBDeedAaveFacilityTest {
         vm.prank(BALLET);
         deed.lockAndMint(keccak256("test deed only"));
         vm.prank(BALLET);
-        deed.bindTerms(block.timestamp + 90 days, [uint256(4000e6),4000e6,2000e6]);
+        deed.bindTerms(deed.lockedAt() + 365 days, [uint256(190000e6),190000e6,20000e6]);
     }
 
     function _expect(string memory reason) private {
@@ -54,7 +54,7 @@ contract EWBDeedAaveFacilityTest {
         require(facility.liveDebt() == 0 && !facility.settlementVerified(address(deed),1));
         _expect("draw unavailable");
         vm.prank(BALLET);
-        facility.draw();
+        facility.draw(10_000e6);
         _expect("funder");
         vm.prank(BALLET);
         facility.acceptFunding();
@@ -62,8 +62,22 @@ contract EWBDeedAaveFacilityTest {
         facility.acceptFunding();
         _expect("deed gate");
         vm.prank(BALLET);
-        facility.draw();
+        facility.draw(10_000e6);
         require(!facility.drawn());
+    }
+
+    function testFirstDrawMustBeTenThousandAndTermCapsNewDraws() public {
+        vm.prank(FUNDER);
+        facility.acceptFunding();
+        require(facility.nominalHeadroom() == 400_000e6);
+        _expect("first draw or amount");
+        vm.prank(BALLET);
+        facility.draw(400_000e6);
+        vm.warp(deed.maturity());
+        require(facility.nominalHeadroom() == 0);
+        _expect("deed gate");
+        vm.prank(BALLET);
+        facility.draw(10_000e6);
     }
 
     function testFacilityUndrawnCancellationReturnsCertificateButDoesNotBypassTerm() public {
