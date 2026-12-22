@@ -12,7 +12,9 @@ contract EWBCollectiveLockGate {
     constructor(address v) {
         require(block.chainid == 1 && v.code.length != 0, "vault");
         vault = EWBWhaleVaultLifecycle(v);
-        oracle = EWBFloorOracleFresh(vault.oracle());
+        address vaultOracle = vault.oracle();
+        require(vaultOracle.code.length != 0, "oracle");
+        oracle = EWBFloorOracleFresh(vaultOracle);
         require(oracle.ethUsdFeed() == FEED, "feed");
     }
     function confirmed() public view returns (bool) {
