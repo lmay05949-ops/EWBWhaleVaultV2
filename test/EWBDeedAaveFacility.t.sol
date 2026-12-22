@@ -34,8 +34,9 @@ contract EWBDeedAaveFacilityTest {
         FixtureCollection(PARENT).configure(address(deed));
         vm.prank(BALLET);
         deed.lockAndMint(keccak256("test deed only"));
+        uint256 dueAt = deed.lockedAt() + 365 days;
         vm.prank(BALLET);
-        deed.bindTerms(deed.lockedAt() + 365 days, [uint256(190000e6),190000e6,20000e6]);
+        deed.bindTerms(dueAt, [uint256(190000e6),190000e6,20000e6]);
     }
 
     function _expect(string memory reason) private {
