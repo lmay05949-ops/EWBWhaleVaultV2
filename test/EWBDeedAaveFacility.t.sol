@@ -143,7 +143,7 @@ contract LocalPoolForRevolver {
     }
 }
 contract LocalRevolverAccountingTest is EWBDeedAaveFacilityTest {
-    function testRevolverPartialRepaymentRestoresHeadroomNotDelegation() public {
+    function testSequentialLoanRequiresFullRepaymentAndRenewedDelegation() public {
         vm.etch(facility.USDC(),address(new LocalUSDCForRevolver()).code);
         vm.etch(facility.USDC_DEBT(),address(new LocalDebtForRevolver()).code);
         vm.etch(facility.POOL(),address(new LocalPoolForRevolver()).code);
@@ -157,16 +157,28 @@ contract LocalRevolverAccountingTest is EWBDeedAaveFacilityTest {
         debt.approveDelegation(address(facility),10_000e6);
         vm.prank(BALLET);
         facility.draw(10_000e6);
-        require(facility.liveDebt() == 10_000e6 && facility.nominalHeadroom() == 390_000e6);
+        require(facility.liveDebt() == 10_000e6 && facility.nominalHeadroom() == 0);
         require(usdc.balanceOf(BALLET) == 10_000e6 && facility.drawCount() == 1);
-        vm.expectRevert(abi.encodeWithSignature("Error(string)","credit limit"));
+        vm.expectRevert(abi.encodeWithSignature("Error(string)","prior loan unsettled"));
         vm.prank(BALLET);
-        facility.draw(390_001e6);
+        facility.draw(1e6);
         vm.prank(BALLET);
         usdc.approve(address(facility),5_000e6);
         vm.prank(BALLET);
         facility.repay(5_000e6);
-        require(facility.liveDebt() == 5_000e6 && facility.nominalHeadroom() == 395_000e6);
+        require(facility.liveDebt() == 5_000e6 && facility.nominalHeadroom() == 0);
+        vm.expectRevert(abi.encodeWithSignature("Error(string)","prior loan unsettled"));
+        vm.prank(BALLET);
+        facility.draw(5_000e6);
+        vm.prank(BALLET);
+        usdc.approve(address(facility),5_000e6);
+        vm.prank(BALLET);
+        facility.repay(5_000e6);
+        require(facility.liveDebt() == 0 && facility.nominalHeadroom() == 400_000e6);
+        require(!facility.closed() && deed.ownerOf(1) == address(facility) && deed.active());
+        vm.expectRevert(abi.encodeWithSignature("Error(string)","credit limit"));
+        vm.prank(BALLET);
+        facility.draw(400_001e6);
         vm.expectRevert(abi.encodeWithSignature("Error(string)","bounded delegation required"));
         vm.prank(BALLET);
         facility.draw(5_000e6);
@@ -174,14 +186,14 @@ contract LocalRevolverAccountingTest is EWBDeedAaveFacilityTest {
         debt.approveDelegation(address(facility),5_000e6);
         vm.prank(BALLET);
         facility.draw(5_000e6);
-        require(facility.cumulativeDrawn() == 15_000e6 && facility.liveDebt() == 10_000e6);
+        require(facility.cumulativeDrawn() == 15_000e6 && facility.liveDebt() == 5_000e6);
         vm.expectRevert(abi.encodeWithSignature("Error(string)","unsettled"));
         vm.prank(BALLET);
         facility.closeFacility();
         vm.prank(BALLET);
-        usdc.approve(address(facility),10_000e6);
+        usdc.approve(address(facility),5_000e6);
         vm.prank(BALLET);
-        facility.repay(10_000e6);
+        facility.repay(5_000e6);
         require(facility.liveDebt() == 0 && facility.nominalHeadroom() == 400_000e6);
         require(!facility.closed() && deed.ownerOf(1) == address(facility) && deed.active());
         vm.prank(FUNDER);
