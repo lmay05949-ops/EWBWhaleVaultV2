@@ -458,6 +458,8 @@ contract EWBWhaleVaultFresh {
         if (lock.lockedAt == 0) revert LockNotFound(lockId);
         if (!lock.active) revert LockNotActive(lockId);
 
+        if (block.timestamp < lock.expiresAt) revert LockNotExpired(lockId, lock.expiresAt);
+
         uint256 debt = _debtOf(lockId);
         if (debt != 0) revert DebtOutstanding(lockId, debt);
         _onUnlock(lockId);
