@@ -76,6 +76,31 @@ echo "User-supplied candidate (authority not verified): $CANDIDATE_FUNDER"
 echo "Candidate deployed code length (hex characters):"
 CODE=$(cast code "$CANDIDATE_FUNDER" --block "$BLOCK" --rpc-url "$RPC")
 echo "${#CODE}"
+echo "Candidate runtime hash:"
+cast keccak "$CODE"
+echo "Candidate runtime selector extraction (inferred, not a verified ABI):"
+cast selectors "$CODE" || cast disassemble "$CODE" | grep -i PUSH4 || true
+echo "Candidate known signature matches (static selector candidates, not verified behavior):"
+for SIG in 'owner()' 'whaleVault()' 'deltaVault()' 'creditBridge()' 'vault()' 'controller()' 'policy()' 'AAVE_V3_POOL()' 'POOL()' 'USDC()' 'WETH()' 'BALLET_WALLET()' 'getAavePosition()' 'borrowUSDC(uint256,uint256[],uint256)' 'repayUSDC(uint256,uint256)' 'autoRepay(uint256,uint256)' 'approveDelegation(address,uint256)' 'borrowAllowance(address,address)' 'onLock(uint256,uint256)' 'onUnlock(uint256)' 'encumber(uint256,uint256,address)' 'encumbrance(uint256)' 'releaseRight(uint256,uint256)' 'lockAndMint(bytes32)' 'rightsEnforcementVerified()' 'claimAccountLien(uint256,address,uint256,bytes)' 'claimLien(address,uint256,bytes)' 'execute(address,uint256,bytes,uint8)' 'token()' 'lockCount()' 'creditCount()' 'fund()' 'bridgeBalance()' 'getUserAccountData(address)' 'getLock(uint256)' 'lockMintingRights(uint256[],string,uint256)' 'release()'; do
+  SEL=$(cast sig "$SIG")
+  if [[ "${CODE,,}" == *"${SEL:2}"* ]]; then echo "$SEL $SIG (byte sequence present; may be call target/data rather than callable entrypoint)"; fi
+done
+echo "Candidate read-only controller getters:"
+for SIG in 'owner()(address)' 'whaleVault()(address)' 'deltaVault()(address)' 'creditBridge()(address)' 'vault()(address)' 'controller()(address)' 'policy()(address)' 'AAVE_V3_POOL()(address)' 'POOL()(address)' 'USDC()(address)' 'WETH()(address)' 'BALLET_WALLET()(address)' 'getAavePosition()(uint256,uint256,uint256,uint256)' 'rightsEnforcementVerified()(bool)' 'creditCount()(uint256)' 'lockCount()(uint256)' 'bridgeBalance()(uint256)'; do
+  echo "$SIG:"
+  cast call "$CANDIDATE_FUNDER" "$SIG" --block "$BLOCK" --rpc-url "$RPC" 2>/dev/null || echo "No response / reverted"
+done
+echo "Candidate EIP-1967 implementation/admin storage (not proof of proxy semantics):"
+cast storage "$CANDIDATE_FUNDER" 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc --block "$BLOCK" --rpc-url "$RPC" || true
+cast storage "$CANDIDATE_FUNDER" 0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103 --block "$BLOCK" --rpc-url "$RPC" || true
+echo "WhaleVault pointer cross-check for candidate (direct links only):"
+for VAULT in "$LEGACY_WHALE" 0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08; do
+  echo "WhaleVault $VAULT:"
+  for SIG in 'owner()(address)' 'creditBridge()(address)' 'deltaVault()(address)' 'oracle()(address)'; do
+    echo "$SIG:"
+    cast call "$VAULT" "$SIG" --block "$BLOCK" --rpc-url "$RPC" 2>/dev/null || echo "No response / reverted"
+  done
+done
 echo "Candidate native ETH balance (wei):"
 cast balance "$CANDIDATE_FUNDER" --block "$BLOCK" --rpc-url "$RPC" || fail=1
 for TOKEN in "$WETH" "$WSTETH" "$USDC"; do
