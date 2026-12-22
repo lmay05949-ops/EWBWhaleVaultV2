@@ -467,8 +467,8 @@ contract FreshLockForkTest {
         _fork();
         if (block.chainid != 1) return;
 
-        IOldVault vault = IOldVault(0x7b9fe9a6965f6b4878821ee2bbeE84c641639a08);
-        IOldOracle oracle = IOldOracle(0x5a82a37899219f58cbd21d7f1873554eb5a21bee);
+        IOldVault vault = IOldVault(0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08);
+        IOldOracle oracle = IOldOracle(0x5a82a37899219f58cBd21D7F1873554eb5A21bEe);
         uint256[3] memory ids = [uint256(9332), 9246, 8949];
 
         require(IERC721Fresh(COLLECTION).ownerOf(ids[0]) == OWNER, "9332 not owner");
