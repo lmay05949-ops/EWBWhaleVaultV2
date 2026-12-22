@@ -485,6 +485,10 @@ contract EWBWhaleVaultLifecycle {
         uint256 face = lock.faceValueETH;
         uint256 backing = account.balance;
         if (backing < face) revert BackingMoved(backing, face);
+        if (IAccountLienLifecycle(account).lienController() != address(this)
+            || uint256(IAccountLienLifecycle(account).lienETH()) < face) {
+            revert LienNotSet();
+        }
 
         _recordBound(lockId, tokenId, account);
         _emitBound(lockId, tokenId, account, face);
