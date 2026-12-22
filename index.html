@@ -102,13 +102,13 @@
 const OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf";
 const RPCs = ["https://ethereum-rpc.publicnode.com", "https://eth.llamarpc.com"];
 const DEFAULT_PROJECT_ID = "dd83e8154cb2207859f908450268a808";
-const EXPECTED_DATA_SHA256 = "0x5c2f7e6e82f4f02cea3da881a1eef85ee653b2fefd5f7ff13dbae767500f89a6";
-const EXPECTED_DATA_BYTES = 5064;
-const EXPECTED_CREATION_BYTES = 5064;
+const EXPECTED_DATA_SHA256 = "0xb3ad9de377cb29493d0ae77688404eee78544aba6cd5903f28d25f8ea6427bc7";
+const EXPECTED_DATA_BYTES = 5188;
+const EXPECTED_CREATION_BYTES = 5188;
 const EXPECTED_CTOR_ARGS_BYTES = 0;
-const EXPECTED_DEPLOYED_BYTES = 5032;
-const EXPECTED_DEPLOYED_SHA256 = "0x26de88a8d3ef6c569d20fcd663a70be2db9d9da7b7fd83ad6eaf0d97556226d9";
-const PACKAGE_PREDICTED = "0xDa4c4c759BbbCF2eDf48B5f6388C5fa486847bE3";
+const EXPECTED_DEPLOYED_BYTES = 5156;
+const EXPECTED_DEPLOYED_SHA256 = "0xd9cb7296fbf96b82f528df79b21b4752835490fec0f2c44da3cd24d8e5fbd439";
+const PACKAGE_PREDICTED = "0x809E47Ef73Dc6B326C840d6Eb6cBa8974f900a1c";
 const PRIORITY_FEE = 2000000000n; // explicit 2 gwei
 const STORAGE_KEY = "ewbDeployment1Result";
 
@@ -239,7 +239,7 @@ function renderConfig() {
   addRow(box, "Network", "Ethereum Mainnet · chainId 1 · ERC-6551");
   addRow(box, "Cost / value", "0 ETH transfer for contract creation");
   addRow(box, "Contract", "EWBTokenBoundAccount");
-  addRow(box, "Source", "contracts/EWBTokenBoundAccount.sol at commit 355fbb2");
+  addRow(box, "Source", "contracts/EWBTokenBoundAccount.sol at commit 0c21dbf");
   addRow(box, "Constructor", "constructor() — no arguments");
   addRow(box, "Constructor arguments", "None (0 bytes)");
   addRow(box, "Deploy data", (deployData ? (deployData.length - 2) / 2 : "—") + " bytes");
@@ -565,7 +565,7 @@ function renderReview() {
   if (!p.packagePredictedMatches) addNote(box, "The live pending nonce differs from the package snapshot (693). The predicted address changed; review the live predicted address above before signing.", "warn");
 
   if (p.simOk) {
-    addNote(simBox, "Simulation passed at block " + p.blockNumber + ". Deployment succeeds with no logs and returns 5,032 bytes matching the compiled runtime bytecode.", "good");
+    addNote(simBox, "Simulation passed at block " + p.blockNumber + ". Deployment succeeds with no logs and returns 5,156 bytes matching the compiled runtime bytecode.", "good");
     const s = document.createElement("div");
     addRow(s, "Simulation deploy status", p.sim.deploy.status + " · gas used " + p.sim.deploy.gasUsed + " · no logs");
     addRow(s, "Returned runtime bytes", p.sim.deploy.returnBytes + (p.sim.deploy.returnMatchesDeployed ? " · matches deployed reference" : " · DOES NOT match"));
@@ -820,7 +820,7 @@ async function readDeployed(hash, receipt, contract, info) {
   addRow(box, "Recovered sender (signature)", row.recoveredSender || (row.signatureChecked ? "Unavailable" : "not returned by eth_sendTransaction; chain sender " + (row.chainFrom || "Unavailable")), { mono: true });
   addRow(box, "Sender is the owner wallet", row.senderIsOwner === null ? "Unavailable" : (row.senderIsOwner ? "yes" : "NO"));
   addRow(box, "Runtime code", row.codePresent ? row.codeBytes + " bytes" : "NO CODE");
-  addRow(box, "Runtime code matches reference", row.codeMatchesReference ? "yes (5,032 bytes)" : "NO");
+  addRow(box, "Runtime code matches reference", row.codeMatchesReference ? "yes (5,156 bytes)" : "NO");
   addRow(box, "state()", row.state || "Unavailable");
   addRow(box, "signer()", row.signer || "Unavailable", { mono: true });
   addRow(box, "lienETH()", row.lienETH || "Unavailable");

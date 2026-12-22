@@ -55,8 +55,8 @@
   "contract": {
     "contract": "EWBTokenBoundAccount",
     "source": "contracts/EWBTokenBoundAccount.sol",
-    "sourceCommit": "355fbb2",
-    "sourceSha256": "0xc8e0b13e668e32bb4db425b1ff599eb132037f28d9d15bbdcb83895d39644c08",
+    "sourceCommit": "0c21dbf",
+    "sourceSha256": "0x499a8e5fa8760a46a1ea4d9e4ea3d92785705f4460ac189b0ce6ff645fa7e329",
     "abiFile": "EWBTokenBoundAccount.abi.json",
     "constructor": "constructor()",
     "constructorArgs": [],
@@ -86,46 +86,46 @@
   },
   "bytecode": {
     "creationBytecodeFile": "creation-bytecode.hex",
-    "creationBytes": 5064,
-    "creationSha256Decoded": "0x5c2f7e6e82f4f02cea3da881a1eef85ee653b2fefd5f7ff13dbae767500f89a6",
+    "creationBytes": 5188,
+    "creationSha256Decoded": "0xb3ad9de377cb29493d0ae77688404eee78544aba6cd5903f28d25f8ea6427bc7",
     "constructorArgsFile": "constructor-args.hex",
     "constructorArgsBytes": 0,
     "deployDataFile": "deploy-data.hex",
-    "deployDataBytes": 5064,
-    "deployDataSha256Decoded": "0x5c2f7e6e82f4f02cea3da881a1eef85ee653b2fefd5f7ff13dbae767500f89a6",
+    "deployDataBytes": 5188,
+    "deployDataSha256Decoded": "0xb3ad9de377cb29493d0ae77688404eee78544aba6cd5903f28d25f8ea6427bc7",
     "deployDataRule": "deployData = creationBytecode (without 0x) + constructorArgs (without 0x); with empty constructor arguments deployData is the creation bytecode without 0x",
     "deployedReferenceFile": "deployed-bytecode-reference.hex",
-    "deployedReferenceBytes": 5032,
-    "deployedReferenceSha256Decoded": "0x26de88a8d3ef6c569d20fcd663a70be2db9d9da7b7fd83ad6eaf0d97556226d9",
-    "deployedReferenceNote": "Compiled deployed runtime bytecode; eth_call on the creation data returned 5,032 bytes matching this reference"
+    "deployedReferenceBytes": 5156,
+    "deployedReferenceSha256Decoded": "0xd9cb7296fbf96b82f528df79b21b4752835490fec0f2c44da3cd24d8e5fbd439",
+    "deployedReferenceNote": "Compiled deployed runtime bytecode after the self-held-deed ERC-1271 fix (source commit 0c21dbf); eth_call on the creation data returned 5,156 bytes matching this reference"
   },
   "liveReads": {
-    "readBlock": 26683382,
-    "readBlockHex": "0x19727f6",
-    "blockTimestamp": 1797911723,
-    "blockTimestampUtc": "2026-12-22T03:55:23.000Z",
-    "baseFeePerGasWei": "118370119",
+    "readBlock": 26684034,
+    "readBlockHex": "0x1972a82",
+    "blockTimestamp": 1797919559,
+    "blockTimestampUtc": "2026-12-22T06:05:59.000Z",
+    "baseFeePerGasWei": "89995519",
     "owner": {
       "address": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "ethBalanceWei": "37538068908279146",
-      "ethBalance": "0.037538068908279146",
-      "nonceLatest": "693",
-      "noncePending": "693"
+      "ethBalanceWei": "37384952908279146",
+      "ethBalance": "0.037384952908279146",
+      "nonceLatest": "695",
+      "noncePending": "695"
     },
     "predicted": {
-      "address": "0xDa4c4c759BbbCF2eDf48B5f6388C5fa486847bE3",
+      "address": "0x809E47Ef73Dc6B326C840d6Eb6cBa8974f900a1c",
       "codeAtPredicted": "0x",
-      "nonceUsed": "693",
+      "nonceUsed": "695",
       "derivation": "keccak256(rlp([owner, nonce]))[12:]"
     }
   },
   "simulation": {
-    "method": "eth_simulateV1 at block 26683391: one blockStateCall containing the creation call followed by reads on the predicted address",
+    "method": "eth_simulateV1 at block 26684041: one blockStateCall containing the creation call followed by reads on the predicted address",
     "deploy": {
       "status": "0x1",
-      "gasUsed": "1140085",
+      "gasUsed": "1166904",
       "logCount": 0,
-      "returnBytes": 5032,
+      "returnBytes": 5156,
       "returnMatchesDeployed": true
     },
     "afterDeploy": [
@@ -174,25 +174,25 @@
         "note": "Expected for the bare implementation: owner() calls token(), which reads the ERC-6551 footer from its own code. A directly deployed implementation has no registry-appended footer, so tokenContract is zero and owner() reverts. This is not a deployment failure. Token-bound account instances get the footer from the registry."
       }
     ],
-    "ethEstimateGas": "1150301",
-    "ethCallRuntimeBytes": 5032,
+    "ethEstimateGas": "1177332",
+    "ethCallRuntimeBytes": 5156,
     "ethCallMatchesDeployed": true,
     "note": "The deployment call succeeded with no logs and returned the exact compiled runtime bytecode size. State/signer/lien reads and all three interface checks succeeded; owner() reverts as expected for an implementation with no ERC-6551 footer."
   },
   "fees": {
-    "baseFeePerGasWei": "118370119",
+    "baseFeePerGasWei": "89995519",
     "proposedPriorityFeePerGasWei": "2000000000",
     "priorityFeeRule": "explicit 2 gwei",
-    "maxFeePerGasWei": "2236740238",
+    "maxFeePerGasWei": "2179991038",
     "maxFeePerGasRule": "2 * baseFeePerGas + priorityFeePerGas",
-    "gasEstimate": "1150301",
-    "gasLimit": "1380362",
+    "gasEstimate": "1177332",
+    "gasLimit": "1412799",
     "gasLimitRule": "ceil(gasEstimate * 1.20)",
-    "maxCostWei": "3087511228406156",
-    "maxCostEth": "0.003087511228406156",
+    "maxCostWei": "3079889158495362",
+    "maxCostEth": "0.003079889158495362",
     "maxCostRule": "gasLimit * maxFeePerGas",
-    "expectedCostWei": "2436763266255819",
-    "expectedCostEth": "0.002436763266255819",
+    "expectedCostWei": "2460618604375308",
+    "expectedCostEth": "0.002460618604375308",
     "expectedCostRule": "gasEstimate * (baseFeePerGas + priorityFeePerGas)",
     "ownerEthCoversMaxCost": true,
     "note": "Base fee changes every block; re-read base fee, gas estimate and the fee fields immediately before signing"
@@ -202,23 +202,23 @@
     "chainId": 1,
     "from": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
     "to": null,
-    "nonce": "693",
+    "nonce": "695",
     "value": "0",
-    "gasLimit": "1380362",
-    "maxFeePerGas": "2236740238",
+    "gasLimit": "1412799",
+    "maxFeePerGas": "2179991038",
     "maxPriorityFeePerGas": "2000000000",
     "dataFile": "deploy-data.hex",
     "accessList": [],
     "unsignedSerializedFile": "unsigned-tx-eip1559.hex",
-    "unsignedSerializedBytes": 5092,
-    "signingHash": "0x9e7003ca2fbe44eb4426ff3a79b7f873985592b821924ac0da6cc45085a62b78",
+    "unsignedSerializedBytes": 5217,
+    "signingHash": "0xb12c4cfea76bf048dcf41386743e1f1b1dc19ccfabc15d2dfd0de275077c5a65",
     "signingHashInput": "keccak256 of the EIP-1559 unsigned serialized bytes (0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit, to, value, data, accessList]))",
     "legacyAlternative": {
       "note": "only if the wallet signs legacy transactions; same nonce, gasLimit and data, with gasPrice = maxFeePerGas and EIP-155 chainId 1",
-      "gasPriceWei": "2236740238",
+      "gasPriceWei": "2179991038",
       "unsignedSerializedFile": "unsigned-tx-legacy.hex",
-      "unsignedSerializedBytes": 5087,
-      "signingHash": "0x1d9cc8c01024b4958d314af041c3d72c3e1478873cca6253e157dc91dc0a861e",
+      "unsignedSerializedBytes": 5212,
+      "signingHash": "0x50377294696608b8dfda3f06e78da42fe81e091f1d257308457d3204389bf49c",
       "signingHashInput": "keccak256 of the legacy unsigned serialized bytes (rlp([nonce, gasPrice, gasLimit, to, value, data, chainId, 0, 0]))"
     }
   },
@@ -234,9 +234,9 @@
     "broadcast": "only after explicit authorization; eth_sendRawTransaction with the signed raw transaction",
     "reReadBeforeSigning": [
       "owner nonce (eth_getTransactionCount, pending): if it changes, the predicted address and the whole transaction must be rebuilt",
-      "base fee and eth_estimateGas: the fee fields and gasLimit recorded here are the snapshot at block 26683382",
+      "base fee and eth_estimateGas: the fee fields and gasLimit recorded here are the snapshot at block 26684034",
       "code at the predicted address: must still be 0x (an already used nonce gives a different address)",
-      "verify creation bytecode, deploy data and constructor arguments against this package and commit 355fbb2"
+      "verify creation bytecode, deploy data and constructor arguments against this package and source commit 0c21dbf"
     ]
   },
   "postDeployment": {
@@ -284,7 +284,7 @@
   "checks": [
     {
       "id": "C1",
-      "check": "compiled EWBTokenBoundAccount at source commit 355fbb2 with solc 0.8.19, paris, optimizer 200",
+      "check": "compiled EWBTokenBoundAccount at source commit 0c21dbf with solc 0.8.19, paris, optimizer 200",
       "ok": true
     },
     {
@@ -294,45 +294,45 @@
     },
     {
       "id": "C3",
-      "check": "creation bytecode is 5,064 bytes and decode sha256 is recorded",
+      "check": "creation bytecode is 5,188 bytes and decoded sha256 is recorded",
       "ok": true,
-      "read": "0x5c2f7e6e82f4f02cea3da881a1eef85ee653b2fefd5f7ff13dbae767500f89a6"
+      "read": "0xb3ad9de377cb29493d0ae77688404eee78544aba6cd5903f28d25f8ea6427bc7"
     },
     {
       "id": "C4",
-      "check": "deploy data equals creation bytecode without 0x; 5,064 bytes",
+      "check": "deploy data equals creation bytecode without 0x; 5,188 bytes",
       "ok": true,
-      "read": "0x5c2f7e6e82f4f02cea3da881a1eef85ee653b2fefd5f7ff13dbae767500f89a6"
+      "read": "0xb3ad9de377cb29493d0ae77688404eee78544aba6cd5903f28d25f8ea6427bc7"
     },
     {
       "id": "C5",
-      "check": "eth_call on creation data returned 5,032 bytes matching compiled deployed reference",
+      "check": "eth_call on creation data returned 5,156 bytes matching compiled deployed reference",
       "ok": true,
-      "read": "0x26de88a8d3ef6c569d20fcd663a70be2db9d9da7b7fd83ad6eaf0d97556226d9"
+      "read": "0xd9cb7296fbf96b82f528df79b21b4752835490fec0f2c44da3cd24d8e5fbd439"
     },
     {
       "id": "C6",
       "check": "eth_estimateGas and eth_simulateV1 deployment succeeded",
       "ok": true,
-      "read": "estimate 1150301; simulated status 0x1, gas used 1140085, no logs"
+      "read": "estimate 1177332; simulated status 0x1, gas used 1166904, no logs"
     },
     {
       "id": "C7",
-      "check": "predicted address for nonce 693 has no code",
+      "check": "predicted address for nonce 695 has no code",
       "ok": true,
-      "read": "0xDa4c4c759BbbCF2eDf48B5f6388C5fa486847bE3; code 0x"
+      "read": "0x809E47Ef73Dc6B326C840d6Eb6cBa8974f900a1c; code 0x"
     },
     {
       "id": "C8",
       "check": "unsigned EIP-1559 transaction built and signing hash computed",
       "ok": true,
-      "read": "0x9e7003ca2fbe44eb4426ff3a79b7f873985592b821924ac0da6cc45085a62b78"
+      "read": "0xb12c4cfea76bf048dcf41386743e1f1b1dc19ccfabc15d2dfd0de275077c5a65"
     },
     {
       "id": "C9",
       "check": "legacy alternative signing hash computed",
       "ok": true,
-      "read": "0x1d9cc8c01024b4958d314af041c3d72c3e1478873cca6253e157dc91dc0a861e"
+      "read": "0x50377294696608b8dfda3f06e78da42fe81e091f1d257308457d3204389bf49c"
     },
     {
       "id": "C10",
