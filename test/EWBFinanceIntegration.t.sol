@@ -32,6 +32,11 @@ contract FinMockFeed {
     {
         return (1, _answer, _updatedAt, _updatedAt, 1);
     }
+
+    function setAnswer(int256 answer_, uint256 updatedAt_) external {
+        _answer = answer_;
+        _updatedAt = updatedAt_;
+    }
 }
 
 contract FinMockCollection {
@@ -225,6 +230,7 @@ contract EWBFinanceIntegrationTest {
     uint256 private constant EXPIRY = NOW + 365 days;
     uint256 private constant FUNDING_USDC = 1_000_000e6;
 
+    FinMockFeed private feed;
     EWBFloorOracleFresh private oracle;
     EWBTokenBoundAccount private implementation;
     EWBWhaleVaultFresh private vault;
@@ -232,9 +238,8 @@ contract EWBFinanceIntegrationTest {
 
     function setUp() public {
         vm.warp(NOW);
-        oracle = new EWBFloorOracleFresh(
-            address(new FinMockFeed(8, int256(ETH_USD_ANSWER), NOW))
-        );
+        feed = new FinMockFeed(8, int256(ETH_USD_ANSWER), NOW);
+        oracle = new EWBFloorOracleFresh(address(feed));
         implementation = new EWBTokenBoundAccount();
         vault = new EWBWhaleVaultFresh(address(oracle), address(implementation));
         bridge = new EWBCreditBridge();
@@ -451,6 +456,7 @@ contract EWBFinanceIntegrationTest {
         uint256 loan2 = bridge.finance(right2, BORROWER, 100_000e6);
         require(loan1 == 1 && loan2 == 2, "separate loans");
         vm.warp(EXPIRY + 1);
+        feed.setAnswer(int256(ETH_USD_ANSWER), EXPIRY + 1);
 
         // The unfinanced right unlocks freely.
         vm.prank(OWNER);

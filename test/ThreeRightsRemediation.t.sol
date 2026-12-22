@@ -1223,7 +1223,7 @@ contract ThreeRightsRemediationTest {
         verifier.readThree(dup);
     }
 
-    function testBindingRequiresEachRightsOwnWeth() public {
+    function testBindingRecordsEachRightsOwnAccountWithoutWeth() public {
         vm.prank(OWNER);
         uint256 right1 = vault.reserveRight(1, "22 ETH right", EXPIRY);
         vm.prank(OWNER);
@@ -1231,24 +1231,12 @@ contract ThreeRightsRemediationTest {
 
         _mintAndAssign(1301, 1);
         _mintAndAssign(1302, 0);
-        // Right 2's account holds 630 WETH; right 1's account exists with no
-        // WETH: another right's balance does not back right 1.
-        address acc2 = _openAndFund(1302, 630 ether);
+        // Binding records the right against its own ERC-6551 account; WETH is
+        // no longer a prerequisite for recording the rights face.
+        address acc2 = _openAndFund(1302, 0);
         require(acc2.code.length != 0, "account");
-        _openAndFund(1301, 0);
-        vm.prank(OWNER);
-        vm.expectPartialRevert(EWBWhaleVaultFresh.BackingShort.selector);
-        vault.bindRight(right1, 1301);
-
-        // Its own account holds 21 WETH: short of 22.
-        _openAndFund(1301, 21 ether);
-        vm.prank(OWNER);
-        vm.expectPartialRevert(EWBWhaleVaultFresh.BackingShort.selector);
-        vault.bindRight(right1, 1301);
-
-        // Its own account holds exactly 22 WETH: binds. Right 2 binds on its
-        // own 630 WETH in its own account.
-        _openAndFund(1301, 22 ether);
+        address acc1 = _openAndFund(1301, 0);
+        require(acc1 != acc2, "shared backing account");
         vm.prank(OWNER);
         vault.bindRight(right1, 1301);
         vm.prank(OWNER);
@@ -1259,13 +1247,19 @@ contract ThreeRightsRemediationTest {
             vault.tokenAccount(1301) != vault.tokenAccount(1302), "shared backing account"
         );
 
-        // A direct lock also requires the right's own WETH before it records.
+        // The verifier still requires each right's own WETH for certification.
+        EWBBackingVerifier verifier = new EWBBackingVerifier(address(implementation));
+        EWBBackingVerifier.RightRead memory read = verifier.readRight(1301, 22 ether);
+        require(!read.confirmed, "no WETH confirmed");
+        MockWETHFresh(WETH).setBalance(acc1, 22 ether);
+        read = verifier.readRight(1301, 22 ether);
+        require(read.confirmed, "own WETH not confirmed");
+        require(read.wethBalance == 22 ether, "own WETH balance");
+
+        // A direct lock also records without any WETH deposit.
         _mintAndAssign(1303, 0);
-        _openAndFund(1303, 314 ether);
-        vm.expectPartialRevert(EWBWhaleVaultFresh.BackingShort.selector);
-        _lockOne(1303, "314 WETH backing");
-        _openAndFund(1303, 315 ether);
-        require(_lockOne(1303, "315 WETH backing") == 3, "lock after funding");
+        _openAndFund(1303, 0);
+        require(_lockOne(1303, "315 ETH right") == 3, "lock without WETH");
     }
 
     function testOwnerIsTheAgreedAdministrator() public {

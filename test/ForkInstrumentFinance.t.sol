@@ -250,8 +250,9 @@ contract ForkInstrumentFinanceTest {
             ethUsd = oracle.getETHUSDPrice();
             require(ethUsd > 0, "the fork has no ETH/USD price");
 
-            EWBTokenBoundAccount implementation = new EWBTokenBoundAccount();
-            vault = new EWBWhaleVaultLifecycle(address(oracle), address(implementation));
+            vault = new EWBWhaleVaultLifecycle(
+                address(oracle), address(new EWBTokenBoundAccount())
+            );
             bridge = new EWBCreditBridge();
             bridge.setVault(address(vault));
             bridge.setOracle(address(oracle));
@@ -265,13 +266,15 @@ contract ForkInstrumentFinanceTest {
             vault.setCreditBridge(address(bridge));
         }
 
+        uint256[3] memory ids = [uint256(4283), 5919, 6037];
         uint8[3] memory tiers = [TIER_SUPER_RARE, TIER_EPIC, TIER_EPIC];
         uint256 totalFaceETH;
         uint256 totalFaceUSD;
         uint256 totalCredit;
         uint256 totalDrawable;
         for (uint256 i = 0; i < tiers.length; i++) {
-            FinanceTierResult memory r = _financeTier(vault, bridge, tiers[i], ethUsd);
+            FinanceTierResult memory r =
+                _financeTier(vault, bridge, ids[i], tiers[i], ethUsd);
             totalFaceETH += r.faceETH;
             totalFaceUSD += r.faceUSD;
             totalCredit += r.credit;
@@ -296,13 +299,35 @@ contract ForkInstrumentFinanceTest {
         );
     }
 
-    function _financeTier(EWBWhaleVaultLifecycle vault, EWBCreditBridge bridge, uint8 tier, uint256 ethUsd) private returns (FinanceTierResult memory r) {
+    function _financeTier(
+        EWBWhaleVaultLifecycle vault,
+        EWBCreditBridge bridge,
+        uint256 tokenId,
+        uint8 tier,
+        uint256 ethUsd
+    ) private returns (FinanceTierResult memory r) {
             vm.prank(OWNER);
             uint256 lockId = vault.reserveRight(tier, "right instrument to finance", 0);
             (, r.faceETH, r.faceUSD,,,,) = vault.getLock(lockId);
             uint256 expectedFace = tier == TIER_EPIC ? EPIC_FACE : SUPER_RARE_FACE;
             require(r.faceETH == expectedFace, "lock face is not the approved tier face");
             require(r.faceUSD == (r.faceETH * ethUsd) / 1e18, "lock USD face is not face * ETH/USD");
+            uint256[] memory tierIds = new uint256[](1);
+            uint8[] memory tierValues = new uint8[](1);
+            tierIds[0] = tokenId;
+            tierValues[0] = tier;
+            vm.prank(OWNER);
+            vault.setTokenTiers(tierIds, tierValues);
+            address account = IERC6551RegistryInstrumentFinance(REGISTRY).createAccount(
+                vault.accountImplementation(), bytes32(0), 1, COLLECTION, tokenId
+            );
+            vm.deal(account, r.faceETH);
+            vm.prank(OWNER);
+            EWBTokenBoundAccount(payable(account)).setLien(
+                address(vault), uint128(r.faceETH)
+            );
+            vm.prank(OWNER);
+            vault.bindRight(lockId, tokenId);
             r.credit = bridge.maxCreditForLock(lockId);
             require(
                 r.credit == _maxCreditUsdc(r.faceETH, ethUsd),

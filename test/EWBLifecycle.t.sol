@@ -252,6 +252,10 @@ contract EWBLifecycleTest {
         );
         vm.deal(account, _tierFace(tier));
         vm.prank(OWNER);
+        EWBTokenBoundAccount(payable(account)).setLien(
+            address(vault), uint128(_tierFace(tier))
+        );
+        vm.prank(OWNER);
         vault.bindRight(lockId, tokenId);
     }
 
@@ -285,6 +289,9 @@ contract EWBLifecycleTest {
         bridge.repay(loanId, 10_000e6);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Repaid, "repaid");
 
+        vm.prank(OWNER);
+        vault.releaseAccountLien(lockId);
+
         (, uint256 faceETH,,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
         require(faceETH == 22 ether && active && expiresAt == NOW + LOCK_TERM, "bound expiry");
 
@@ -309,9 +316,6 @@ contract EWBLifecycleTest {
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Bound, "bound");
         require(bridge.outstandingDebt(lockId) == 0, "a loan was recorded");
         address account = vault.tokenAccount(5283);
-
-        vm.prank(OWNER);
-        EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
 
         // Before the term has run the bound right cannot be unlocked, borrowed or not.
         vm.prank(OWNER);
@@ -347,11 +351,6 @@ contract EWBLifecycleTest {
         uint256 secondLock = _reserveBind(5921, 1, 0);
         address account = vault.tokenAccount(5920);
         address secondAccount = vault.tokenAccount(5921);
-
-        vm.prank(OWNER);
-        EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
-        vm.prank(OWNER);
-        EWBTokenBoundAccount(payable(secondAccount)).setLien(address(vault), 22 ether);
 
         uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
         bridge.finance(secondLock, BORROWER, 10_000e6);
@@ -431,9 +430,6 @@ contract EWBLifecycleTest {
         uint256 lockId = _reserveBind(5250, 1, 0); // 22 ETH face, 22 ETH in the account
         address account = vault.tokenAccount(5250);
 
-        vm.prank(OWNER);
-        EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
-
         uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
         vm.warp(NOW + LOCK_TERM + 1);
         bridge.markDefault(loanId);
@@ -470,25 +466,25 @@ contract EWBLifecycleTest {
     }
 
     function testClaimLimitedToRecordedLien() public {
-        uint256 lockId = _reserveBind(5251, 1, 0); // 22 ETH face, 22 ETH in the account
+        uint256 lockId = _reserveBind(5251, 1, 0); // 22 ETH face, 22 ETH lien
         address account = vault.tokenAccount(5251);
-
-        vm.prank(OWNER);
-        EWBTokenBoundAccount(payable(account)).setLien(address(vault), 1 ether);
+        vm.deal(account, 24 ether); // 2 ETH extra stays above the lien
 
         uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
         vm.warp(NOW + LOCK_TERM + 1);
         bridge.markDefault(loanId);
-        feed.set(int256(ETH_USD_ANSWER), NOW + LOCK_TERM + 1);
+        // The price falls so the 10,000 USDC obligation is ~100 ETH, now
+        // above the 22 ETH recorded lien.
+        feed.set(int256(100e8), NOW + LOCK_TERM + 1);
 
-        // 2 ETH is within the obligation (~6.57 ETH) but above the 1 ETH lien.
+        // 23 ETH is within the obligation (~100 ETH) but above the 22 ETH lien.
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.AboveLien.selector);
-        vault.claimAccountLien(lockId, OWNER, 2 ether, "");
+        vault.claimAccountLien(lockId, OWNER, 23 ether, "");
 
         vm.prank(OWNER);
-        vault.claimAccountLien(lockId, OWNER, 1 ether, "");
-        require(account.balance == 21 ether, "surplus kept by the account");
+        vault.claimAccountLien(lockId, OWNER, 22 ether, "");
+        require(account.balance == 2 ether, "surplus kept by the account");
     }
 
     function testExtensionExtendsCollateralExpirySafely() public {
@@ -532,6 +528,8 @@ contract EWBLifecycleTest {
         _payBridge(100_000e6);
         vm.prank(BORROWER);
         bridge.repay(loanId, 100_000e6);
+        vm.prank(OWNER);
+        vault.releaseAccountLien(lockId);
         vm.warp(NOW + LOCK_TERM);
         vm.prank(OWNER);
         vault.unlockMintingRights(lockId);
@@ -617,6 +615,8 @@ contract EWBLifecycleTest {
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Resolved, "resolved");
 
         vm.prank(OWNER);
+        vault.releaseAccountLien(lockId);
+        vm.prank(OWNER);
         vault.unlockMintingRights(lockId);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Unlocked, "unlocked");
     }
@@ -638,6 +638,8 @@ contract EWBLifecycleTest {
 
         vm.prank(OWNER);
         vault.resolveLock(lockId);
+        vm.prank(OWNER);
+        vault.releaseAccountLien(lockId);
         vm.prank(OWNER);
         vault.unlockMintingRights(lockId);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Unlocked, "unlocked");
@@ -665,6 +667,8 @@ contract EWBLifecycleTest {
         vm.prank(OWNER);
         vault.resolveLock(lockId);
         vm.prank(OWNER);
+        vault.releaseAccountLien(lockId);
+        vm.prank(OWNER);
         vault.unlockMintingRights(lockId);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Unlocked, "unlocked");
     }
@@ -685,6 +689,8 @@ contract EWBLifecycleTest {
         vm.prank(BORROWER);
         bridge.repay(1, 10_000e6);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Repaid, "repay while paused");
+        vm.prank(OWNER);
+        vault.releaseAccountLien(lockId);
         vm.warp(NOW + LOCK_TERM);
         vm.prank(OWNER);
         vault.unlockMintingRights(lockId);
@@ -743,9 +749,6 @@ contract EWBLifecycleTest {
         uint256 lockId = _reserveBind(5900, 1, 0);
         address account = vault.tokenAccount(5900);
 
-        vm.prank(OWNER);
-        EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
-
         // Any holder (including after an NFT transfer) cannot drop the ETH
         // below the lien through execute.
         vm.prank(OWNER);
@@ -802,6 +805,10 @@ contract EWBLifecycleTest {
             address(implementation), bytes32(0), 1, COLLECTION, tokenId
         );
         vm.deal(account, _tierFace(tier));
+        vm.prank(OWNER);
+        EWBTokenBoundAccount(payable(account)).setLien(
+            address(vault), uint128(_tierFace(tier))
+        );
     }
 
     // The owner binds and finances in one transaction: the vault calls the

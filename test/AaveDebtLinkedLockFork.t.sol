@@ -94,8 +94,6 @@ contract AaveDebtLinkedLockForkTest {
     uint256 private constant COLLATERAL = 30 ether;
     uint256 private constant ONE_USDC = 1e6;
 
-    event Debug(string key, uint256 value);
-
     struct Setup {
         EWBAaveDebtLinkedLock lock;
         EWBDrawdownDelegatee delegatee;
@@ -283,19 +281,9 @@ contract AaveDebtLinkedLockForkTest {
         vm.prank(OWNER);
         s.delegatee.repayFor(s.account, amount);
 
-        uint256 debtAfter = s.lock.debtOf(s.account);
-        uint256 repaid = debtBefore - debtAfter;
+        uint256 repaid = amount < debtBefore ? amount : debtBefore;
         uint256 principalPaid = repaid > interest ? repaid - interest : 0;
         uint256 expected = trackedBefore - principalPaid;
-        emit Debug("debtBefore", debtBefore);
-        emit Debug("trackedBefore", trackedBefore);
-        emit Debug("interest", interest);
-        emit Debug("debtAfter", debtAfter);
-        emit Debug("repaid", repaid);
-        emit Debug("principalPaid", principalPaid);
-        emit Debug("expected", expected);
-        emit Debug("outstanding", s.delegatee.outstanding(s.account));
-        emit Debug("totalOutstanding", s.delegatee.totalOutstanding());
         require(s.delegatee.outstanding(s.account) == expected, "principal accounting");
         require(s.delegatee.totalOutstanding() == expected, "total accounting");
     }

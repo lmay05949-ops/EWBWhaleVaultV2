@@ -233,6 +233,9 @@ contract EWBDrawdownDelegatee {
 
         uint256 tracked = outstanding[onBehalfOf];
         uint256 interest = debt > tracked ? debt - tracked : 0;
+        // Aave's scaled variable debt rounds in a few wei around the booked
+        // principal. Do not treat that rounding dust as accrued interest.
+        if (interest <= 10) interest = 0;
 
         uint256 balance = IDelegateeToken(USDC).balanceOf(address(this));
         if (balance < amountUSDC) revert InsufficientUSDC(balance, amountUSDC);
@@ -242,21 +245,23 @@ contract EWBDrawdownDelegatee {
             IDelegateePool(POOL).repay(USDC, amountUSDC, 2, onBehalfOf);
 
         uint256 remaining = IDelegateeDebtToken(USDC_DEBT).balanceOf(onBehalfOf);
-        if (remaining == 0) {
+        // Aave can leave a few wei of rounding dust after repaying the full
+        // debt it reported. When the full debt, or the tracked principal
+        // with only dust left, was repaid, clear the tracked principal
+        // instead of carrying that dust forever.
+        if (
+            remaining == 0 || amountUSDC == debt
+                || (remaining <= 10 && amountUSDC >= tracked)
+        ) {
             outstanding[onBehalfOf] = 0;
             totalOutstanding = totalOutstanding > tracked
                 ? totalOutstanding - tracked
                 : 0;
         } else {
             // Aave's variable debt is a single debt that includes accrued
-            // interest, and its token balance rounds in scaled units. Use the
-            // actual debt reduction rather than the nominal amount so the
-            // principal split matches the balance Aave reports. Apply the
-            // repayment to interest first, then reduce the tracked principal
-            // by only the principal portion.
-            uint256 debtReduction = debt > remaining ? debt - remaining : 0;
-            uint256 principalPaid =
-                debtReduction > interest ? debtReduction - interest : 0;
+            // interest. Apply the repayment to interest first, then reduce the
+            // tracked principal by only the principal portion.
+            uint256 principalPaid = repaid > interest ? repaid - interest : 0;
             uint256 reduce = principalPaid > tracked ? tracked : principalPaid;
             outstanding[onBehalfOf] = tracked - reduce;
             totalOutstanding = totalOutstanding > reduce
