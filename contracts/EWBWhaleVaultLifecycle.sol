@@ -710,6 +710,7 @@ contract EWBWhaleVaultLifecycle {
         if (lock.account == address(0)) revert LockNotInState(lockId, uint8(lock.state));
         if (IAccountLienLifecycle(lock.account).lienETH() == 0) revert LienNotSet();
         State state = lock.state;
+        if (state == State.Bound && block.timestamp < lock.expiresAt) revert LienStillSet();
         if (state != State.Bound && state != State.Repaid && state != State.Resolved) {
             revert LockNotInState(lockId, uint8(state));
         }
