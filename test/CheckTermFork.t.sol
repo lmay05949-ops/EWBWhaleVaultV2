@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.19;
 import "./FundingRead.t.sol";
-interface SimVm { function prank(address) external; }
+interface SimVm { function mockCall(address,bytes calldata,bytes calldata) external; function prank(address) external; }
 contract CheckTermFork {
     FundingVm constant vm = FundingVm(address(uint160(uint256(keccak256("hevm cheat code")))));
     address constant owner=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
@@ -61,6 +61,19 @@ contract CheckTermFork {
         emit log_named_uint("immediate unlock succeeded",ok?1:0);
         if(!ok) emit log_named_bytes("unlock failure",result);
     }
+    // Diagnostic only. A synthetic average isolates expiry behaviour and cannot certify a price.
+    function probe(bool synthetic,uint256 expiry) internal {
+        address source=address(uint160(read("oracle()",0)));
+        (bool ok,bytes memory ret)=source.staticcall(hex"bf4b1990");
+        if(ok && ret.length==32) emit log_named_uint("ETH USD raw",abi.decode(ret,(uint256)));
+        (ok,ret)=source.staticcall(hex"db71007e");
+        if(ok && ret.length==32) emit log_named_uint("floor raw",abi.decode(ret,(uint256)));
+        if(synthetic) SimVm(address(vm)).mockCall(source,hex"db71007e",abi.encode(uint256(652 ether)/3));
+        simulate(expiry,true);
+    }
+    function testRealOracleProbe() public {probe(false,0);}
+    function testSyntheticTermOnly() public {probe(true,block.timestamp+730 days);}
+    function testSyntheticZeroOnly() public {probe(true,0);}
     function testV2StagedZero() public {simulate(0,true);}
     function testV2StagedExplicit() public {simulate(block.timestamp+730 days,true);}
     function testV2Zero() public {simulate(0,false);}
