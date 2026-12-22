@@ -49,7 +49,7 @@ lock face, 6,391 ETH total vault credit ceiling; 652 ETH fits both.
 - The collective gate was connected to the native-ETH-backed
   `EWBWhaleVaultLifecycle` instead of the original minting-rights vault. It now
   reads `EWBWhaleVaultFresh` and confirms one collective lock of 9332, 9246 and
-  8949 (652 ETH, 730 days). Commit `1d7d357`; updated integration test.
+  8949 (652 ETH, 730 days). Commit `157b7cb`; updated integration test.
 - The gate's oracle defect was fixed: it now casts `vault.oracle()` and verifies
   `ethUsdFeed() == FEED`, rather than deploying a second fresh oracle with the
   vault's oracle contract as the feed.
