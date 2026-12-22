@@ -1,10 +1,15 @@
 # Atomic ERC-6551 token — deployment package (Ethereum Mainnet)
 
-Status: **PREPARED — UNSIGNED, NOT SIGNED, NOT BROADCAST. HOLD is active.**
+Status: **RETAINED FOR COMPATIBILITY — OBSOLETE FOR THE COLLECTIVE ESCROW ROUTE; DO NOT SIGN THIS PAYLOAD FOR THAT ROUTE.**
 Nothing here is signed, sent, approved, borrowed, lent or moved. Nothing is
-deployed. The collective financial instrument valuation (the 652 ETH rights
-face and the 81% LTV figures in `INSTRUMENT-FINANCE-VALUES.md`) is separate
-from this Atomic token's USDC-backed supply and is not added to it.
+deployed. This package is the **standalone** `AtomicErc6551Token` creation; the
+authorized route is now the collective 652 ETH escrow lock (rights 9332, 9246,
+8949; 730 days; fresh oracle gate; `EWBCollectiveAtomicToken` on the
+`fix/rwa-escrow-lien-verification` branch). The signing interface now shows the
+collective sequence and is disabled until verified deployment calldata exists.
+The collective financial instrument valuation (the 652 ETH rights face and the
+81% LTV figures in `INSTRUMENT-FINANCE-VALUES.md`) is separate from an Atomic
+token's USDC-backed supply and is not added to it.
 
 The package deploys the **existing** `contracts/AtomicErc6551Token.sol` as-is
 (solc 0.8.19, evmVersion `paris`, optimizer 200 runs, metadata bytecodeHash

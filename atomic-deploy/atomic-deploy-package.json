@@ -1,15 +1,12 @@
 {
   "schema": "ewb-atomic-deploy-package/v1",
-  "status": "PREPARED — UNSIGNED, NOT SIGNED, NOT BROADCAST",
-  "statusNote": "HOLD remains active for signing, broadcasting, lending, liquidation and NFT operations until explicitly authorized. The package is an unsigned EIP-1559 deployment from the owner wallet; attach the signature and broadcast only after explicit authorization.",
+  "status": "RETAINED FOR COMPATIBILITY — OBSOLETE FOR THE COLLECTIVE ESCROW ROUTE; DO NOT SIGN THIS PAYLOAD FOR THAT ROUTE",
+  "statusNote": "This is the standalone AtomicErc6551Token creation retained for compatibility. The authorized route is the collective 652 ETH escrow lock (rights 9332, 9246, 8949; 730 days; fresh oracle gate; EWBCollectiveAtomicToken on fix/rwa-escrow-lien-verification). The signing interface now shows the collective sequence and is disabled until verified deployment calldata exists. Nothing in this package is signed or broadcast; HOLD remains for lending, liquidation and NFT operations.",
   "signingInterface": {
     "url": "https://ewbwhalevaultv2-tp4t--preview.freemilk.app/",
     "source": "index.html",
-    "protocol": "WalletConnect v2 (EthereumProvider)",
-    "relayProjectId": "9e1152b9dc0318eea105dc31238fbc00",
-    "overrideProjectIdQuery": "reownProjectId",
-    "privateKeyRequested": false,
-    "tested": "deploy data validated, live refresh and simulation passed, WalletConnect pairing QR and URI generated, and the Transaction.from sender-recovery path checked with a test wallet signature; the Ballet wallet approval itself is pending",
+    "state": "disabled collective escrow signing structure — not this standalone payload",
+    "tested": "collective lock baseline read: ownerOf 9332/9246/8949 = owner wallet; verified vault lockCount 0; canonical accounts not deployed (0 ETH); compilation check 0 errors; targeted fork tests not run; no wallet connected, nothing signed or broadcast",
     "hold": "signing, broadcasting, lending, liquidation and NFT operations remain on HOLD until authorized"
   },
   "network": {
