@@ -39,9 +39,17 @@ contract CheckTermFork {
         read("tiersLocked()",0); read("paused()",0);
         read("tokenTiers(uint256)",9332);read("tokenTiers(uint256)",9246);read("tokenTiers(uint256)",8949);
     }
-    function simulate(uint256 expiry) internal {
+    function simulate(uint256 expiry,bool staged) internal {
         uint256[] memory ids=new uint256[](3);
         ids[0]=9332;ids[1]=9246;ids[2]=8949;
+        if(staged){
+            uint8[] memory tiers=new uint8[](3);
+            tiers[0]=uint8(read("TIER_EPIC_ID()",0));tiers[1]=tiers[0];
+            tiers[2]=uint8(read("TIER_SUPER_RARE_ID()",0));
+            SimVm(address(vm)).prank(owner);
+            (bool set,)=vault.call(abi.encodeWithSignature("setTokenTiers(uint256[],uint8[])",ids,tiers));
+            require(set,"tier setup failed");
+        }
         emit log_named_uint("required expiry",block.timestamp+730 days);
         SimVm(address(vm)).prank(owner);
         (bool ok,bytes memory result)=vault.call(abi.encodeWithSignature("lockMintingRights(uint256[],string,uint256)",ids,"EWB Collective ERC6551 Rights Escrow",expiry));
@@ -53,6 +61,8 @@ contract CheckTermFork {
         emit log_named_uint("immediate unlock succeeded",ok?1:0);
         if(!ok) emit log_named_bytes("unlock failure",result);
     }
-    function testV2Zero() public {simulate(0);}
-    function testV2Explicit() public {simulate(block.timestamp+730 days);}
+    function testV2StagedZero() public {simulate(0,true);}
+    function testV2StagedExplicit() public {simulate(block.timestamp+730 days,true);}
+    function testV2Zero() public {simulate(0,false);}
+    function testV2Explicit() public {simulate(block.timestamp+730 days,false);}
 }
