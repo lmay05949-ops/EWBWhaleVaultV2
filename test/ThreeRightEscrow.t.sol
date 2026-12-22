@@ -408,6 +408,55 @@ contract ThreeRightsReleaseLocal is RightSetup {
     }
 }
 
+contract OwnerOnlyFixture {
+    function ownerOf(uint256) external pure returns (address) {
+        return 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
+    }
+}
+
+contract RightChecksLocal is RightSetup {
+    function setUp() public {
+        vm.chainId(1);
+        vm.warp(1700000000);
+        vm.etch(feed, address(new FixtureFeed()).code);
+        vm.etch(registry, address(new FixtureRegistry()).code);
+        setupVault(false);
+    }
+
+    function blocked(uint256 id, ThreeRightEscrow.RightCheck why) internal {
+        vm.expectRevert(abi.encodeWithSelector(ThreeRightEscrow.RightBlocked.selector, id, why));
+        vm.prank(ballet);
+        vault.lockAndMint(keccak256("fixture"));
+        require(vault.deedDigest() == 0 && vault.lockedAt() == 0 && vault.balanceOf(ballet) == 0);
+    }
+
+    function testMissingHook() public {
+        vm.etch(parent, address(new OwnerOnlyFixture()).code);
+        ThreeRightEscrow.RightCheck[3] memory checks = vault.checkRights();
+        for (uint256 i; i < 3; i++) require(checks[i] == ThreeRightEscrow.RightCheck.RecordUnavailable);
+        blocked(9332, ThreeRightEscrow.RightCheck.RecordUnavailable);
+    }
+
+    function testPartialExistingClaimOnLastRight() public {
+        vm.etch(parent, address(new FixtureCollection()).code);
+        collection.configure(address(this));
+        collection.encumber(8949, 0, address(0));
+        collection.configure(address(vault));
+        blocked(8949, ThreeRightEscrow.RightCheck.AlreadyClaimed);
+    }
+
+    function testClearIsNotCertification() public {
+        vm.etch(parent, address(new FixtureCollection()).code);
+        ThreeRightEscrow.RightCheck[3] memory checks = vault.checkRights();
+        for (uint256 i; i < 3; i++) require(checks[i] == ThreeRightEscrow.RightCheck.Clear);
+        require(!vault.confirmed());
+        vm.expectRevert(abi.encodeWithSignature("Error(string)", "already pledged"));
+        vm.prank(ballet);
+        vault.lockAndMint(keccak256("fixture"));
+        require(vault.balanceOf(ballet) == 0);
+    }
+}
+
 contract ThreeRightsFork is RightSetup {
     event log_named_uint(string key, uint256 value);
     event log_bytes(bytes reason);
@@ -428,6 +477,11 @@ contract ThreeRightsFork is RightSetup {
         uint256[3] memory list = vault.ids();
         for (uint256 i; i < 3; i++) {
             require(IParentOwner(parent).ownerOf(list[i]) == ballet);
+        }
+        ThreeRightEscrow.RightCheck[3] memory checks = vault.checkRights();
+        for (uint256 i; i < 3; i++) {
+            emit log_named_uint("right ID", list[i]);
+            emit log_named_uint("preflight code", uint256(checks[i]));
         }
         (bool ok, bytes memory status) = parent.staticcall(abi.encodeCall(IEnforcingCollection.encumbrance, (9332)));
         emit log_named_uint("collection exposes expected status", ok && status.length == 96 ? 1 : 0);
