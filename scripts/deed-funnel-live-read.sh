@@ -142,10 +142,48 @@ for TOKEN in "$WETH" "$WSTETH" "$USDC" 0xae7ab96520DE3A18E5e111B5EaAb095312D7fE8
 done
 echo "Router history/estimates may use mixed assets; no inferred dollar value, future yield or liquidity."
 
-FUNDER="${EWB_FUNDER:-}"
+# Selected route: existing Delta Neutral Vault -> new facility -> native Circle USDC.
+# Do not substitute another borrowing account or count deed face value as Aave collateral.
+echo "=== SELECTED DELTA / CIRCLE USDC ROUTE ==="
+echo "Delegator: $DELTA; beneficiary: $OWNER; first draw: 10000000000 USDC base units"
+RAW=$(cast call "$POOL" 'getUserAccountData(address)' "$DELTA" --block "$BLOCK" --rpc-url "$RPC")
+PROVIDER=$(cast call "$POOL" 'ADDRESSES_PROVIDER()(address)' --block "$BLOCK" --rpc-url "$RPC")
+ORACLE=$(cast call "$PROVIDER" 'getPriceOracle()(address)' --block "$BLOCK" --rpc-url "$RPC")
+PRICE=$(cast call "$ORACLE" 'getAssetPrice(address)' "$USDC" --block "$BLOCK" --rpc-url "$RPC")
+BASE=$(cast call "$ORACLE" 'BASE_CURRENCY_UNIT()' --block "$BLOCK" --rpc-url "$RPC")
+if ! python3 - "$RAW" "$PRICE" "$BASE" <<'PY'
+import sys
+raw, price, base = sys.argv[1:]
+h = raw.removeprefix("0x")
+assert len(h) == 6 * 64, "Unexpected accountData width"
+collateral, debt, available, threshold, ltv, hf = [int(h[i:i+64], 16) for i in range(0,len(h),64)]
+price, base = int(price,16), int(base,16)
+assert price > 0 and base > 0, "Invalid oracle reading"
+# 10,000 whole USDC at oracle price in Aave base-currency units.
+new_debt = debt + 10000 * price
+projected = collateral * threshold * 10**18 // (10000 * new_debt)
+print(f"Delta collateral base units: {collateral}; debt: {debt}; available: {available}; base unit: {base}")
+print(f"USDC price base units: {price}; projected HF (1e18): {projected}")
+if not (collateral > 0 and debt == 0 and available >= 10000 * price and projected >= 15 * 10**17):
+    print("HOLD: Delta does not meet first-draw collateral/debt/headroom/HF gates")
+    sys.exit(2)
+print("Collateral arithmetic passes only; funding authority and live simulation still required.")
+PY
+then fail=1; fi
+echo "Delta deployed runtime selector hints (not proof of a callable or authorised path):"
+DELTA_CODE=$(cast code "$DELTA" --block "$BLOCK" --rpc-url "$RPC")
+for SIG in 'approveDelegation(address,uint256)' 'delegationWithSig(address,address,uint256,uint256,uint8,bytes32,bytes32)' 'acceptFunding()' 'execute(address,uint256,bytes,uint8)' 'execute(address,uint256,bytes)' 'borrow(address,uint256,uint256,uint16,address)'; do
+  SEL=$(cast sig "$SIG")
+  if [[ "${DELTA_CODE,,}" == *"${SEL:2}"* ]]; then echo "$SIG: byte sequence present; verify source and caller permissions"; else echo "$SIG: selector not found (not conclusive)"; fi
+done
+echo "HOLD: prove an authorised Delta call to facility.acceptFunding and USDC variableDebt.approveDelegation before signing."
+FUNDER="${EWB_FUNDER:-$DELTA}"
 FACILITY="${EWB_FACILITY:-}"
-if [[ -z "$FUNDER" || -z "$FACILITY" ]]; then
-  echo "HOLD: no verified deployed facility and independently accepted funded delegator supplied"
+if [[ "${FUNDER,,}" != "${DELTA,,}" ]]; then
+  echo "HOLD: selected delegator must be the Delta Neutral Vault"; exit 2
+fi
+if [[ -z "$FACILITY" ]]; then
+  echo "HOLD: no verified deployed Delta-backed facility address supplied"
   fail=1
 else
   for ADDRESS in "$FUNDER" "$FACILITY"; do
@@ -157,6 +195,9 @@ else
     echo "HOLD: facility not deployed"; fail=1
   else
     echo "Proposed funder (must be independently verified): $FUNDER"
+    for SIG in 'delegator()(address)' 'accepted()(bool)' 'issuer()(address)' 'closed()(bool)' 'FIRST_DRAW()(uint256)' 'USDC()(address)'; do
+      echo "$SIG:"; cast call "$FACILITY" "$SIG" --block "$BLOCK" --rpc-url "$RPC" || fail=1
+    done
     cast call "$POOL" 'getUserAccountData(address)(uint256,uint256,uint256,uint256,uint256,uint256)' "$FUNDER" --block "$BLOCK" --rpc-url "$RPC" || fail=1
     cast call "$DEBT" 'borrowAllowance(address,address)(uint256)' "$FUNDER" "$FACILITY" --block "$BLOCK" --rpc-url "$RPC" || fail=1
     echo "HOLD: these informational reads do not prove verified facility bytecode, collateral sufficiency, lender agreement or legal title"
