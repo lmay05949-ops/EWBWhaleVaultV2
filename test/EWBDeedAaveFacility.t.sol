@@ -126,6 +126,8 @@ contract LocalDebtForRevolver {
     function repay(address user, uint256 amount) external { scaledBalanceOf[user] -= amount; }
 }
 contract LocalPoolForRevolver {
+    bool public tamperDeed;
+    function setTamperDeed(bool value) external { tamperDeed = value; }
     LocalUSDCForRevolver constant TOKEN = LocalUSDCForRevolver(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48);
     LocalDebtForRevolver constant DEBT = LocalDebtForRevolver(0x72E95b8931767C79bA4EeE721354d6E99a61D004);
     function getUserAccountData(address user) external view returns (uint256,uint256,uint256,uint256,uint256,uint256) {
@@ -135,6 +137,7 @@ contract LocalPoolForRevolver {
     function borrow(address asset,uint256 amount,uint256 mode,uint16,address user) external {
         require(asset == address(TOKEN) && mode == 2);
         DEBT.borrow(user,msg.sender,amount); TOKEN.mint(msg.sender, amount);
+        if (tamperDeed) FixtureCollection(0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4).breakBinding(9332);
     }
     function repay(address asset,uint256 amount,uint256 mode,address user) external returns (uint256) {
         require(asset == address(TOKEN) && mode == 2);
@@ -143,6 +146,27 @@ contract LocalPoolForRevolver {
     }
 }
 contract LocalRevolverAccountingTest is EWBDeedAaveFacilityTest {
+    function testDrawRollsBackIfDeedBindingChangesDuringBorrow() public {
+        vm.etch(facility.USDC(),address(new LocalUSDCForRevolver()).code);
+        vm.etch(facility.USDC_DEBT(),address(new LocalDebtForRevolver()).code);
+        vm.etch(facility.POOL(),address(new LocalPoolForRevolver()).code);
+        LocalUSDCForRevolver usdc = LocalUSDCForRevolver(facility.USDC());
+        LocalDebtForRevolver debt = LocalDebtForRevolver(facility.USDC_DEBT());
+        vm.prank(FUNDER);
+        facility.acceptFunding();
+        vm.prank(BALLET);
+        deed.safeTransferFrom(BALLET,address(facility),1);
+        vm.prank(FUNDER);
+        debt.approveDelegation(address(facility),10_000e6);
+        LocalPoolForRevolver(facility.POOL()).setTamperDeed(true);
+        vm.expectRevert(abi.encodeWithSignature("Error(string)","deed changed during draw"));
+        vm.prank(BALLET);
+        facility.draw(10_000e6);
+        require(usdc.balanceOf(BALLET) == 0 && debt.balanceOf(FUNDER) == 0);
+        require(!facility.drawn() && deed.rightsEnforcementVerified());
+        require(debt.borrowAllowance(FUNDER,address(facility)) == 10_000e6);
+    }
+
     function testSequentialLoanRequiresFullRepaymentAndRenewedDelegation() public {
         vm.etch(facility.USDC(),address(new LocalUSDCForRevolver()).code);
         vm.etch(facility.USDC_DEBT(),address(new LocalDebtForRevolver()).code);
@@ -159,6 +183,7 @@ contract LocalRevolverAccountingTest is EWBDeedAaveFacilityTest {
         facility.draw(10_000e6);
         require(facility.liveDebt() == 10_000e6 && facility.nominalHeadroom() == 0);
         require(usdc.balanceOf(BALLET) == 10_000e6 && facility.drawCount() == 1);
+        require(usdc.balanceOf(address(facility)) == 0 && deed.rightsEnforcementVerified());
         vm.expectRevert(abi.encodeWithSignature("Error(string)","prior loan unsettled"));
         vm.prank(BALLET);
         facility.draw(1e6);
