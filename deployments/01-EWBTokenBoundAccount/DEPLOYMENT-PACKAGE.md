@@ -196,5 +196,8 @@ actual minting authority enforces the vault lock.
 - The primary collateral is the restricted minting rights, not deposited ETH.
 - The collective financial instrument valuation is separate from any USDC-backed
   supply and is not added to it.
-- Only deployment sequence 1 is prepared here; sequences 2–6 are listed for
-  dependency order only.
+- Only deployment sequence 1 has the complete unsigned transaction. Sequences 2
+  and 3 have compiled creation bytecode and ABI in
+  `deployments/02-EWBFloorOracleFresh/` and
+  `deployments/03-EWBWhaleVaultFresh/`; no deployment transaction is prepared
+  for them yet. Sequences 4–6 remain later work.

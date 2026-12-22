@@ -25,13 +25,13 @@
       "sequence": 2,
       "contract": "EWBFloorOracleFresh",
       "dependencies": [],
-      "status": "not yet prepared or deployed"
+      "status": "compiled creation bytecode and ABI prepared; no deployment transaction yet"
     },
     {
       "sequence": 3,
       "contract": "EWBWhaleVaultFresh",
       "dependencies": ["EWBTokenBoundAccount", "EWBFloorOracleFresh"],
-      "status": "not yet prepared or deployed"
+      "status": "compiled creation bytecode and ABI prepared; no deployment transaction yet"
     },
     {
       "sequence": 4,
@@ -279,7 +279,7 @@
     "noNftOperations": true,
     "primaryCollateralIsMintingRights": "restricted NFT minting rights 9332/9246/8949, 652 ETH recorded face, 730-day term, fresh ETH/USD oracle feed; not deposited ETH",
     "instrumentValuationSeparate": "the collective financial instrument valuation is separate from any USDC-backed supply and is never added to it",
-    "onlyFirstTransactionPrepared": "sequences 2–6 are listed for dependency order only; no bytecode, transaction or deployment is prepared for them in this package"
+    "onlyFirstTransactionPrepared": "sequence 1 has the complete unsigned deployment transaction; sequences 2 and 3 have compiled creation bytecode and ABI in deployments/02-EWBFloorOracleFresh and deployments/03-EWBWhaleVaultFresh, but no deployment transaction is prepared for them yet; sequences 4–6 remain later work"
   },
   "checks": [
     {
