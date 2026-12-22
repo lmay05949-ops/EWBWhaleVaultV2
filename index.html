@@ -152,6 +152,7 @@ function renderFixes(compiled) {
   addRow(box, "Collective financial token", "Committed — 527bb03");
   addRow(box, "Reciprocal escrow linkage", "Committed — 161e7db");
   addRow(box, "Gate keeps the vault's existing fresh oracle", "Fixed in this commit: the gate constructor had tried to deploy a second EWBFloorOracleFresh using the vault's oracle contract as the Chainlink feed; that feed has no decimals() and the gate could not deploy. It now casts vault.oracle(), checks its code, and verifies ethUsdFeed() == FEED.", true);
+  addRow(box, "This integration fix commit", "1d7d357 on fix/rwa-escrow-lien-verification");
   addRow(box, "Integration tests added", "test/CollectiveIntegration.t.sol — gate keeps the vault oracle; escrow accepts only a token whose backingAddress points back at the escrow");
   addRow(box, "Compilation check", compiled ? "solc 0.8.19 (paris, optimizer 200): 0 errors on the changed contracts and test" : "Not checked here");
   addNote(box, "The instrument's face valuation (652 ETH) is separate from its USDC-backed supply and neither is fabricated. Nothing was signed, deployed or moved.", "warn");
@@ -160,7 +161,7 @@ function renderFixes(compiled) {
 async function boot() {
   renderConfig();
   renderSequence(false, 0, true);
-  renderFixes(false);
+  renderFixes(true);
   try {
     const ethers = await import("https://esm.sh/ethers@6.13.4");
     const iface = new ethers.Interface([
