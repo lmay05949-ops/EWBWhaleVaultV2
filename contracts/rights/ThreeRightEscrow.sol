@@ -79,6 +79,50 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
         custody = escrow;
     }
 
+    // One deed schedule for the fixed three IDs. A digest identifies the document, not its validity.
+    bytes32 public deedDigest;
+    uint256 public defaultPriceUSD18;
+    event DeedBound(bytes32 indexed digest);
+
+    function faceFor(uint256 id) public pure returns (uint256) {
+        if (id == 9332 || id == 9246) return 315 ether;
+        require(id == 8949, "outside deed");
+        return 22 ether;
+    }
+
+    function _price() internal view returns (uint256) {
+        require(oracle.chainlinkMaxAge() <= 1 hours, "feed age policy");
+        return oracle.getETHUSDPrice();
+    }
+
+    // USDC base units, downward rounding. A lower price narrows the cumulative allowance.
+    function _faceLimit(uint256 id, uint256 price) internal pure returns (uint256) {
+        return faceFor(id) * price / 1e30;
+    }
+
+    function _allocate(bytes32 ref, uint256 debt) internal {
+        uint256 price = _price();
+        defaultPriceUSD18 = price;
+        uint256 total;
+        uint256[3] memory list = ids();
+        for (uint256 i; i < 3; i++) {
+            uint256 limit = _faceLimit(list[i], price);
+            if (limit > rightLimits[i]) limit = rightLimits[i];
+            total += limit;
+            RestrictedAccount(payable(accountOf[list[i]])).attachDefault(ref, limit);
+        }
+        defaultClaim = debt < total ? debt : total;
+    }
+
+    function _checkCurrentLimit(uint256 tokenId, uint256 amount, uint256 cumulative) internal view {
+        uint256 price = _price();
+        RestrictedAccount account = RestrictedAccount(payable(accountOf[tokenId]));
+        require(
+            account.recoveryRecordedUSDC() + amount <= _faceLimit(tokenId, price) && cumulative <= FACE * price / 1e30,
+            "deed ceiling"
+        );
+    }
+
     uint256 public maturity;
     uint256 public agreedLimit;
     uint256[3] public rightLimits;
@@ -115,11 +159,7 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
         require(rightsEnforcementVerified(), "rights mismatch");
         defaultReference = ref;
         lastDue = due;
-        defaultClaim = due < agreedLimit ? due : agreedLimit;
-        uint256[3] memory list = ids();
-        for (uint256 i; i < 3; i++) {
-            RestrictedAccount(payable(accountOf[list[i]])).attachDefault(ref, rightLimits[i]);
-        }
+        _allocate(ref, due);
         emit DefaultRecorded(ref, due);
     }
 
@@ -139,6 +179,7 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
         );
         (,,, bool loss) = facility.defaultStatus(address(this), CERT);
         require(!loss, "write-off");
+        _checkCurrentLimit(tokenId, amount, cumulative);
         lastDue = due;
         seen[receipt] = true;
         recovered = cumulative;
@@ -166,7 +207,10 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
         require(acct.state() == 0, "used account");
     }
 
-    function lockAndMint() external nonReentrant {
+    function lockAndMint(bytes32 digest) external nonReentrant {
+        require(digest != 0, "missing deed");
+        deedDigest = digest;
+        emit DeedBound(digest);
         require(msg.sender == BALLET && lockedAt == 0, "owner or used");
         (bool closed, uint256 due) = _status();
         require(!closed && due == 0, "facility not ready");

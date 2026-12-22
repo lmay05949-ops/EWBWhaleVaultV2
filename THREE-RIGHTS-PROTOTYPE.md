@@ -9,7 +9,7 @@ The only parent IDs are 9332, 9246 and 8949. The vault requires the actual colle
 An immutable facility and custodian must be independently vetted. The facility must bind this specific issuer, custody, terms and USDC obligation, forbid further draws on closure and include accrued interest and all fees. Closure and zero debt alone cannot release before 730 days or while the certificate is in custody. Loss of the ledger, collection hooks or escrow return path could block release indefinitely. Default accounting does not execute asset recovery. No emergency release or dispute process is provided. Issuance and transfer to the custodian require valid oracle reads. Expiry stops new placement but does not remove restrictions on overdue rights. The 652 ETH face is configured, not an appraisal. This restricted transfer path does not demonstrate marketplace compatibility.
 
 ## Run
-forge test --match-contract ThreeRightsLocal -vv
+forge test --match-contract "Local|DeedLimit" -vv
 With FORK_RPC_URL and FORK_BLOCK_NUMBER set to an Ethereum archive endpoint and block:
 forge test --match-contract ThreeRightsFork -vvv
 
@@ -24,3 +24,13 @@ Ballet binds the contractual maturity and three positive recovery limits in USDC
 Only completed, uniquely referenced, facility-reported recoveries for Ballet are recorded. Per-right USDC limits replace the native-ETH lien cap. Cumulative recognition cannot exceed the lower of the default balance and sum of limits. Balance must fall by the amount recorded. Excess claims revert. A write-off cannot substitute for verified final payment. The facility must preserve write-off history, exclude further draws, authenticate actual receipts and never count the same proceeds twice. These are trusted external inputs, not proofs of on-chain payment. No live provider for this interface is configured.
 
 This is accounting only. No transfer, foreclosure, collateral sale, withdrawal, settlement reserve access or authority to seize parent NFTs is added. The existing bridge does not implement these new callbacks. The real collection must still implement and enforce the restriction. The test with a replacement collection and simulated facility is not proof of recoverability.
+
+## Limited recourse accounting for the deed schedule
+
+The proposed limit covers just the deed interests linked to collection IDs 9332, 9246 and 8949. Each interest is counted once. The parent NFTs, other IDs, unrelated token-bound balances, reserve and wallet assets are excluded. No shortfall collection mechanism is granted. Any legal agreement must independently specify limited recourse and define how to close a shortfall. The current release rule still requires verified payment in full.
+
+lockAndMint now accepts one nonzero bytes32 document digest. Use a verified final schedule binding chain, collection, issuer, the three IDs and agreed rights. The code stores the digest but cannot validate ownership of the rights, document content, signatures or legal effect. All test digests, amounts and maturity intervals are synthetic.
+
+The accounting ceiling is the unpaid default amount capped by the sum of each agreed right limit clipped to 315, 315 and 22 ETH respectively at default. Each subsequent record also checks the cumulative right and aggregate amounts against the then-current ETH/USD conversion. USD is expressed in six-decimal USDC units under a par assumption. These configured ceilings are not appraisals or proof of realizable value. The prototype trusts the configured oracle implementation and payment data. A later price fall cannot reverse amounts already recorded.
+
+Run forge test --match-contract AuthorityRead -vv for the read-only fork observations. Specific approval checks do not enumerate operator approvals. Empty standard proxy slots or missing getters are not definitive proof of immutability or absence of other controllers.

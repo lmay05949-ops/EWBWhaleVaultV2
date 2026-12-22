@@ -119,6 +119,12 @@ contract FixtureFacility {
     }
 }
 
+contract FallingFeed {
+    function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80) {
+        return (1, 1000e8, block.timestamp, block.timestamp, 1);
+    }
+}
+
 contract FixtureFeed {
     function decimals() external pure returns (uint8) {
         return 8;
@@ -169,9 +175,9 @@ abstract contract RightSetup {
             vm.etch(parent, address(new FixtureCollection()).code);
             collection.configure(address(vault));
             vm.prank(ballet);
-            vault.lockAndMint();
+            vault.lockAndMint(keccak256("simulated three-right deed"));
             vm.prank(ballet);
-            vault.bindTerms(block.timestamp + 365 days, [uint256(40e6), 40e6, 20e6]);
+            vault.bindTerms(block.timestamp + 2, [uint256(40e6), 40e6, 20e6]);
         }
     }
 
@@ -275,6 +281,56 @@ contract ThreeRightsLocal is RightSetup {
         setupVault(true);
     }
 
+    function testDeedAndValueCeilings() public {
+        require(vault.deedDigest() == keccak256("simulated three-right deed"));
+        failReason("outside deed");
+        vault.faceFor(4283);
+        require(vault.faceFor(9332) + vault.faceFor(9246) + vault.faceFor(8949) == 652 ether);
+    }
+}
+
+contract DeedLimitTest is RightSetup {
+    function testValueCapsAndFallingPrice() public {
+        vm.chainId(1);
+        vm.warp(1700000000);
+        vm.etch(feed, address(new FixtureFeed()).code);
+        vm.etch(registry, address(new FixtureRegistry()).code);
+        vm.etch(parent, address(new FixtureCollection()).code);
+        setupVault(false);
+        collection.configure(address(vault));
+        vm.prank(ballet);
+        failReason("missing deed");
+        vault.lockAndMint(0);
+        vm.prank(ballet);
+        vault.lockAndMint(keccak256("fixture"));
+        vm.prank(ballet);
+        vault.bindTerms(block.timestamp + 30 days, [uint256(1000000e6), 1000000e6, 1000000e6]);
+        vm.prank(ballet);
+        vault.transferFrom(ballet, address(ledger), 1);
+        vm.warp(vault.maturity() + 1);
+        ledger.record(false, 2000000e6, false);
+        ledger.evidence(true, false, false);
+        ledger.notify();
+        require(vault.defaultClaim() == 1304000e6);
+        require(RestrictedAccount(payable(vault.accountOf(8949))).recoveryLimitUSDC() == 44000e6);
+        require(RestrictedAccount(payable(vault.accountOf(9332))).recoveryLimitUSDC() == 630000e6);
+        vm.etch(feed, address(new FallingFeed()).code);
+        ledger.record(false, 1970000e6, false);
+        failReason("deed ceiling");
+        ledger.report(8949, ballet, 30000e6, 2000000e6, 30000e6, bytes32(uint256(1)));
+        require(vault.recovered() == 0);
+    }
+}
+
+contract ThreeRightsReleaseLocal is RightSetup {
+    function setUp() public {
+        vm.chainId(1);
+        vm.warp(1700000000);
+        vm.etch(feed, address(new FixtureFeed()).code);
+        vm.etch(registry, address(new FixtureRegistry()).code);
+        setupVault(true);
+    }
+
     function testDefaultClause() public {
         exerciseDefault();
     }
@@ -286,7 +342,7 @@ contract ThreeRightsLocal is RightSetup {
     function testSingleIssueAndDestination() public {
         vm.expectRevert(abi.encodeWithSignature("Error(string)", "owner or used"));
         vm.prank(ballet);
-        vault.lockAndMint();
+        vault.lockAndMint(keccak256("simulated three-right deed"));
         vm.expectRevert(abi.encodeWithSignature("Error(string)", "restricted destination"));
         vm.prank(ballet);
         vault.transferFrom(ballet, address(123), 1);
@@ -376,7 +432,8 @@ contract ThreeRightsFork is RightSetup {
         (bool ok, bytes memory status) = parent.staticcall(abi.encodeCall(IEnforcingCollection.encumbrance, (9332)));
         emit log_named_uint("collection exposes expected status", ok && status.length == 96 ? 1 : 0);
         vm.prank(ballet);
-        (bool minted, bytes memory why) = address(vault).call(abi.encodeCall(vault.lockAndMint, ()));
+        (bool minted, bytes memory why) =
+            address(vault).call(abi.encodeCall(vault.lockAndMint, (keccak256("simulated three-right deed"))));
         emit log_bytes(why);
         require(!minted && !vault.active() && vault.balanceOf(ballet) == 0 && !vault.confirmed(), "unexpected mint");
     }
