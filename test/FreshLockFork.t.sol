@@ -432,6 +432,36 @@ contract FreshLockForkTest {
         (uint256 amount,,, bool active) = gateway.proofOf(refOld);
         require(amount == 1 && active, "proofOf read is wrong");
     }
+
+    function testForkDepositEthFromOwnerWalletIntoAccount() public {
+        _fork();
+        if (block.chainid != 1) return;
+        require(IERC721Fresh(COLLECTION).ownerOf(9332) == OWNER, "not owner at fork");
+
+        EWBTokenBoundAccount impl = new EWBTokenBoundAccount();
+        address acct = IRegFresh(REGISTRY).createAccount(
+            address(impl), bytes32(0), 1, COLLECTION, 9332
+        );
+        require(acct.code.length != 0, "no account code");
+        (uint256 chainId, address tokenContract, uint256 tokenId) =
+            EWBTokenBoundAccount(payable(acct)).token();
+        require(chainId == 1 && tokenContract == COLLECTION && tokenId == 9332, "binding");
+
+        // Fork-only: vm.deal creates ETH in the owner wallet for this test, not on Mainnet.
+        vm.deal(OWNER, 2 ether);
+        uint256 ownerBefore = OWNER.balance;
+        vm.prank(OWNER);
+        (bool ok,) = acct.call{value: 0.25 ether}("");
+        require(ok, "eth transfer failed");
+        require(acct.balance == 0.25 ether, "account did not receive eth");
+        require(OWNER.balance == ownerBefore - 0.25 ether, "owner balance did not fall");
+
+        // The owner can spend part of the account's ETH through ERC-6551 execute.
+        vm.prank(OWNER);
+        IAcctFresh(acct).execute(OWNER, 0.10 ether, "", 0);
+        require(acct.balance == 0.15 ether, "account did not spend eth");
+        require(OWNER.balance == ownerBefore - 0.15 ether, "owner did not receive eth back");
+    }
 }
 
 interface IUsdcApprove {
