@@ -11,7 +11,7 @@ interface IFacilityVariableDebt is IDelegateeDebtToken {
     function scaledBalanceOf(address account) external view returns (uint256);
 }
 
-/// @notice Experimental single-certificate facility for the existing three-right deed.
+/// @notice Experimental single-certificate revolving facility for the existing three-right deed.
 /// The actual funding account must independently supply Aave collateral and accept
 /// this facility. No deed value is treated as Aave collateral. No foreclosure or
 /// recovery receipt is fabricated. Do not deploy until collection and lender review.
@@ -20,7 +20,9 @@ contract EWBDeedAaveFacility is IFinalFacility, ReentrancyGuard {
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
     address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address public constant USDC_DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
-    uint256 public constant AMOUNT = 10_000e6;
+    uint256 public constant CREDIT_LIMIT = 400_000e6;
+    uint256 public constant FIRST_DRAW = 10_000e6;
+    uint256 public constant FACILITY_TERM = 365 days;
     uint256 public constant CERT = 1;
     uint256 public constant MIN_HF = 1.5e18;
 
@@ -29,13 +31,16 @@ contract EWBDeedAaveFacility is IFinalFacility, ReentrancyGuard {
     bool public accepted;
     bool public drawn;
     bool public closed;
-    uint256 public initialScaledDebt;
+    uint256 public trackedScaledDebt;
+    uint256 public drawCount;
+    uint256 public cumulativeDrawn;
     bytes32 public defaultRef;
 
     event IssuerBound(address indexed issuer);
     event FundingAccepted(address indexed delegator);
     event Drawn(address indexed delegator, address indexed recipient, uint256 amount);
     event Repaid(uint256 amount);
+    event FacilityClosed();
     event DefaultFlagged(bytes32 indexed ref);
     event Cancelled();
 
@@ -59,12 +64,13 @@ contract EWBDeedAaveFacility is IFinalFacility, ReentrancyGuard {
         emit IssuerBound(address(candidate));
     }
 
-    // Separate, explicit funded delegator consent. Exact Aave allowance also required.
+    // Separate, explicit funded delegator consent. Bounded, sufficient Aave allowance also required.
     // Consent is not a substitute for a reviewed, signed lender/deed agreement.
     function acceptFunding() external {
         require(msg.sender == delegator && address(issuer) != address(0) && !drawn && !closed, "funder");
         require(issuer.active() && issuer.confirmed() && issuer.maturity() > block.timestamp
-            && issuer.agreedLimit() >= AMOUNT, "terms");
+            && issuer.maturity() == issuer.lockedAt() + FACILITY_TERM
+            && issuer.agreedLimit() >= CREDIT_LIMIT && !accepted, "terms");
         accepted = true;
         emit FundingAccepted(delegator);
     }
@@ -77,59 +83,94 @@ contract EWBDeedAaveFacility is IFinalFacility, ReentrancyGuard {
         return this.onERC721Received.selector;
     }
 
-    function draw() external nonReentrant {
-        require(msg.sender == BALLET && accepted && !drawn && !closed, "draw unavailable");
+    /// @notice Nominal headroom only; collateral, delegation and lender consent
+    /// may reduce available credit. Accrued interest counts against the cap.
+    function nominalHeadroom() external view returns (uint256) {
+        if (closed || !accepted || block.timestamp >= issuer.maturity() || defaultRef != bytes32(0)) return 0;
+        uint256 owed = liveDebt();
+        return owed >= CREDIT_LIMIT ? 0 : CREDIT_LIMIT - owed;
+    }
+
+    function draw(uint256 amount) external nonReentrant {
+        require(msg.sender == BALLET && accepted && !closed && defaultRef == bytes32(0), "draw unavailable");
+        require(amount > 0 && (drawn || amount == FIRST_DRAW), "first draw or amount");
         require(issuer.ownerOf(CERT) == address(this) && issuer.confirmed()
             && issuer.rightsEnforcementVerified() && issuer.deedDigest() != bytes32(0)
-            && issuer.maturity() > block.timestamp && issuer.agreedLimit() >= AMOUNT, "deed gate");
-        _fundingGate();
+            && issuer.maturity() > block.timestamp && issuer.agreedLimit() >= CREDIT_LIMIT, "deed gate");
+        _fundingGate(amount);
+        _borrowAndPay(amount);
+    }
+
+    function _borrowAndPay(uint256 amount) private {
         IFacilityVariableDebt debt = IFacilityVariableDebt(USDC_DEBT);
         IFacilityUSDC token = IFacilityUSDC(USDC);
         uint256 start = token.balanceOf(address(this));
         uint256 holderStart = token.balanceOf(BALLET);
         drawn = true;
-        IDelegateePool(POOL).borrow(USDC, AMOUNT, 2, 0, delegator);
+        IDelegateePool(POOL).borrow(USDC, amount, 2, 0, delegator);
         (, , , , , uint256 hf) = IDelegateePool(POOL).getUserAccountData(delegator);
-        initialScaledDebt = debt.scaledBalanceOf(delegator);
-        require(hf >= MIN_HF && initialScaledDebt > 0 && debt.balanceOf(delegator) > 0, "post-borrow gate");
-        require(token.balanceOf(address(this)) == start + AMOUNT, "borrow receipt");
-        require(token.transfer(BALLET, AMOUNT), "payout");
-        require(token.balanceOf(BALLET) == holderStart + AMOUNT && token.balanceOf(address(this)) == start, "payout delta");
-        emit Drawn(delegator, BALLET, AMOUNT);
+        uint256 scaled = debt.scaledBalanceOf(delegator);
+        uint256 owed = debt.balanceOf(delegator);
+        require(hf >= MIN_HF && scaled > trackedScaledDebt && owed > 0 && owed <= CREDIT_LIMIT, "post-borrow gate");
+        trackedScaledDebt = scaled;
+        ++drawCount;
+        cumulativeDrawn += amount;
+        require(token.balanceOf(address(this)) == start + amount, "borrow receipt");
+        require(token.transfer(BALLET, amount), "payout");
+        require(token.balanceOf(BALLET) == holderStart + amount && token.balanceOf(address(this)) == start, "payout delta");
+        emit Drawn(delegator, BALLET, amount);
     }
 
-    function _fundingGate() private view {
+    function _fundingGate(uint256 amount) private view {
         IFacilityVariableDebt debt = IFacilityVariableDebt(USDC_DEBT);
         (uint256 collateral, uint256 totalDebt, , , , uint256 hf) = IDelegateePool(POOL).getUserAccountData(delegator);
-        require(collateral > 0 && totalDebt == 0 && hf >= MIN_HF, "funded collateral required");
-        require(debt.scaledBalanceOf(delegator) == 0 && debt.balanceOf(delegator) == 0, "existing debt");
-        require(debt.borrowAllowance(delegator, address(this)) == AMOUNT, "exact delegation required");
+        require(collateral > 0 && hf >= MIN_HF, "funded collateral required");
+        require(debt.scaledBalanceOf(delegator) == trackedScaledDebt, "debt attribution changed");
+        uint256 owed = debt.balanceOf(delegator);
+        if (trackedScaledDebt == 0) require(owed == 0 && totalDebt == 0, "existing debt");
+        require(owed <= CREDIT_LIMIT && amount <= CREDIT_LIMIT - owed, "credit limit");
+        uint256 allowance = debt.borrowAllowance(delegator, address(this));
+        require(allowance >= amount && allowance <= CREDIT_LIMIT, "bounded delegation required");
     }
 
     function liveDebt() public view returns (uint256) {
         return drawn ? IFacilityVariableDebt(USDC_DEBT).balanceOf(delegator) : 0;
     }
 
-    // Interest accrual keeps scaled debt unchanged. Any external repayment,
-    // liquidation or additional borrow changes it: HOLD rather than claim settlement.
-    // Full repayment only; external changes require independent reconciliation.
-    function repayInFull(uint256 maximum) external nonReentrant {
-        require(drawn && !closed && IFacilityVariableDebt(USDC_DEBT).scaledBalanceOf(delegator) == initialScaledDebt,
-            "debt attribution changed");
+    // Only facility-mediated repayments update the tracked scaled balance.
+    // External changes require independent reconciliation rather than false settlement.
+    function repay(uint256 maximum) external nonReentrant {
+        require(drawn && !closed && maximum > 0, "repayment unavailable");
+        IFacilityVariableDebt debt = IFacilityVariableDebt(USDC_DEBT);
+        require(debt.scaledBalanceOf(delegator) == trackedScaledDebt, "debt attribution changed");
         uint256 amount = liveDebt();
-        require(amount > 0 && amount <= maximum, "repayment amount");
+        require(amount > 0, "nothing owed");
+        if (amount > maximum) amount = maximum;
         IFacilityUSDC token = IFacilityUSDC(USDC);
         uint256 start = token.balanceOf(address(this));
         require(token.transferFrom(msg.sender, address(this), amount), "fund repayment");
         require(token.balanceOf(address(this)) == start + amount, "repayment receipt");
         require(token.approve(POOL, amount), "approval");
         uint256 paid = IDelegateePool(POOL).repay(USDC, amount, 2, delegator);
-        require(paid == amount && liveDebt() == 0 && IFacilityVariableDebt(USDC_DEBT).scaledBalanceOf(delegator) == 0,
-            "not fully repaid");
-        require(token.approve(POOL, 0) && token.balanceOf(address(this)) == start, "repayment residual");
+        uint256 scaled = debt.scaledBalanceOf(delegator);
+        require(paid > 0 && paid <= amount && scaled < trackedScaledDebt, "repayment not verified");
+        trackedScaledDebt = scaled;
+        require(token.approve(POOL, 0), "reset approval");
+        if (paid < amount) require(token.transfer(msg.sender, amount - paid), "refund");
+        require(token.balanceOf(address(this)) == start, "repayment residual");
+        emit Repaid(paid);
+    }
+
+    // A zero balance is not permanent closure: it merely permits a new draw
+    // during the term. Explicit closure returns certificate custody only;
+    // the original 730-day escrow release policy still applies.
+    function closeFacility() external nonReentrant {
+        require(msg.sender == BALLET && drawn && !closed, "closure unavailable");
+        require(trackedScaledDebt == 0 && liveDebt() == 0
+            && IFacilityVariableDebt(USDC_DEBT).scaledBalanceOf(delegator) == 0, "unsettled");
         closed = true;
         issuer.transferFrom(address(this), BALLET, CERT);
-        emit Repaid(paid);
+        emit FacilityClosed();
     }
 
     function cancelUndrawn() external nonReentrant {
@@ -142,7 +183,7 @@ contract EWBDeedAaveFacility is IFinalFacility, ReentrancyGuard {
     function flagDefault() external nonReentrant {
         require(msg.sender == delegator && drawn && !closed && defaultRef == bytes32(0)
             && block.timestamp > issuer.maturity() && liveDebt() > 0, "not overdue");
-        require(IFacilityVariableDebt(USDC_DEBT).scaledBalanceOf(delegator) == initialScaledDebt, "debt attribution changed");
+        require(IFacilityVariableDebt(USDC_DEBT).scaledBalanceOf(delegator) == trackedScaledDebt, "debt attribution changed");
         defaultRef = keccak256(abi.encode(block.chainid, address(this), address(issuer), CERT, delegator, issuer.maturity()));
         issuer.recordDefault();
         emit DefaultFlagged(defaultRef);
