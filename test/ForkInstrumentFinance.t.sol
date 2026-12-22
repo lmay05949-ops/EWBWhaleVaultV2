@@ -384,6 +384,7 @@ contract ForkInstrumentFinanceTest {
         require(faceETH == SUPER_RARE_FACE, "face is not 22 ETH");
         require(faceUSD == (faceETH * ethUsd) / 1e18, "face USD is not face * ETH/USD");
 
+        uint256 debt = bridge.outstandingDebt(lockId);
         (uint256 principalUsdc,,,,,, uint256 claimUsdc, uint256 loanId, uint256 dueAt) = vault.claimOf(lockId);
         require(principalUsdc == ONE_USDC && claimUsdc == ONE_USDC, "claim is not 1 USDC");
         require(loanId != 0, "no loan id");
@@ -398,7 +399,7 @@ contract ForkInstrumentFinanceTest {
         );
         require(requiredFace <= faceETH, "required face is above the 22 ETH face");
         emit FinanceDraw(
-            lockId, principalUsdc, bridge.outstandingDebt(lockId), dueAt, expiresAt, requiredFace
+            lockId, principalUsdc, debt, dueAt, expiresAt, requiredFace
         );
     }
 
