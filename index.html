@@ -42,7 +42,7 @@
 
   <section class="card">
     <h2>Read-only baseline — live chain reads</h2>
-    <div id="baselineBox" class="status">Loading…</div>
+    <div id="baselineBox" class="status">Loading…</div><button id="retry" class="wide">Refresh live baseline</button>
   </section>
 
   <section class="card">
@@ -65,7 +65,7 @@ const OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf";
 const COLLECTION = "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4";
 const OLD_VERIFIED_VAULT = "0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529";
 const FEED = "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419";
-const RPC = "https://ethereum-rpc.publicnode.com";
+const RPCS = ["https://ethereum-rpc.publicnode.com", "https://eth.llamarpc.com"];
 const RIGHTS = [
   { id: 9332, face: "315 ETH", tier: 0 },
   { id: 9246, face: "315 ETH", tier: 0 },
@@ -87,13 +87,21 @@ function addNote(parent, text, cls) {
   p.textContent = text; parent.append(p); return p;
 }
 async function rpc(method, params) {
-  const res = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
-  if (!res.ok) throw new Error("RPC HTTP " + res.status);
-  const j = await res.json();
-  if (j.error) throw new Error(method + ": " + (j.error.message || "refused"));
-  return j.result;
+  let last;
+  for (const endpoint of RPCS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const res = await fetch(endpoint, {signal: controller.signal, method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+      if (!res.ok) throw new Error("RPC HTTP " + res.status);
+      const j = await res.json();
+      if (j.error || j.result == null) throw new Error(j.error?.message || "Missing RPC result");
+      return j.result;
+    } catch(e) { last=e; } finally { clearTimeout(timer); }
+  }
+  throw last || new Error("RPC unavailable");
 }
-async function ethCall(to, data) { return rpc("eth_call", [{ to, data }, "latest"]); }
+async function ethCall(to, data, block) { return rpc("eth_call", [{ to, data }, block]); }
 const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
 const decodeAddr = (h) => (h && h.length >= 66 ? "0x" + h.slice(-40) : "Unavailable");
 const decodeUint = (h) => { try { return BigInt(h).toString(); } catch { return "Unavailable"; } };
@@ -142,17 +150,20 @@ function renderFixes(compiled) {
 }
 
 async function boot() {
+  $("retry").disabled = true;
+  $("baselineBox").textContent = "Refreshing live chain reads…";
   renderConfig();
   renderSequence(false);
   renderFixes(true);
   try {
+    if (await rpc("eth_chainId", []) !== "0x1") throw new Error("Unexpected chain");
     const blockHex = await rpc("eth_blockNumber", []);
     const block = await rpc("eth_getBlockByNumber", [blockHex, false]);
     const box = $("baselineBox"); clear(box);
     addRow(box, "Read block", BigInt(blockHex).toString() + " · " + new Date(Number(BigInt(block.timestamp)) * 1000).toISOString());
     let ownerOk = true;
     for (const r of RIGHTS) {
-      const owner = decodeAddr(await ethCall(COLLECTION, encOwnerOf(r.id)));
+      const owner = decodeAddr(await ethCall(COLLECTION, encOwnerOf(r.id), blockHex));
       const ok = same(owner, OWNER);
       ownerOk = ownerOk && ok;
       addRow(box, "Right " + r.id + " ownerOf", owner + (ok ? " (owner wallet)" : " (NOT the owner wallet)"), true);
@@ -173,8 +184,10 @@ async function boot() {
     const status = $("globalStatus");
     status.textContent = "SIGNING DISABLED — baseline read unavailable: " + (e && e.message ? e.message : String(e)) + ". No signing request was generated.";
     status.className = "status warn";
-  }
+    $("baselineBox").textContent = "Live baseline unavailable. Tap Refresh live baseline to retry.";
+  } finally { $("retry").disabled = false; }
 }
+$("retry").addEventListener("click", boot);
 boot();
 </script>
 </body>
