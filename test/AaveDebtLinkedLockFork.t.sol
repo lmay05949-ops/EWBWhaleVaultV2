@@ -10,6 +10,8 @@ interface VmAaveDebtLock {
     function warp(uint256 timestamp) external;
     function expectRevert(bytes4 selector) external;
     function expectPartialRevert(bytes4 selector) external;
+    function mockCall(address where, bytes calldata data, bytes calldata returnData) external;
+    function clearMockedCalls() external;
     function envOr(string calldata name, string calldata defaultValue)
         external
         returns (string memory);
@@ -67,17 +69,22 @@ interface IERC20DebtLock {
     function balanceOf(address account) external view returns (uint256);
     function approve(address spender, uint256 amount) external returns (bool);
     function transfer(address to, uint256 amount) external returns (bool);
+    function transferFrom(address from, address to, uint256 amount) external returns (bool);
 }
 
 interface IWETHDebtLock {
     function deposit() external payable;
 }
 
-/// @notice Fork proof for the Aave debt-linked ERC-6551 lock. The lock creates
-///         one ERC-6551 account, blocks its execute path while active, and
-///         releases only after the 365-day term and actual Aave variable debt
-///         both reach zero. Aave liquidation is never blocked because Aave does
-///         not call execute. Fork-only: no signature, no broadcast.
+/// @notice Fork proof for the hardened Aave debt-linked ERC-6551 lock. The
+///         lock creates one ERC-6551 account, blocks its execute path while
+///         active, keeps the collateral aToken free of approvals, limits
+///         credit delegation to the configured delegatee and cap, and
+///         releases only after the selected term, unchanged NFT ownership,
+///         zero USDC variable debt, zero total Aave debt and collateral not
+///         below its locked balance. Aave liquidation is never blocked
+///         because Aave does not call execute. Fork-only: no signature, no
+///         broadcast.
 contract AaveDebtLinkedLockForkTest {
     VmAaveDebtLock private constant vm =
         VmAaveDebtLock(address(uint160(uint256(keccak256("hevm cheat code")))));
@@ -89,6 +96,7 @@ contract AaveDebtLinkedLockForkTest {
     address private constant USDC_DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
     address private constant A_USDC = 0x98C23E9d8f34FEFb1B7BD6a91B7FF122F4e16F5c;
     address private constant A_WETH = 0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8;
+    address private constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
 
     uint256 private constant TOKEN_ID = 636;
     uint256 private constant COLLATERAL = 30 ether;
@@ -109,11 +117,7 @@ contract AaveDebtLinkedLockForkTest {
         vm.setEvmVersion("cancun");
     }
 
-    function _approveDelegation(
-        address account,
-        address delegatee,
-        uint256 amount
-    ) private {
+    function _approveDelegation(address account, address delegatee, uint256 amount) private {
         vm.prank(OWNER);
         AaveDebtLinkedAccount(payable(account)).execute(
             USDC_DEBT,
@@ -125,42 +129,47 @@ contract AaveDebtLinkedLockForkTest {
         );
     }
 
-    function _setup(
-        uint256 borrowCap,
-        uint256 delegationAmount
-    ) private returns (Setup memory s) {
-        s.lock = new EWBAaveDebtLinkedLock(OWNER);
+    function _fundAndSupply(address account) private {
+        vm.deal(account, COLLATERAL + 1 ether);
         vm.prank(OWNER);
-        s.account = s.lock.createAccount(TOKEN_ID);
-        vm.deal(s.account, COLLATERAL + 1 ether);
-
-        vm.prank(OWNER);
-        AaveDebtLinkedAccount(payable(s.account)).execute(
+        AaveDebtLinkedAccount(payable(account)).execute(
             WETH,
             COLLATERAL,
             abi.encodeWithSelector(IWETHDebtLock.deposit.selector),
             0
         );
         vm.prank(OWNER);
-        AaveDebtLinkedAccount(payable(s.account)).execute(
+        AaveDebtLinkedAccount(payable(account)).execute(
             WETH,
             0,
             abi.encodeWithSelector(IERC20DebtLock.approve.selector, POOL, COLLATERAL),
             0
         );
         vm.prank(OWNER);
-        AaveDebtLinkedAccount(payable(s.account)).execute(
+        AaveDebtLinkedAccount(payable(account)).execute(
             POOL,
             0,
             abi.encodeWithSelector(
-                IPoolDebtLock.supply.selector, WETH, COLLATERAL, s.account, uint16(0)
+                IPoolDebtLock.supply.selector, WETH, COLLATERAL, account, uint16(0)
             ),
             0
         );
+    }
 
+    function _setup(uint256 borrowCap, uint256 delegationAmount)
+        private
+        returns (Setup memory s)
+    {
         s.delegatee = new EWBDrawdownDelegatee(OWNER, OWNER);
         vm.prank(OWNER);
         s.delegatee.setBorrowCap(borrowCap);
+
+        s.lock = new EWBAaveDebtLinkedLock(
+            OWNER, 365 days, address(s.delegatee), delegationAmount, A_WETH
+        );
+        vm.prank(OWNER);
+        s.account = s.lock.createAccount(TOKEN_ID);
+        _fundAndSupply(s.account);
         _approveDelegation(s.account, address(s.delegatee), delegationAmount);
     }
 
@@ -216,7 +225,7 @@ contract AaveDebtLinkedLockForkTest {
         _startLock(s);
         _borrow(s, 10_000 * ONE_USDC);
 
-        vm.warp(block.timestamp + 365 days);
+        vm.warp(block.timestamp + s.lock.term());
         require(!s.lock.canRelease(TOKEN_ID), "can release with debt");
 
         uint256 debt = s.lock.debtOf(s.account);
@@ -255,7 +264,7 @@ contract AaveDebtLinkedLockForkTest {
         vm.expectPartialRevert(EWBAaveDebtLinkedLock.LockNotExpired.selector);
         s.lock.release(TOKEN_ID);
 
-        vm.warp(block.timestamp + 365 days);
+        vm.warp(block.timestamp + s.lock.term());
         require(s.lock.canRelease(TOKEN_ID), "cannot release after term");
         vm.prank(OWNER);
         s.lock.release(TOKEN_ID);
@@ -314,5 +323,196 @@ contract AaveDebtLinkedLockForkTest {
         uint256 aWethAfter = IERC20DebtLock(A_WETH).balanceOf(s.account);
         require(aWethAfter < aWethBefore, "Aave did not seize collateral");
         require(s.lock.locked(s.account), "lock cleared during liquidation");
+    }
+
+    function testForkRequiresFundedCollateralAndDelegation() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(OWNER, OWNER);
+        vm.prank(OWNER);
+        delegatee.setBorrowCap(10_000 * ONE_USDC);
+        EWBAaveDebtLinkedLock lock = new EWBAaveDebtLinkedLock(
+            OWNER, 365 days, address(delegatee), 10_000 * ONE_USDC, A_WETH
+        );
+        vm.prank(OWNER);
+        address account = lock.createAccount(TOKEN_ID);
+
+        vm.prank(OWNER);
+        vm.expectRevert(EWBAaveDebtLinkedLock.NoCollateral.selector);
+        lock.lock(TOKEN_ID);
+
+        _fundAndSupply(account);
+        vm.prank(OWNER);
+        vm.expectRevert(EWBAaveDebtLinkedLock.DelegationMissing.selector);
+        lock.lock(TOKEN_ID);
+
+        _approveDelegation(account, address(delegatee), 10_000 * ONE_USDC);
+        vm.prank(OWNER);
+        lock.lock(TOKEN_ID);
+        require(lock.locked(account), "funded and delegated account not locked");
+    }
+
+    function testForkRestrictsCreditDelegationAndCollateralApprovals() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        Setup memory s = _setup(10_000 * ONE_USDC, 10_000 * ONE_USDC);
+
+        vm.prank(OWNER);
+        vm.expectRevert(AaveDebtLinkedAccount.CollateralApprovalNotAllowed.selector);
+        AaveDebtLinkedAccount(payable(s.account)).execute(
+            A_WETH,
+            0,
+            abi.encodeWithSelector(IERC20DebtLock.approve.selector, address(0xBEEF), 1),
+            0
+        );
+
+        vm.prank(OWNER);
+        vm.expectRevert(AaveDebtLinkedAccount.UnauthorizedDelegatee.selector);
+        AaveDebtLinkedAccount(payable(s.account)).execute(
+            USDC_DEBT,
+            0,
+            abi.encodeWithSelector(
+                IDebtTokenDebtLock.approveDelegation.selector, address(0xBEEF), 1
+            ),
+            0
+        );
+
+        vm.prank(OWNER);
+        vm.expectRevert(AaveDebtLinkedAccount.DelegationAboveCap.selector);
+        AaveDebtLinkedAccount(payable(s.account)).execute(
+            USDC_DEBT,
+            0,
+            abi.encodeWithSelector(
+                IDebtTokenDebtLock.approveDelegation.selector,
+                address(s.delegatee),
+                10_000 * ONE_USDC + 1
+            ),
+            0
+        );
+
+        _startLock(s);
+        require(s.lock.locked(s.account), "allowed delegation was blocked");
+    }
+
+    function testForkRejectsOtherAaveLiabilityOnRelease() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        Setup memory s = _setup(10_000 * ONE_USDC, 10_000 * ONE_USDC);
+        _startLock(s);
+        _borrow(s, 10_000 * ONE_USDC);
+        vm.warp(block.timestamp + s.lock.term());
+
+        uint256 debt = s.lock.debtOf(s.account);
+        _fundDelegatee(s, debt);
+        vm.prank(OWNER);
+        s.delegatee.repayFor(s.account, debt);
+        require(s.lock.debtOf(s.account) == 0, "USDC debt not zero");
+
+        // Another Aave liability, reported only by the account's total debt.
+        vm.mockCall(
+            POOL,
+            abi.encodeWithSelector(IPoolDebtLock.getUserAccountData.selector, s.account),
+            abi.encode(
+                uint256(1),
+                uint256(1),
+                uint256(0),
+                uint256(0),
+                uint256(0),
+                type(uint256).max
+            )
+        );
+        require(!s.lock.canRelease(TOKEN_ID), "can release with another liability");
+        vm.prank(OWNER);
+        vm.expectRevert(EWBAaveDebtLinkedLock.DebtOutstanding.selector);
+        s.lock.release(TOKEN_ID);
+
+        vm.clearMockedCalls();
+        require(s.lock.canRelease(TOKEN_ID), "cannot release after all liabilities are zero");
+        vm.prank(OWNER);
+        s.lock.release(TOKEN_ID);
+        require(!s.lock.locked(s.account), "account still locked");
+    }
+
+    function testForkRejectsCollateralMovedBeforeRelease() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        Setup memory s = _setup(10_000 * ONE_USDC, 10_000 * ONE_USDC);
+        address spender = address(0xA11CE);
+        // Simulate an aToken allowance that pre-dated this implementation:
+        // the account approves directly, bypassing its execute guard.
+        vm.prank(s.account);
+        require(IERC20DebtLock(A_WETH).approve(spender, 1 ether), "approve");
+
+        uint256 snapshot = IERC20DebtLock(A_WETH).balanceOf(s.account);
+        _startLock(s);
+        require(s.lock.collateralAtLock(s.account) == snapshot, "collateral snapshot");
+        _borrow(s, 10_000 * ONE_USDC);
+        vm.warp(block.timestamp + s.lock.term());
+
+        uint256 debt = s.lock.debtOf(s.account);
+        _fundDelegatee(s, debt);
+        vm.prank(OWNER);
+        s.delegatee.repayFor(s.account, debt);
+        require(s.lock.debtOf(s.account) == 0, "debt not repaid");
+
+        vm.prank(spender);
+        require(
+            IERC20DebtLock(A_WETH).transferFrom(s.account, spender, 1 ether),
+            "transferFrom"
+        );
+        require(!s.lock.canRelease(TOKEN_ID), "can release after collateral moved");
+        vm.prank(OWNER);
+        vm.expectRevert(EWBAaveDebtLinkedLock.CollateralMoved.selector);
+        s.lock.release(TOKEN_ID);
+    }
+
+    function testForkRejectsOwnershipChangeBeforeRelease() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        Setup memory s = _setup(10_000 * ONE_USDC, 10_000 * ONE_USDC);
+        _startLock(s);
+        _borrow(s, 10_000 * ONE_USDC);
+        vm.warp(block.timestamp + s.lock.term());
+
+        uint256 debt = s.lock.debtOf(s.account);
+        _fundDelegatee(s, debt);
+        vm.prank(OWNER);
+        s.delegatee.repayFor(s.account, debt);
+        require(s.lock.debtOf(s.account) == 0, "debt not repaid");
+
+        address newOwner = address(0xB0B);
+        vm.prank(OWNER);
+        IERC721OwnerLock(COLLECTION).transferFrom(OWNER, newOwner, TOKEN_ID);
+        require(!s.lock.canRelease(TOKEN_ID), "can release after NFT moved");
+        vm.prank(OWNER);
+        vm.expectRevert(EWBAaveDebtLinkedLock.OwnerChanged.selector);
+        s.lock.release(TOKEN_ID);
+
+        vm.prank(newOwner);
+        IERC721OwnerLock(COLLECTION).transferFrom(newOwner, OWNER, TOKEN_ID);
+        require(s.lock.canRelease(TOKEN_ID), "cannot release after NFT returned");
+        vm.prank(OWNER);
+        s.lock.release(TOKEN_ID);
+        require(!s.lock.locked(s.account), "account still locked");
+    }
+
+    function testLockTermSelectionIsExplicit() public {
+        address delegatee = address(0xD31E6A7EE);
+        EWBAaveDebtLinkedLock lock365 = new EWBAaveDebtLinkedLock(
+            OWNER, 365 days, delegatee, 1, A_WETH
+        );
+        EWBAaveDebtLinkedLock lock730 = new EWBAaveDebtLinkedLock(
+            OWNER, 730 days, delegatee, 1, A_WETH
+        );
+        require(lock365.term() == 365 days, "365 term");
+        require(lock730.term() == 730 days, "730 term");
+
+        vm.expectRevert(EWBAaveDebtLinkedLock.InvalidTerm.selector);
+        new EWBAaveDebtLinkedLock(OWNER, 30 days, delegatee, 1, A_WETH);
     }
 }
