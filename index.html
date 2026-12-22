@@ -49,8 +49,8 @@
 </head>
 <body>
 <main>
-  <h1>EWB Atomic 6551 — Ballet signing interface</h1>
-  <p class="small">Ethereum Mainnet (chain 1) · 1.324975 EWBA6551 · contract creation only. WalletConnect is used only to ask your Ballet wallet for its signature; no private key, passphrase or recovery phrase is entered in this page.</p>
+  <h1>EWB Atomic 6551 — collective escrow preparation</h1>
+  <p class="small">Ethereum Mainnet · collective RWA escrow · signing disabled until corrected payload is verified.</p><section class="card"><h2>Agreed collective configuration</h2><p>9332: 315 ETH · 9246: 315 ETH · 8949: 22 ETH</p><p>652 ETH face target · 730 days · native ETH collateral liens · separate USDC escrow.</p><p>Fresh ETH/USD feed: <code>0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419</code></p><p>Controller and beneficiary: <code>0xc82A59594560A3010F336ebe2e9CC4794DCD46cf</code></p><p class="note warn">No confirmed lock or escrow deployment evidence. The old standalone payload is not the collective instrument.</p></section>
   <div id="globalStatus" class="status">Loading the deployment package…</div>
 
   <section class="card">
@@ -94,10 +94,11 @@
     </div>
   </section>
 
-  <p class="small">Nothing else is sent: one deployment transaction only. Lending, liquidation and NFT operations remain on HOLD. The collective instrument valuation is separate from the Atomic token's USDC-backed supply, and this token has no redeem function.</p>
+  <p class="small">No transaction is enabled on this preparation branch. Lending and liquidation remain outside scope.</p>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
+const COLLECTIVE_PAYLOAD_VERIFIED = false;
 const OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf";
 const USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
 const RPC = "https://ethereum-rpc.publicnode.com";
@@ -562,7 +563,7 @@ function updateSignButton() {
   const b = $("signBtn");
   if (!b) return;
   const reviewedOk = $("reviewed") ? $("reviewed").checked : false;
-  const ready = !!(connection.connected && sameAddr(connection.account, OWNER) && connection.chainId === 1 && prepared && prepared.simOk && prepared.codeEmpty && dataOk && reviewedOk && !signing && !broadcastDone);
+  const ready = !!(COLLECTIVE_PAYLOAD_VERIFIED && connection.connected && sameAddr(connection.account, OWNER) && connection.chainId === 1 && prepared && prepared.simOk && prepared.codeEmpty && dataOk && reviewedOk && !signing && !broadcastDone);
   b.disabled = !ready;
   if (connection.methods.includes("eth_signTransaction")) {
     b.textContent = "Sign in Ballet wallet (interface verifies sender and broadcasts once)";
@@ -607,6 +608,7 @@ function isUnsupportedMethod(err) {
 }
 
 async function signAndBroadcast() {
+  if (!COLLECTIVE_PAYLOAD_VERIFIED) { setStatus("signStatus", "Collective escrow payload not verified; signing disabled.", "bad"); return; }
   if (signing) return;
   if (!provider || !connection.connected) { setStatus("signStatus", "Connect the Ballet wallet first.", "warn"); return; }
   if (!sameAddr(connection.account, OWNER)) { setStatus("signStatus", "Connected account is not the owner wallet.", "bad"); return; }
@@ -867,6 +869,15 @@ window.__EWB = {
 
 (async function boot() {
   try {
+    if (!COLLECTIVE_PAYLOAD_VERIFIED) {
+      $("connectBtn").disabled = true;
+      $("refreshBtn").disabled = true;
+      $("signBtn").disabled = true;
+      $("reviewed").disabled = true;
+      setGlobal("Collective escrow preparation: corrected deployment payload and on-chain evidence pending.", "warn");
+      setStatus("signStatus", "Signing disabled: no collective escrow payload verified.", "warn");
+      return;
+    }
     await loadEthers();
     await loadDeployData();
     restoreResult();
