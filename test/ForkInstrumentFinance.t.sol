@@ -411,7 +411,7 @@ contract ForkInstrumentFinanceTest {
         view
         returns (FinancedClaimState memory s)
     {
-        (uint256 faceETH, uint256 faceUSD,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
+        (, uint256 faceETH, uint256 faceUSD,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
         require(active, "lock is not active");
         require(faceETH == SUPER_RARE_FACE, "face is not 22 ETH");
         require(faceUSD == (faceETH * ethUsd) / 1e18, "face USD is not face * ETH/USD");
