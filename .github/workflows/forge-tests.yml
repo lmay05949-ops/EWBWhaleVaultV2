@@ -64,3 +64,12 @@ jobs:
             -vvvv
         env:
           FORK_RPC_URL: https://ethereum-rpc.publicnode.com
+      - name: Aave debt-linked lock fork tests
+        run: |
+          export FORK_BLOCK_NUMBER=26685509
+          forge test \
+            --fork-url https://ethereum-rpc.publicnode.com \
+            --match-contract AaveDebtLinkedLockForkTest \
+            -vvvv
+        env:
+          FORK_RPC_URL: https://ethereum-rpc.publicnode.com

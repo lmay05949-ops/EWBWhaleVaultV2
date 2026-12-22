@@ -231,6 +231,9 @@ contract EWBDrawdownDelegatee {
         if (debt == 0) revert NothingOwed();
         if (amountUSDC > debt) amountUSDC = debt;
 
+        uint256 tracked = outstanding[onBehalfOf];
+        uint256 interest = debt > tracked ? debt - tracked : 0;
+
         uint256 balance = IDelegateeToken(USDC).balanceOf(address(this));
         if (balance < amountUSDC) revert InsufficientUSDC(balance, amountUSDC);
         if (!IDelegateeToken(USDC).approve(POOL, amountUSDC)) revert ApproveFailed();
@@ -239,14 +242,17 @@ contract EWBDrawdownDelegatee {
             IDelegateePool(POOL).repay(USDC, amountUSDC, 2, onBehalfOf);
 
         uint256 remaining = IDelegateeDebtToken(USDC_DEBT).balanceOf(onBehalfOf);
-        uint256 tracked = outstanding[onBehalfOf];
         if (remaining == 0) {
             outstanding[onBehalfOf] = 0;
             totalOutstanding = totalOutstanding > tracked
                 ? totalOutstanding - tracked
                 : 0;
         } else {
-            uint256 reduce = repaid >= tracked ? tracked : repaid;
+            // Aave's variable debt is a single debt that includes accrued
+            // interest. Apply the repayment to interest first, then reduce the
+            // tracked principal by only the principal portion.
+            uint256 principalPaid = repaid > interest ? repaid - interest : 0;
+            uint256 reduce = principalPaid > tracked ? tracked : principalPaid;
             outstanding[onBehalfOf] = tracked - reduce;
             totalOutstanding = totalOutstanding > reduce
                 ? totalOutstanding - reduce
