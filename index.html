@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>EWB collective escrow lock — signing structure</title>
+<title>EWB collective minting-rights lock — signing structure</title>
 <style>
   :root { color-scheme: dark; --bg:#0b0d10; --card:#11161c; --line:#2a3340; --text:#e7ecf2; --muted:#9aa7b6; --good:#7fe0a8; --warn:#f2c46d; --bad:#ff8d8d; --accent:#9fe3c0; }
   * { box-sizing: border-box; }
@@ -11,7 +11,6 @@
   main { max-width: 760px; margin: 0 auto; padding: 16px 14px 56px; }
   h1 { font-size: 21px; margin: 6px 0 4px; }
   h2 { font-size: 17px; margin: 0 0 10px; }
-  h3 { font-size: 14px; margin: 16px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
   p { margin: 8px 0; color: #c3cbd6; }
   .small { font-size: 13px; color: var(--muted); }
   .card { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 14px; margin: 14px 0; }
@@ -25,10 +24,6 @@
   .v { text-align: right; word-break: break-all; font-variant-numeric: tabular-nums; }
   code { color: var(--accent); }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-  .note { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: #0e141a; color: #c3cbd6; }
-  .note.warn { border-color: #6b5527; }
-  .note.bad { border-color: #7a2f2f; }
-  .note.good { border-color: #2d6a4a; }
   button { background: #1c2632; color: var(--text); border: 1px solid #354354; border-radius: 10px; padding: 11px 14px; font-size: 15px; font-weight: 600; }
   button:disabled { opacity: .45; }
   .wide { width: 100%; }
@@ -36,47 +31,45 @@
 </head>
 <body>
 <main>
-  <h1>EWB collective escrow lock — signing structure</h1>
-  <p class="small">Ethereum Mainnet · rights 9332 (315 ETH), 9246 (315 ETH), 8949 (22 ETH) · 652 ETH face · 730 days · fresh oracle verification · Ballet wallet as controller and beneficiary. No borrowing or liquidation.</p>
+  <h1>EWB collective minting-rights lock — signing structure</h1>
+  <p class="small">Ethereum Mainnet · collective lock of restricted NFT minting rights 9332 (315 ETH), 9246 (315 ETH) and 8949 (22 ETH) · 652 ETH recorded face · 730 days · fresh oracle · Ballet wallet as controller and beneficiary. No borrowing or liquidation.</p>
   <div id="globalStatus" class="status warn">Loading the read-only baseline…</div>
 
   <section class="card">
-    <h2>Agreed collective configuration</h2>
+    <h2>Agreed original architecture</h2>
     <div id="configBox"></div>
   </section>
 
   <section class="card">
-    <h2>Live baseline — read-only chain reads</h2>
+    <h2>Read-only baseline — live chain reads</h2>
     <div id="baselineBox" class="status">Loading…</div>
   </section>
 
   <section class="card">
-    <h2>Signing sequence — signing disabled</h2>
-    <p class="small">No wallet is connected and no transaction is requested on this page. The sequence below is the route to execute the collective escrow lock; it is not a standalone token deployment.</p>
+    <h2>Collective signing sequence — signing disabled</h2>
+    <p class="small">The primary collateral is the restricted minting rights, not deposited ETH. The collective lock is one <code>EWBWhaleVaultFresh.lockMintingRights([9332,9246,8949], purpose, expiresAt)</code> call; no native-ETH lien route is used. No wallet is connected and no transaction is requested here.</p>
     <div id="sequenceBox"></div>
-    <button id="signBtn" class="wide" disabled>Signing disabled — verified deployment calldata pending</button>
-    <div id="signStatus" class="status warn">No signing request is generated until the actual addresses and calldata are established.</div>
+    <button class="wide" disabled>Signing disabled — verified deployment calldata pending</button>
+    <div class="status warn">Nothing has been signed, deployed or moved. The old standalone Atomic token payload is obsolete for this route; do not sign it.</div>
   </section>
 
   <section class="card">
-    <h2>Contract integration — committed source and defects fixed</h2>
+    <h2>Corrections and remaining enforcement issues</h2>
     <div id="fixBox"></div>
   </section>
 
-  <p class="small">The old preview payload (standalone AtomicErc6551Token creation) is obsolete for this route: do not sign it. The collective token is issued only after the collective lock is confirmed, and its transfers additionally require the reciprocal USDC escrow link and sufficient reserve backing. Nothing has been signed, deployed or moved. Lending and liquidation remain on HOLD.</p>
+  <p class="small">The fresh minting-rights vault and its collective lock are not yet deployed; the verified 0x7048…07529 vault is the older route and records no lock today. The fresh vault's unlock checks outstanding debt but does not itself enforce the 730-day expiry, and its liquidation flag does not independently establish recoverable proceeds or enforce restrictions in an external minting contract. Those protections need verification before the rights are treated as enforceable collateral. Lending and liquidation remain on HOLD.</p>
 </main>
 <script type="module">
 const OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf";
 const COLLECTION = "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4";
-const VAULT = "0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529";
-const REGISTRY = "0x000000006551c19487814612E58FE06813775758";
-const RECORDED_IMPL = "0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC";
+const OLD_VERIFIED_VAULT = "0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529";
 const FEED = "0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419";
 const RPC = "https://ethereum-rpc.publicnode.com";
 const RIGHTS = [
-  { id: 9332, face: "315 ETH" },
-  { id: 9246, face: "315 ETH" },
-  { id: 8949, face: "22 ETH" }
+  { id: 9332, face: "315 ETH", tier: 0 },
+  { id: 9246, face: "315 ETH", tier: 0 },
+  { id: 8949, face: "22 ETH", tier: 1 }
 ];
 const $ = (id) => document.getElementById(id);
 const clear = (n) => { if (n) n.textContent = ""; };
@@ -89,7 +82,8 @@ function addRow(parent, label, value, mono) {
   row.append(a, b); parent.append(row); return b;
 }
 function addNote(parent, text, cls) {
-  const p = document.createElement("p"); p.className = "note" + (cls ? " " + cls : "");
+  const p = document.createElement("p"); p.className = "note " + (cls || "");
+  p.style.border = "1px solid var(--line)"; p.style.borderRadius = "10px"; p.style.padding = "10px 12px";
   p.textContent = text; parent.append(p); return p;
 }
 async function rpc(method, params) {
@@ -100,121 +94,80 @@ async function rpc(method, params) {
   return j.result;
 }
 async function ethCall(to, data) { return rpc("eth_call", [{ to, data }, "latest"]); }
-const strip = (h) => "0x" + h.slice(-40);
 const same = (a, b) => String(a || "").toLowerCase() === String(b || "").toLowerCase();
-const decodeAddr = (h) => (h && h.length >= 66 ? strip(h) : "Unavailable");
+const decodeAddr = (h) => (h && h.length >= 66 ? "0x" + h.slice(-40) : "Unavailable");
 const decodeUint = (h) => { try { return BigInt(h).toString(); } catch { return "Unavailable"; } };
 const decodeBool = (h) => { try { return BigInt(h) === 1n; } catch { return null; } };
 const encOwnerOf = (id) => "0x6352211e" + BigInt(id).toString(16).padStart(64, "0");
-const encUint = (sel, id) => sel + BigInt(id).toString(16).padStart(64, "0");
-const padAddr = (a) => a.slice(2).toLowerCase().padStart(64, "0");
-const pad32 = (hex) => hex.replace(/^0x/, "").toLowerCase().padStart(64, "0");
 
 function renderConfig() {
   const box = $("configBox"); clear(box);
-  addRow(box, "Rights and face", "9332 — 315 ETH · 9246 — 315 ETH · 8949 — 22 ETH");
-  addRow(box, "Collective face", "652 ETH · term 730 days from each binding");
-  addRow(box, "Fresh ETH/USD feed", FEED, true);
+  addRow(box, "Primary collateral", "Restricted NFT minting rights supporting the collective lock — not deposited ETH");
+  addRow(box, "Rights", "9332 — 315 ETH · 9246 — 315 ETH · 8949 — 22 ETH");
+  addRow(box, "Collective face", "652 ETH recorded face; one collective lock, MAX_LOCK_FACE_ETH 700 ETH");
+  addRow(box, "Vault credit ceiling", "6,391 ETH (TOTAL_CREDIT_ETH)");
+  addRow(box, "Lock function", "EWBWhaleVaultFresh.lockMintingRights(uint256[] tokenIds, string purpose, uint256 expiresAt) — multiple rights in one lock");
+  addRow(box, "Duration", "730 days from the collective lock timestamp");
+  addRow(box, "Valuation", "Fresh EWBFloorOracleFresh; tier floors 0 = 315 ETH, 1 = 22 ETH");
+  addRow(box, "Feed", FEED, true);
   addRow(box, "Controller and beneficiary", OWNER, true);
-  addRow(box, "Collective gate", "EWBCollectiveLockGate · read-only; no mint, custody, financing or transfer");
-  addRow(box, "Collective instrument", "EWBCollectiveAtomicToken · issued only while locked; transfers need reciprocal escrow link and reserve backing");
-  addRow(box, "Excluded from this route", "borrowing, liquidation, NFT transfer, approval");
+  addRow(box, "Excluded", "636 and 640; borrowing and liquidation; the separate EWBRingFence6551 ETH ring-fence");
 }
 
-function renderSequence(ownerOk, lockedCount, accountsEmpty) {
+function renderSequence(ownerOk) {
   const box = $("sequenceBox"); clear(box);
-  const stop = !accountsEmpty;
   const steps = [
-    ["1", "Compile and targeted fork tests: patched account, fresh oracle, lifecycle vault and collective gate; verify exact bytecode and owner", "Compilation checked with solc 0.8.19 (0 errors); targeted fork tests not run here — Pending"],
-    ["2", "Deploy implementation, fresh oracle and vault; record receipts and addresses; set floors 0=315 ETH, 1=22 ETH; assign tiers [0,0,1]", "Pending — no verified deployment addresses"],
-    ["3", "Verify NFT ownership and canonical ERC-6551 accounts; create missing accounts; read actual native collateral; STOP if any is missing", stop ? "Pending — ownership read; verify accounts and collateral" : (ownerOk ? "BLOCKED — ownership is the owner wallet, but the canonical accounts have no code and hold 0 ETH; actual collateral is missing. STOP; no funding or simulated balance counts as a deposit." : "BLOCKED — ownership read not confirmed")],
-    ["4", "Per right: owner signs account.setLien(vault, face), vault.reserveRight(tier, purpose, expiry), then vault.bindRight(actualLockId, rightId); simulate and keep each receipt", "Pending — after actual collateral is verified; separate owner transactions, not an atomic batch"],
-    ["5", "Deploy collective gate with the actual vault address; verify confirmed() and confirmedFaceUSD() at a recorded block", "Pending — gate source committed; waits on steps 3 and 4"],
-    ["6", "Dedicated USDC escrow and collective token integration: deploy EWBCollectiveAtomicToken, then UsdcEscrowLeg.setBackingToken(token)", "Source committed (527bb03, 161e7db); deployment and tests pending. Do not issue the existing standalone Atomic token or count the reserve twice"],
+    ["1", "Compile and targeted fork-test the fresh minting-rights vault, fresh oracle, collective gate and collective token; verify exact bytecode and owner", "Compilation check with solc 0.8.19: 0 errors; targeted fork tests not run here — Pending"],
+    ["2", "Deploy account implementation, fresh oracle and EWBWhaleVaultFresh with verified constructor arguments; record receipts and addresses; set floors 0=315 ETH, 1=22 ETH; assign tiers 9332=0, 9246=0, 8949=1; lock tiers; record the fresh feed round", "Pending — the fresh vault has no verified Mainnet address"],
+    ["3", "Verify actual NFT ownership and the existing fresh-vault bindings; no native-ETH ring-fence or new whole-face deposit is added by the collective gate", ownerOk ? "Ownership read: 9332, 9246 and 8949 are held by the owner wallet. Deployment of the fresh vault and any account/binding checks remain pending." : "Ownership read not confirmed"],
+    ["4", "Owner signs one collective lock: EWBWhaleVaultFresh.lockMintingRights([9332,9246,8949], purpose, expiresAt = lock time + 730 days); simulate, keep the receipt, verify getLock, token links, face 652 ETH, active/bound/not liquidated and expiry", "Pending — waits on the fresh vault address and verified calldata; the old standalone payload is not this lock"],
+    ["5", "Deploy EWBCollectiveLockGate with the actual fresh vault address; verify confirmed() and confirmedFaceUSD() at a recorded block; the gate now reads the minting-rights vault and enforces the 730-day term in its confirmation", "Source corrected; deployment pending"],
+    ["6", "Deploy the dedicated USDC escrow and EWBCollectiveAtomicToken after the collective lock is confirmed; then UsdcEscrowLeg.setBackingToken(token) for the reciprocal link; transfers require gate confirmed, reciprocal link and reserve backing", "Source committed (527bb03, 161e7db); deployment and tests pending; do not issue the standalone AtomicErc6551Token or count the reserve twice"],
     ["7", "For each verified transaction show chain, from, to, value, calldata, nonce, fees, simulation and Etherscan contract write page", "Not generated — no signing request until actual addresses and calldata are established"]
   ];
   for (const [n, text, status] of steps) {
-    const card = document.createElement("div");
-    card.className = "note" + ((n === "3" && !stop) ? " warn" : "");
-    const h = document.createElement("strong"); h.textContent = "Step " + n + ". ";
-    const p = document.createElement("span"); p.textContent = text;
-    const s = document.createElement("p"); s.className = "small"; s.textContent = status;
-    card.append(h, p, s); box.append(card);
+    addNote(box, "Step " + n + ". " + text + "\n" + status, "warn");
   }
 }
 
 function renderFixes(compiled) {
   const box = $("fixBox"); clear(box);
-  addRow(box, "Mandatory collateral liens before binding", "Committed — b24466d");
-  addRow(box, "Prevent premature release of unfinanced collateral lien", "Committed — e4f6139");
-  addRow(box, "Three-right collective gate", "Committed — d3ae241");
-  addRow(box, "Fresh oracle verification through the collective gate", "Committed — d3ae241");
-  addRow(box, "Collective financial token", "Committed — 527bb03");
-  addRow(box, "Reciprocal escrow linkage", "Committed — 161e7db");
-  addRow(box, "Gate keeps the vault's existing fresh oracle", "Fixed in this commit: the gate constructor had tried to deploy a second EWBFloorOracleFresh using the vault's oracle contract as the Chainlink feed; that feed has no decimals() and the gate could not deploy. It now casts vault.oracle(), checks its code, and verifies ethUsdFeed() == FEED.", true);
-  addRow(box, "This integration fix commit", "1d7d357 on fix/rwa-escrow-lien-verification");
-  addRow(box, "Integration tests added", "test/CollectiveIntegration.t.sol — gate keeps the vault oracle; escrow accepts only a token whose backingAddress points back at the escrow");
-  addRow(box, "Compilation check", compiled ? "solc 0.8.19 (paris, optimizer 200): 0 errors on the changed contracts and test" : "Not checked here");
-  addNote(box, "The instrument's face valuation (652 ETH) is separate from its USDC-backed supply and neither is fabricated. Nothing was signed, deployed or moved.", "warn");
+  addRow(box, "Collective gate wired to the wrong vault", "Corrected: the gate was connected to the native-ETH-backed EWBWhaleVaultLifecycle; it now reads EWBWhaleVaultFresh, the original minting-rights lock architecture, and confirms one collective lock of 9332, 9246 and 8949 (652 ETH, 730 days).");
+  addRow(box, "Gate oracle defect", "Fixed: the gate had deployed a second EWBFloorOracleFresh using the vault's oracle contract as the Chainlink feed; it now casts vault.oracle(), checks its code and verifies ethUsdFeed() == FEED.");
+  addRow(box, "No whole-face ETH deposit requirement", "The collective gate does not require native ETH in the rights' accounts or native-ETH liens; the primary collateral is the restricted minting rights in the fresh vault.");
+  addRow(box, "Integration tests", "test/CollectiveIntegration.t.sol — gate uses the fresh vault and its oracle; gate reads not confirmed with no lock; escrow accepts only a token whose backingAddress points back at the escrow");
+  addRow(box, "Compilation", compiled ? "solc 0.8.19 (paris, optimizer 200): 0 errors on the changed contracts and test" : "Not checked here");
+  addNote(box, "Remaining enforcement issue: EWBWhaleVaultFresh.unlockMintingRights checks outstanding debt but does not itself enforce the 730-day expiry; its liquidateLock flag does not independently establish recoverable proceeds or enforce restrictions in an external minting contract. These protections need verification before the rights are treated as enforceable collateral.", "warn");
+  addNote(box, "The instrument's face valuation is separate from its USDC-backed supply; neither is fabricated. Nothing was signed, deployed or moved.", "warn");
 }
 
 async function boot() {
   renderConfig();
-  renderSequence(false, 0, true);
+  renderSequence(false);
   renderFixes(true);
   try {
-    const ethers = await import("https://esm.sh/ethers@6.13.4");
-    const iface = new ethers.Interface([
-      "function tokenIdToLockId(uint256) view returns (uint256)",
-      "function isMintingRightLocked(uint256) view returns (bool)",
-      "function lockCount() view returns (uint256)",
-      "function tiersLocked() view returns (bool)",
-      "function tokenAccount(uint256) view returns (address)",
-      "function account(address,bytes32,uint256,address,uint256) view returns (address)"
-    ]);
     const blockHex = await rpc("eth_blockNumber", []);
     const block = await rpc("eth_getBlockByNumber", [blockHex, false]);
     const box = $("baselineBox"); clear(box);
     addRow(box, "Read block", BigInt(blockHex).toString() + " · " + new Date(Number(BigInt(block.timestamp)) * 1000).toISOString());
     let ownerOk = true;
-    let accountsEmpty = true;
-    const salt = "0x" + "00".repeat(32);
     for (const r of RIGHTS) {
-      const ownerRaw = await ethCall(COLLECTION, encOwnerOf(r.id));
-      const owner = decodeAddr(ownerRaw);
+      const owner = decodeAddr(await ethCall(COLLECTION, encOwnerOf(r.id)));
       const ok = same(owner, OWNER);
       ownerOk = ownerOk && ok;
-      const lockId = decodeUint(await ethCall(VAULT, iface.encodeFunctionData("tokenIdToLockId", [r.id])));
-      const rightLocked = decodeBool(await ethCall(VAULT, iface.encodeFunctionData("isMintingRightLocked", [r.id])));
-      const accountRaw = await ethCall(REGISTRY, iface.encodeFunctionData("account", [RECORDED_IMPL, salt, 1, COLLECTION, r.id]));
-      const account = decodeAddr(accountRaw);
-      const code = await rpc("eth_getCode", [account, "latest"]);
-      const balance = BigInt(await rpc("eth_getBalance", [account, "latest"])).toString();
-      const empty = code === "0x";
-      accountsEmpty = accountsEmpty && empty;
       addRow(box, "Right " + r.id + " ownerOf", owner + (ok ? " (owner wallet)" : " (NOT the owner wallet)"), true);
-      addRow(box, "Right " + r.id + " tokenIdToLockId / isMintingRightLocked", lockId + " / " + String(rightLocked));
-      addRow(box, "Right " + r.id + " canonical account (recorded implementation)", account, true);
-      addRow(box, "Right " + r.id + " account code / ETH", (empty ? "Not deployed (0x)" : (code.length - 2) / 2 + " bytes") + " · " + ethers.formatEther(balance) + " ETH", true);
+      addRow(box, "Right " + r.id + " approved tier / face", String(r.tier) + " / " + r.face);
     }
-    const lockCount = decodeUint(await ethCall(VAULT, iface.encodeFunctionData("lockCount", [])));
-    const tiersLocked = decodeBool(await ethCall(VAULT, iface.encodeFunctionData("tiersLocked", [])));
-    addRow(box, "Verified vault lockCount", lockCount);
-    addRow(box, "Verified vault tiersLocked", tiersLocked === null ? "Unavailable" : String(tiersLocked));
-    renderSequence(ownerOk, lockCount, accountsEmpty);
+    addRow(box, "Fresh minting-rights vault", "Not deployed — no verified Mainnet address; the collective lock is pending");
+    addRow(box, "Older verified vault 0x7048…07529", "Older route — read in the Position Desk, not treated as the fresh collective lock here");
+    renderSequence(ownerOk);
     const status = $("globalStatus");
-    if (accountsEmpty) {
-      status.textContent = "SIGNING DISABLED — the collective lock is not yet on chain: the verified vault records lockCount 0, the rights are owned by the owner wallet, and the canonical accounts are not deployed and hold 0 ETH. Actual collateral is missing; STOP at step 3. The old standalone payload is obsolete; do not sign it.";
+    if (!ownerOk) {
+      status.textContent = "SIGNING DISABLED — a right is not held by the owner wallet at this read. Resolve ownership before the collective lock; nothing is signable.";
       status.className = "status bad";
-    } else if (!ownerOk) {
-      status.textContent = "SIGNING DISABLED — a right is not owned by the owner wallet at this read. Resolve ownership before proceeding; nothing is signable.";
-      status.className = "status bad";
-    } else if (lockCount === "0") {
-      status.textContent = "SIGNING DISABLED — actual accounts are present, but the verified vault records no lock yet. Continue at step 4; no signing request until verified calldata exists.";
-      status.className = "status warn";
     } else {
-      status.textContent = "SIGNING DISABLED — the baseline reads " + lockCount + " lock(s) on the verified vault. Verify lien, expiry and the collective gate before any signing request.";
-      status.className = "status warn";
+      status.textContent = "SIGNING DISABLED — the fresh minting-rights vault and its collective lock are not yet deployed. Rights 9332, 9246 and 8949 are held by the owner wallet; no verified deployment addresses or calldata exist. The old standalone payload is obsolete; do not sign it.";
+      status.className = "status bad";
     }
   } catch (e) {
     const status = $("globalStatus");

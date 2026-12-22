@@ -1,43 +1,72 @@
-# Collective escrow signing sequence — NOT SIGNABLE YET
+# Collective minting-rights escrow lock — signing sequence (NOT SIGNABLE YET)
 
-Chain 1. Owner/beneficiary 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf.
-Rights 9332 (315 ETH), 9246 (315 ETH), 8949 (22 ETH). Term 730 days from each binding.
-Feed 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419.
+Chain 1. Owner/controller/beneficiary 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf.
+Rights 9332 (315 ETH), 9246 (315 ETH), 8949 (22 ETH): 652 ETH recorded face.
+Term 730 days. Feed 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419.
 No borrowing, liquidation, NFT transfer or approval.
 
-1. Compile and fork-test patched account, fresh oracle, lifecycle vault and collective gate. Verify exact bytecode and owner.
-2. Deploy implementation, oracle and vault with verified constructor arguments. Record receipts and addresses. Set tier floors 0=315 ether, 1=22 ether; assign rights tiers [0,0,1]. Record fresh feed round and timestamp.
-3. Verify NFT ownership and canonical ERC-6551 account addresses; create missing accounts and verify deployed code and binding. Read actual native collateral. STOP if any collateral is missing; no automatic funding or simulated balance counts as a deposit.
-4. For each right, owner signs account.setLien(vault,face), vault.reserveRight(tier,purpose,expiry), then vault.bindRight(actualLockId,rightId). Simulate each transaction and obtain receipt before advancing. Verify lien controller, amount and expiry. These are separate owner transactions, not an atomic batch.
-5. Deploy collective gate with actual vault address. Verify confirmed() and confirmedFaceUSD() at a recorded block. STOP on any failed check.
-6. Dedicated USDC escrow and token integration remain unfinished. Do not issue the existing standalone Atomic token or count the same reserve twice. No instrument issuance until reciprocal escrow linkage and collective gate are implemented and tested.
-7. For each verified transaction show chain, from, to, value, calldata, nonce, fees, simulation and Etherscan contract write page when verified. No signing request until the actual addresses and calldata are established.
+**The primary collateral is the restricted NFT minting rights supporting the
+proposed USDC credit facility — not deposited ETH.** The separate native-ETH
+ring-fence (`EWBRingFence6551`) is not this route and adds no whole-face ETH
+deposit requirement to the collective lock.
 
-Current state: source preparation only. No live receipts, no verified deployment addresses, no confirmed collateral. Existing preview payload is obsolete for this route. Do not sign it.
+The original minting-rights vault is `EWBWhaleVaultFresh.sol`. Its collective
+lock is one call:
 
+`lockMintingRights([9332, 9246, 8949], purpose, expiresAt)`
 
-## Integration status — 2026-12-22
+It supports multiple rights in one lock. Limits: 700 ETH maximum individual
+lock face, 6,391 ETH total vault credit ceiling; 652 ETH fits both.
 
-- Collective token `EWBCollectiveAtomicToken.sol` and reciprocal escrow linkage
-  committed (`527bb03`, `161e7db`). The standalone `AtomicErc6551Token.sol` is
-  retained for compatibility only; do not issue it on this route.
-- Integration defect fixed in `1d7d357`: `EWBCollectiveLockGate` had constructed
-  a second `EWBFloorOracleFresh` with `vault.oracle()` as if it were the
-  Chainlink feed. The vault's oracle is already the fresh oracle and has no
-  `decimals()`, so the gate constructor reverted. The gate now casts
-  `vault.oracle()`, checks its code and verifies `ethUsdFeed() == FEED`.
-- Tests added: `test/CollectiveIntegration.t.sol` (gate keeps the vault's fresh
-  oracle; the escrow accepts only a token whose `backingAddress()` points back at
-  the escrow). Compilation check: solc 0.8.19, paris, optimizer 200, 0 errors.
-  Targeted fork tests are still not run here.
-- Read-only baseline at block 26,683,181 (2026-12-22T03:14:59Z): `ownerOf` of
-  9332, 9246 and 8949 is the owner wallet; verified vault `lockCount` is 0,
-  `tiersLocked` is true, `tokenIdToLockId` is 0 and `isMintingRightLocked` is
-  false for all three; canonical accounts for the recorded implementation
-  `0xCe3f…f0FC` (`0xce63457…f59d`, `0x3cce9e…348c`, `0xaeab52…608f`) have code
-  `0x` and 0 ETH. Actual native collateral is missing: STOP at step 3; no
-  automatic funding or simulated balance is counted as a deposit.
-- Signing interface at https://ewbwhalevaultv2-tp4t--preview.freemilk.app/ now
-  shows this collective sequence and remains disabled. No wallet is connected and
-  no signing request, Etherscan signing transaction, receipt or deployment exists.
-  No assets were moved; lending and liquidation remain on HOLD.
+1. Compile and fork-test the fresh `EWBWhaleVaultFresh`, fresh oracle,
+   collective gate and collective token. Verify exact bytecode and owner.
+2. Deploy implementation, fresh oracle and fresh vault with verified
+   constructor arguments; record receipts and addresses. Set tier floors 0=315
+   ether, 1=22 ether; assign tiers 9332=0, 9246=0, 8949=1; lock tiers; record
+   the fresh feed round and timestamp.
+3. Verify actual NFT ownership and the existing fresh-vault bindings. No new
+   native-ETH lien or whole-face ETH deposit is part of the collective gate.
+4. Owner signs the **one collective lock** call on the fresh vault:
+   `lockMintingRights([9332,9246,8949], purpose, expiresAt = lock time + 730
+   days)`. Simulate it, keep the receipt, and verify `getLock`, the token links,
+   face 652 ETH, active/bound/not liquidated and the expiry. This is not the
+   standalone token deployment and is not the lifecycle vault route.
+5. Deploy `EWBCollectiveLockGate` with the actual fresh vault address; verify
+   `confirmed()` and `confirmedFaceUSD()` at a recorded block. The gate reads
+   the fresh vault's existing oracle, checks one collective lock of the three
+   rights, 652 ETH face, 730-day expiry and not liquidated.
+6. Deploy the dedicated USDC escrow and `EWBCollectiveAtomicToken` after the
+   collective lock is confirmed; then `UsdcEscrowLeg.setBackingToken(token)` for
+   the reciprocal link. Transfers require the gate confirmed, the reciprocal
+   escrow link and reserve backing. Do not issue the standalone
+   `AtomicErc6551Token` or count the reserve twice.
+7. Show chain, from, to, value, calldata, nonce, fees, simulation and the
+   Etherscan contract write page for each verified transaction. No signing
+   request until actual addresses and calldata are established.
+
+## Corrections and remaining enforcement issues — 2026-12-22
+
+- The collective gate was connected to the native-ETH-backed
+  `EWBWhaleVaultLifecycle` instead of the original minting-rights vault. It now
+  reads `EWBWhaleVaultFresh` and confirms one collective lock of 9332, 9246 and
+  8949 (652 ETH, 730 days). Commit `1d7d357`; updated integration test.
+- The gate's oracle defect was fixed: it now casts `vault.oracle()` and verifies
+  `ethUsdFeed() == FEED`, rather than deploying a second fresh oracle with the
+  vault's oracle contract as the feed.
+- `test/CollectiveIntegration.t.sol` checks the gate uses the fresh vault and its
+  oracle, reads not confirmed with no collective lock, and that the escrow
+  accepts only a token whose `backingAddress()` points back at it. Compilation:
+  solc 0.8.19 / paris / optimizer 200, 0 errors. Targeted fork tests are not
+  run here.
+- **Remaining enforcement issue:** `EWBWhaleVaultFresh.unlockMintingRights`
+  checks outstanding debt but does not itself enforce the 730-day expiry. Its
+  `liquidateLock` flag does not independently establish recoverable proceeds or
+  enforce restrictions in an external minting contract. These protections need
+  verification before the rights are treated as enforceable collateral.
+- Live baseline (block 26,683,181): rights 9332, 9246 and 8949 are held by the
+  owner wallet. The fresh vault is not deployed; no verified deployment address
+  or collective lock exists. This baseline does not treat the older verified
+  vault as the fresh collective lock.
+- Signing is disabled at https://ewbwhalevaultv2-tp4t--preview.freemilk.app/.
+  The old standalone preview payload is obsolete for this route — do not sign it.
+  Nothing was signed, deployed or moved; lending and liquidation remain HOLD.

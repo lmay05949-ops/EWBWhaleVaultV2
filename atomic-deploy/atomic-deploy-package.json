@@ -6,7 +6,7 @@
     "url": "https://ewbwhalevaultv2-tp4t--preview.freemilk.app/",
     "source": "index.html",
     "state": "disabled collective escrow signing structure — not this standalone payload",
-    "tested": "collective lock baseline read: ownerOf 9332/9246/8949 = owner wallet; verified vault lockCount 0; canonical accounts not deployed (0 ETH); compilation check 0 errors; targeted fork tests not run; no wallet connected, nothing signed or broadcast",
+    "tested": "collective minting-rights structure disabled: fresh EWBWhaleVaultFresh and its collective lock are not deployed; ownerOf 9332/9246/8949 = owner wallet; compilation check 0 errors; targeted fork tests not run; no wallet connected, nothing signed or broadcast",
     "hold": "signing, broadcasting, lending, liquidation and NFT operations remain on HOLD until authorized"
   },
   "network": {
