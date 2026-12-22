@@ -399,7 +399,7 @@ function currentAccountCalls(iface, predicted) {
     ["supportsInterface(bytes4)", ["0x6faff5f1"]],
     ["supportsInterface(bytes4)", ["0x51945447"]],
     ["owner()", []]
-  ].map(([fn, args]) => ({ fn, data: iface.encodeFunctionData(fn, args), to: predicted }));
+  ].map(([fn, args]) => ({ fn, arg: args[0] || "", data: iface.encodeFunctionData(fn, args), to: predicted }));
 }
 
 function decodeAccountValue(fn, data) {
@@ -443,14 +443,14 @@ async function runSimulation(blockHex, predicted) {
     } else {
       decoded = "reverted (expected for bare implementation)";
     }
-    after.push({ fn: q.fn, args: q.fn === "supportsInterface(bytes4)" ? q.data.slice(-8) : "", status: c.status, decoded });
+    after.push({ fn: q.fn, args: q.arg, status: c.status, decoded });
     if (q.fn === "state()") checks.stateZero = decoded === "0";
     if (q.fn === "signer()") checks.signerZero = sameAddr(decoded, "0x0000000000000000000000000000000000000000");
     if (q.fn === "lienETH()") checks.lienETHZero = decoded === "0";
     if (q.fn === "lienController()") checks.lienControllerZero = sameAddr(decoded, "0x0000000000000000000000000000000000000000");
-    if (q.fn === "supportsInterface(bytes4)" && q.data.endsWith("01ffc9a7")) checks.supports165 = decoded === "true";
-    if (q.fn === "supportsInterface(bytes4)" && q.data.endsWith("6faff5f1")) checks.supportsAccount = decoded === "true";
-    if (q.fn === "supportsInterface(bytes4)" && q.data.endsWith("51945447")) checks.supportsExecutable = decoded === "true";
+    if (q.fn === "supportsInterface(bytes4)" && q.arg === "0x01ffc9a7") checks.supports165 = decoded === "true";
+    if (q.fn === "supportsInterface(bytes4)" && q.arg === "0x6faff5f1") checks.supportsAccount = decoded === "true";
+    if (q.fn === "supportsInterface(bytes4)" && q.arg === "0x51945447") checks.supportsExecutable = decoded === "true";
   }
   const ok = Object.values(checks).every(Boolean);
   return {
