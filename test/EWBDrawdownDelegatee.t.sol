@@ -210,30 +210,34 @@ contract EWBDrawdownDelegateeForkTest {
 
     function testForkDelegateeFullBorrowForwardRepayCycle() public {
         _fork();
-        if (block.chainid != 1) return;
+        require(bytes(vm.envOr("FORK_RPC_URL", string(""))).length > 0 && block.chainid == 1, "mainnet fork required");
 
-        (address account, address holder) = _setupAccountWithWeth(10 ether);
-        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
-        _approveDelegation(account, holder, address(delegatee), 5_000e6);
+        (address account, address holder) = _setupAccountWithWeth(30 ether);
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), holder);
+        _approveDelegation(account, holder, address(delegatee), 10_000e6);
 
-        delegatee.borrowFor(account, 5_000e6);
-        require(delegatee.totalOutstanding() == 5_000e6, "principal not tracked");
+        uint256 recipientBefore = IERC20Like6551(USDC).balanceOf(holder);
+        delegatee.borrowFor(account, 10_000e6);
+        require(delegatee.healthFactor(account) >= 1.5e18, "health factor too low");
+        require(IDebtToken6551(USDC_DEBT).balanceOf(account) >= 10_000e6 - 2, "debt not booked");
+        require(delegatee.totalOutstanding() == 10_000e6, "principal not tracked");
 
         // Default reserve is zero: the borrowed principal reaches the recipient.
-        require(IERC20Like6551(USDC).balanceOf(address(delegatee)) == 5_000e6, "borrow not received");
-        delegatee.forwardUSDC(5_000e6);
-        require(IERC20Like6551(USDC).balanceOf(RECIPIENT) == 5_000e6, "recipient not paid");
+        require(IERC20Like6551(USDC).balanceOf(address(delegatee)) == 10_000e6, "borrow not received");
+        delegatee.forwardUSDC(10_000e6);
+        require(IERC20Like6551(USDC).balanceOf(holder) == recipientBefore + 10_000e6, "recipient not paid");
 
         // With the USDC forwarded, repayment needs separate funding first.
         vm.expectPartialRevert(EWBDrawdownDelegatee.InsufficientUSDC.selector);
-        delegatee.repayFor(account, 5_000e6);
+        delegatee.repayFor(account, 10_000e6);
 
         address aUsdc = 0x98C23E9d8f34FEFb1B7BD6a91B7FF122F4e16F5c;
+        uint256 debt = IDebtToken6551(USDC_DEBT).balanceOf(account);
         vm.prank(aUsdc);
-        IERC20Like6551(USDC).transfer(address(delegatee), 5_000e6);
+        require(IERC20Like6551(USDC).transfer(address(delegatee), debt), "fork repayment funding failed");
 
-        delegatee.repayFor(account, 5_000e6);
-        require(IDebtToken6551(USDC_DEBT).balanceOf(account) <= 10, "debt not repaid");
+        delegatee.repayFor(account, debt);
+        require(IDebtToken6551(USDC_DEBT).balanceOf(account) == 0, "debt not repaid");
         require(delegatee.totalOutstanding() == 0, "principal not cleared");
     }
 
