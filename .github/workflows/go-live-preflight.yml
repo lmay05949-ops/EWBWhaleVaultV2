@@ -40,7 +40,7 @@ jobs:
           EXPECT_LTV_BPS: ${{ vars.GO_LIVE_EXPECT_LTV_BPS || '8100' }}
           EXPECT_MAX_DEVIATION_BPS: ${{ vars.GO_LIVE_EXPECT_MAX_DEVIATION_BPS || '500' }}
           EXPECT_MAX_PER_LOCK_USDC: ${{ vars.GO_LIVE_EXPECT_MAX_PER_LOCK_USDC || '200000000000' }}
-          EXPECT_TERM_SECONDS: ${{ vars.GO_LIVE_EXPECT_TERM_SECONDS || '31536000' }}
+          EXPECT_TERM_SECONDS: ${{ vars.GO_LIVE_EXPECT_TERM_SECONDS || '63072000' }}
           CHECK_TOKEN_IDS: ${{ inputs.tokens || vars.GO_LIVE_CHECK_TOKEN_IDS || '4283 5919 6037 6234' }}
       - name: Deployment script dry run (no broadcast, no key)
         run: |
@@ -54,4 +54,4 @@ jobs:
           EWB_LTV_BPS: "8100"
           EWB_MAX_DEVIATION_BPS: "500"
           EWB_MAX_PER_LOCK_USDC: "200000000000"
-          EWB_TERM_SECONDS: "31536000"
+          EWB_TERM_SECONDS: "63072000"

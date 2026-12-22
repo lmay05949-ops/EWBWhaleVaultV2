@@ -251,7 +251,7 @@ else
         VAULT_LOCK_TERM=$(word_to_dec "$(read_call "$VAULT_ADDRESS" 'LOCK_TERM()(uint256)')")
         info "vault.LOCK_TERM() = $VAULT_LOCK_TERM"
         if [[ "$VAULT_LOCK_TERM" != "Unavailable" && -n "$VAULT_LOCK_TERM" ]]; then
-            check_equal "vault.LOCK_TERM() is the agreed 365 days" "$VAULT_LOCK_TERM" "31536000"
+            check_equal "vault.LOCK_TERM() is the agreed 730 days" "$VAULT_LOCK_TERM" "63072000"
         fi
         info "vault.guardian() = $(word_to_addr "$(read_call "$VAULT_ADDRESS" 'guardian()(address)')")"
         info "vault accountImplementation() = $(word_to_addr "$(read_call "$VAULT_ADDRESS" 'accountImplementation()(address)')")"

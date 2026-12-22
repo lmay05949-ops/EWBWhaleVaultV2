@@ -21,7 +21,7 @@ preflight job `156313290444` (no key, no transaction). Commands:
   (if unset the script emits `Skipped` and the bridge cannot finance until
   `setFundingAddress` is called), `EWB_LTV_BPS` (8100 = 81%, owner-set; the
   bridge constructor's own default is 3000 and the script overrides it),
-  `EWB_MAX_DEVIATION_BPS` (500, set explicitly by the script), `EWB_TERM_SECONDS` (365 days),
+  `EWB_MAX_DEVIATION_BPS` (500, set explicitly by the script), `EWB_TERM_SECONDS` (730 days),
   `EWB_ORACLE_FEED` (recorded Chainlink feed). The script checks
   `block.chainid == 1` and, outside simulation, that the sender is the
   administrator; it validates each parameter (LTV 1–10000, deviation 1–10000,
@@ -32,7 +32,7 @@ preflight job `156313290444` (no key, no transaction). Commands:
 After deployment the preflight checks the exact configured values against the
 approved expectations (`EXPECT_LTV_BPS`, `EXPECT_MAX_PER_LOCK_USDC`,
 `EXPECT_TERM_SECONDS`, `EXPECT_MAX_DEVIATION_BPS`, defaulting in CI to 8100 /
-100000000000 / 31536000 / 500): each prints PASS or FAIL once
+100000000000 / 63072000 / 500): each prints PASS or FAIL once
 `BRIDGE_ADDRESS` is supplied.
 
 Bridge/oracle interface: `EWBCreditBridge` detects the fresh tiered oracle by
@@ -79,7 +79,7 @@ implementation)` — constructor argument is #1's address.
      script has **no default** and requires `EWB_MAX_PER_LOCK_USDC` (owner
      approves 100,000 or 200,000 USDC).
    - `setLtvBps(8100)` (81%, owner-set; the bridge constructor default of 3000
-     is overridden explicitly by the script), `setTermSeconds(365 days)`
+     is overridden explicitly by the script), `setTermSeconds(730 days)`
      (default; set explicitly by the script),
      `setMaxDeviationBps(500)` (5%; set explicitly by the script and asserted
      against the approved expectation by the preflight).
@@ -107,7 +107,7 @@ Wiring checks after configuration (read-only):
 - bridge: `owner() == 0xc82A…46cf`, `vault() == vault`,
   `whaleVault() == vault`, `oracle() == oracle`, `usdc() == USDC`,
   `fundingAddress() == FUNDING`, `ltvBps() == 8100`,
-  `maxPerLockUsdc() > 0`, `termSeconds() == 365 days`, `paused() == false`.
+  `maxPerLockUsdc() > 0`, `termSeconds() == 730 days`, `paused() == false`.
 - oracle: `getTierFloorETH(0) == 315 ether`, `getTierFloorETH(1) == 22 ether`,
   both fresh (`readTierFloor(tier).available` / age within `manualFloorMaxAge`),
   and `getETHUSDPrice()` equals the live oracle's (`0x5a82…1bEe`) read.
@@ -219,7 +219,7 @@ Two gates run before `startBroadcast()` (in `DeployFreshRules`,
   or broadcast; `EWB_SIMULATE_FUND=true` only deals the simulated sender
   1 ETH and is refused in a broadcast run (`SimulationFlagDuringBroadcast`,
   read from Foundry's `isContext(ScriptBroadcast)`);
-- `EWB_TERM_SECONDS`, when set, must equal `31536000` (365 days), the vault's
+- `EWB_TERM_SECONDS`, when set, must equal `63072000` (730 days), the vault's
   `LOCK_TERM()`; any other value reverts `InvalidConfig`.
 
 After `vault.setCreditBridge(bridge)` the script reads the links back and
