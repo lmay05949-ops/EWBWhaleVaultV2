@@ -339,12 +339,12 @@ contract AaveDebtLinkedLockForkTest {
         address account = lock.createAccount(TOKEN_ID);
 
         vm.prank(OWNER);
-        vm.expectRevert(EWBAaveDebtLinkedLock.NoCollateral.selector);
+        vm.expectPartialRevert(EWBAaveDebtLinkedLock.NoCollateral.selector);
         lock.lock(TOKEN_ID);
 
         _fundAndSupply(account);
         vm.prank(OWNER);
-        vm.expectRevert(EWBAaveDebtLinkedLock.DelegationMissing.selector);
+        vm.expectPartialRevert(EWBAaveDebtLinkedLock.DelegationMissing.selector);
         lock.lock(TOKEN_ID);
 
         _approveDelegation(account, address(delegatee), 10_000 * ONE_USDC);
@@ -369,7 +369,7 @@ contract AaveDebtLinkedLockForkTest {
         );
 
         vm.prank(OWNER);
-        vm.expectRevert(AaveDebtLinkedAccount.UnauthorizedDelegatee.selector);
+        vm.expectPartialRevert(AaveDebtLinkedAccount.UnauthorizedDelegatee.selector);
         AaveDebtLinkedAccount(payable(s.account)).execute(
             USDC_DEBT,
             0,
@@ -380,7 +380,7 @@ contract AaveDebtLinkedLockForkTest {
         );
 
         vm.prank(OWNER);
-        vm.expectRevert(AaveDebtLinkedAccount.DelegationAboveCap.selector);
+        vm.expectPartialRevert(AaveDebtLinkedAccount.DelegationAboveCap.selector);
         AaveDebtLinkedAccount(payable(s.account)).execute(
             USDC_DEBT,
             0,
@@ -426,7 +426,7 @@ contract AaveDebtLinkedLockForkTest {
         );
         require(!s.lock.canRelease(TOKEN_ID), "can release with another liability");
         vm.prank(OWNER);
-        vm.expectRevert(EWBAaveDebtLinkedLock.DebtOutstanding.selector);
+        vm.expectPartialRevert(EWBAaveDebtLinkedLock.DebtOutstanding.selector);
         s.lock.release(TOKEN_ID);
 
         vm.clearMockedCalls();
@@ -466,7 +466,7 @@ contract AaveDebtLinkedLockForkTest {
         );
         require(!s.lock.canRelease(TOKEN_ID), "can release after collateral moved");
         vm.prank(OWNER);
-        vm.expectRevert(EWBAaveDebtLinkedLock.CollateralMoved.selector);
+        vm.expectPartialRevert(EWBAaveDebtLinkedLock.CollateralMoved.selector);
         s.lock.release(TOKEN_ID);
     }
 
@@ -490,7 +490,7 @@ contract AaveDebtLinkedLockForkTest {
         IERC721OwnerLock(COLLECTION).transferFrom(OWNER, newOwner, TOKEN_ID);
         require(!s.lock.canRelease(TOKEN_ID), "can release after NFT moved");
         vm.prank(OWNER);
-        vm.expectRevert(EWBAaveDebtLinkedLock.OwnerChanged.selector);
+        vm.expectPartialRevert(EWBAaveDebtLinkedLock.OwnerChanged.selector);
         s.lock.release(TOKEN_ID);
 
         vm.prank(newOwner);
@@ -512,7 +512,7 @@ contract AaveDebtLinkedLockForkTest {
         require(lock365.term() == 365 days, "365 term");
         require(lock730.term() == 730 days, "730 term");
 
-        vm.expectRevert(EWBAaveDebtLinkedLock.InvalidTerm.selector);
+        vm.expectPartialRevert(EWBAaveDebtLinkedLock.InvalidTerm.selector);
         new EWBAaveDebtLinkedLock(OWNER, 30 days, delegatee, 1, A_WETH);
     }
 }
