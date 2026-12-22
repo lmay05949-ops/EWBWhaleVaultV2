@@ -188,3 +188,35 @@ and reported, the following are read back and recorded (fields are `null` in
 - The collective instrument valuation is separate from this token's
   USDC-backed supply and is never added to it.
 - The token is not represented as a redeemable claim on USDC.
+
+
+## Ballet signing interface
+
+A working static interface is at the repository root: preview
+https://ewbwhalevaultv2-tp4t--preview.freemilk.app/ (source: `index.html`). It
+uses WalletConnect v2 with the public relay project ID
+`9e1152b9dc0318eea105dc31238fbc00` (override with `?reownProjectId=<32 hex>`
+in the URL). It never asks for a private key, passphrase or recovery phrase: the
+Ballet Crypto app opens WalletConnect, scans the QR or opens the pairing deep link
+`balletcrypto://wc?uri=…`, and signs there.
+
+Flow: connect (address and chain only) → refresh (latest block, pending nonce,
+USDC.balanceOf(owner), predicted address, eth_estimateGas and eth_simulateV1 for
+the deploy and the 8 token reads) → decoded contract creation → review →
+refresh again immediately before the request → `eth_signTransaction` (or
+`eth_sendTransaction` if the wallet session does not offer it).
+
+If `eth_signTransaction` returns signed bytes, the page recovers the sender from
+the signature with ethers, checks it is `0xc82A…46cf`, checks chainId 1, empty
+`to`, value 0 and data equal, then broadcasts once via
+`eth_sendRawTransaction` and waits for the receipt. If the wallet only offers
+`eth_sendTransaction`, the wallet broadcasts; the page verifies `tx.from` on
+chain and reads the receipt. It then reads code, name, symbol, decimals,
+totalSupply, balanceOf(owner), backingUsdc, fullyBacked and backingAddress, and
+shows the tx hash, receipt, contract address and the confirmed EWBA6551 balance.
+
+Tested: the page loaded and validated the deploy data (sha256 matches), ran the
+live refresh and simulation (USDC 1,324,975, nonce 693, predicted
+0xDa4c…7bE3), drew the WalletConnect pairing QR and URI, and validated its
+`Transaction.from` sender-recovery path with a test wallet signature. The Ballet
+approval itself is still pending; nothing was signed or broadcast.

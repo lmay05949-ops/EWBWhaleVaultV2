@@ -2,6 +2,16 @@
   "schema": "ewb-atomic-deploy-package/v1",
   "status": "PREPARED — UNSIGNED, NOT SIGNED, NOT BROADCAST",
   "statusNote": "HOLD remains active for signing, broadcasting, lending, liquidation and NFT operations until explicitly authorized. The package is an unsigned EIP-1559 deployment from the owner wallet; attach the signature and broadcast only after explicit authorization.",
+  "signingInterface": {
+    "url": "https://ewbwhalevaultv2-tp4t--preview.freemilk.app/",
+    "source": "index.html",
+    "protocol": "WalletConnect v2 (EthereumProvider)",
+    "relayProjectId": "9e1152b9dc0318eea105dc31238fbc00",
+    "overrideProjectIdQuery": "reownProjectId",
+    "privateKeyRequested": false,
+    "tested": "deploy data validated, live refresh and simulation passed, WalletConnect pairing QR and URI generated, and the Transaction.from sender-recovery path checked with a test wallet signature; the Ballet wallet approval itself is pending",
+    "hold": "signing, broadcasting, lending, liquidation and NFT operations remain on HOLD until authorized"
+  },
   "network": {
     "name": "Ethereum Mainnet",
     "chainId": 1,

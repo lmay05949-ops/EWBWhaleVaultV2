@@ -357,6 +357,7 @@ async function connectWallet() {
       } else {
         setStatus("signStatus", "Connected to " + connection.account + " on chain 1. Refreshing parameters…", "good");
         await refreshParameters();
+        setStatus("signStatus", "Connected to " + connection.account + " on chain 1. Parameters refreshed at block " + (prepared ? prepared.blockNumber : "?") + ". Review the decoded transaction, check the box, then sign. Nothing signed yet.", prepared && prepared.simOk ? "good" : "warn");
       }
     } else {
       setStatus("signStatus", "WalletConnect did not report a connected session.", "warn");
