@@ -58,11 +58,19 @@ lock face, 6,391 ETH total vault credit ceiling; 652 ETH fits both.
   accepts only a token whose `backingAddress()` points back at it. Compilation:
   solc 0.8.19 / paris / optimizer 200, 0 errors. Targeted fork tests are not
   run here.
-- **Remaining enforcement issue:** `EWBWhaleVaultFresh.unlockMintingRights`
-  checks outstanding debt but does not itself enforce the 730-day expiry. Its
-  `liquidateLock` flag does not independently establish recoverable proceeds or
-  enforce restrictions in an external minting contract. These protections need
-  verification before the rights are treated as enforceable collateral.
+- **Expiry enforcement committed in `263e19b`:** `EWBWhaleVaultFresh.unlockMintingRights`
+  now reverts `LockNotExpired` before the debt check while `block.timestamp <
+  lock.expiresAt`. The collective face and oracle valuation are unchanged.
+- **Remaining enforcement issue:** the vault's `liquidateLock` flag does not
+  independently establish recoverable proceeds or enforce restrictions in an
+  external minting contract. Verify that before the rights are treated as
+  enforceable collateral.
+- **Compilation:** the updated fresh vault and changed contracts/test compile
+  with solc-js 0.8.19 (paris, optimizer 200), 0 errors; fresh vault creation
+  bytecode is 15,297 bytes. Targeted fork regression is not run here, the
+  external minting-rights enforcement is not verified, and the unsigned
+  deployment transaction and authentic signing hash await verified deployment
+  addresses and constructor arguments. The signing package is incomplete.
 - Live baseline (block 26,683,181): rights 9332, 9246 and 8949 are held by the
   owner wallet. The fresh vault is not deployed; no verified deployment address
   or collective lock exists. This baseline does not treat the older verified

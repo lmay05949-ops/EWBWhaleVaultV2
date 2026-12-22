@@ -58,7 +58,7 @@
     <div id="fixBox"></div>
   </section>
 
-  <p class="small">The fresh minting-rights vault and its collective lock are not yet deployed; the verified 0x7048…07529 vault is the older route and records no lock today. The fresh vault's unlock checks outstanding debt but does not itself enforce the 730-day expiry, and its liquidation flag does not independently establish recoverable proceeds or enforce restrictions in an external minting contract. Those protections need verification before the rights are treated as enforceable collateral. Lending and liquidation remain on HOLD.</p>
+  <p class="small">The fresh minting-rights vault and its collective lock are not yet deployed; the verified 0x7048…07529 vault is the older route and records no lock today. Expiry enforcement was committed in 263e19b: the fresh vault's unlock now reverts LockNotExpired before expiresAt and still checks outstanding debt. The liquidation flag does not independently establish recoverable proceeds or enforce restrictions in an external minting contract; that protection needs verification before the rights are treated as enforceable collateral. The source compiles, but no verified signing hash or signing package exists yet; lending and liquidation remain on HOLD.</p>
 </main>
 <script type="module">
 const OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf";
@@ -125,7 +125,7 @@ function renderConfig() {
 function renderSequence(ownerOk) {
   const box = $("sequenceBox"); clear(box);
   const steps = [
-    ["1", "Compile and targeted fork-test the fresh minting-rights vault, fresh oracle, collective gate and collective token; verify exact bytecode and owner", "Compilation check with solc 0.8.19: 0 errors; targeted fork tests not run here — Pending"],
+    ["1", "Compile and targeted fork-test the fresh minting-rights vault, fresh oracle, collective gate and collective token; verify exact bytecode and owner", "Updated bytecode compilation with solc-js 0.8.19 (paris, optimizer 200): 0 errors; fresh vault creation bytecode 15,297 bytes. Targeted fork tests not run — Pending"],
     ["2", "Deploy account implementation, fresh oracle and EWBWhaleVaultFresh with verified constructor arguments; record receipts and addresses; set floors 0=315 ETH, 1=22 ETH; assign tiers 9332=0, 9246=0, 8949=1; lock tiers; record the fresh feed round", "Pending — the fresh vault has no verified Mainnet address"],
     ["3", "Verify actual NFT ownership and the existing fresh-vault bindings; no native-ETH ring-fence or new whole-face deposit is added by the collective gate", ownerOk ? "Ownership read: 9332, 9246 and 8949 are held by the owner wallet. Deployment of the fresh vault and any account/binding checks remain pending." : "Ownership read not confirmed"],
     ["4", "Owner signs one collective lock: EWBWhaleVaultFresh.lockMintingRights([9332,9246,8949], purpose, expiresAt = lock time + 730 days); simulate, keep the receipt, verify getLock, token links, face 652 ETH, active/bound/not liquidated and expiry", "Pending — waits on the fresh vault address and verified calldata; the old standalone payload is not this lock"],
@@ -143,9 +143,12 @@ function renderFixes(compiled) {
   addRow(box, "Collective gate wired to the wrong vault", "Corrected: the gate was connected to the native-ETH-backed EWBWhaleVaultLifecycle; it now reads EWBWhaleVaultFresh, the original minting-rights lock architecture, and confirms one collective lock of 9332, 9246 and 8949 (652 ETH, 730 days).");
   addRow(box, "Gate oracle defect", "Fixed: the gate had deployed a second EWBFloorOracleFresh using the vault's oracle contract as the Chainlink feed; it now casts vault.oracle(), checks its code and verifies ethUsdFeed() == FEED.");
   addRow(box, "No whole-face ETH deposit requirement", "The collective gate does not require native ETH in the rights' accounts or native-ETH liens; the primary collateral is the restricted minting rights in the fresh vault.");
+  addRow(box, "Expiry enforcement committed", "263e19b — EWBWhaleVaultFresh.unlockMintingRights now reverts LockNotExpired(lockId, expiresAt) when block.timestamp < lock.expiresAt, before the debt check; the collective face and oracle valuation are unchanged.");
   addRow(box, "Integration tests", "test/CollectiveIntegration.t.sol — gate uses the fresh vault and its oracle; gate reads not confirmed with no lock; escrow accepts only a token whose backingAddress points back at the escrow");
-  addRow(box, "Compilation", compiled ? "solc 0.8.19 (paris, optimizer 200): 0 errors on the changed contracts and test" : "Not checked here");
-  addNote(box, "Remaining enforcement issue: EWBWhaleVaultFresh.unlockMintingRights checks outstanding debt but does not itself enforce the 730-day expiry; its liquidateLock flag does not independently establish recoverable proceeds or enforce restrictions in an external minting contract. These protections need verification before the rights are treated as enforceable collateral.", "warn");
+  addRow(box, "Updated bytecode compilation", compiled ? "solc-js 0.8.19 (paris, optimizer 200): 0 errors on the updated fresh vault and changed contracts/test; fresh vault creation bytecode 15,297 bytes. A deployable transaction and signing hash are not established until the constructor addresses exist." : "Not checked here");
+  addRow(box, "Targeted fork regression / signing package", "Targeted fork regression not run here; external minting-rights enforcement not verified; unsigned deployment transaction and signing hash await verified deployment addresses and constructor arguments.");
+  addRow(box, "Signing package", "Incomplete — source correction compiled, but no authentic signing hash or unsigned deployment transaction yet; no signing request generated.");
+  addNote(box, "Expiry enforcement is now in the fresh vault; the remaining enforcement issue is that the liquidateLock flag does not independently establish recoverable proceeds or enforce restrictions in an external minting contract. Verify that before treating the rights as enforceable collateral.", "warn");
   addNote(box, "The instrument's face valuation is separate from its USDC-backed supply; neither is fabricated. Nothing was signed, deployed or moved.", "warn");
 }
 
