@@ -416,6 +416,8 @@ contract EWBWhaleVaultFresh {
     ) external onlyOwner whenNotPaused returns (uint256 lockId) {
         uint256 n = tokenIds.length;
         if (n == 0) revert NoTokens();
+        // Collective term is derived from the mined timestamp, never a predicted timestamp.
+        if (expiresAt == 0) expiresAt = block.timestamp + 730 days;
         _checkTerms(purpose, expiresAt);
 
         uint256 faceETH = _validateBatch(tokenIds);
