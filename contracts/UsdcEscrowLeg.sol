@@ -3,6 +3,7 @@ pragma solidity 0.8.19;
 
 interface IAtomicSupplyLeg {
     function totalSupply() external view returns (uint256);
+    function backingAddress() external view returns (address);
 }
 
 /// @title UsdcEscrowLeg
@@ -57,6 +58,7 @@ contract UsdcEscrowLeg {
     function setBackingToken(address token_) external onlyOwner {
         if (backingToken != address(0)) revert BackingTokenAlreadySet();
         if (token_ == address(0) || token_.code.length == 0) revert InvalidAddress();
+        if (IAtomicSupplyLeg(token_).backingAddress() != address(this)) revert InvalidAddress();
         backingToken = token_;
         emit BackingTokenSet(token_);
     }
