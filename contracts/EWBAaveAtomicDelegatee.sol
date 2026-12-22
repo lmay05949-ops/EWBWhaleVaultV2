@@ -237,18 +237,31 @@ contract EWBAaveAtomicDelegatee {
     function borrowAndForward() external {
         require(msg.sender == owner, "Not owner");
         require(!drawn, "Already drawn");
+        _checkLock();
+        _checkFunding();
+        _draw();
+    }
+
+    function _checkLock() private view {
         require(debtLock.accountOf(tokenId) == account && debtLock.locked(account), "Lock missing");
         require(debtLock.expiresAt(account) > block.timestamp, "Lock expired");
         require(IERC721OwnerLock(debtLock.COLLECTION()).ownerOf(tokenId) == owner, "NFT owner mismatch");
         require(address(AaveDebtLinkedAccount(payable(account)).policy()) == address(debtLock), "Policy mismatch");
         (uint256 chain, address collection, uint256 id) = AaveDebtLinkedAccount(payable(account)).token();
         require(chain == 1 && collection == debtLock.COLLECTION() && id == tokenId, "Token mismatch");
+    }
+
+    function _checkFunding() private view {
         IDelegateeDebtToken debt = IDelegateeDebtToken(USDC_DEBT);
         require(debt.balanceOf(account) == 0, "Existing USDC debt");
         (uint256 collateral, uint256 allDebt, , , , uint256 beforeHF) =
             IDelegateePool(POOL).getUserAccountData(account);
         require(collateral > 0 && allDebt == 0 && beforeHF >= MIN_HEALTH_FACTOR, "Collateral/debt gate");
         require(debt.borrowAllowance(account, address(this)) >= borrowCap, "Delegation missing");
+    }
+
+    function _draw() private {
+        IDelegateeDebtToken debt = IDelegateeDebtToken(USDC_DEBT);
         IDelegateeToken usdc = IDelegateeToken(USDC);
         uint256 start = usdc.balanceOf(address(this));
         uint256 recipientStart = usdc.balanceOf(recipient);
