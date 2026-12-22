@@ -17,6 +17,29 @@ contract RestrictedAccount {
     error Restricted();
     error Unauthorised();
 
+    // One shared obligation across three accounts. Do not sum the same reference.
+    bytes32 public defaultReference;
+    uint256 public recoveryRecordedUSDC;
+    uint256 public recoveryLimitUSDC;
+    event DefaultAttached(bytes32 indexed referenceId, uint256 individualLimit);
+    event RecoveryAcknowledged(bytes32 indexed receipt, uint256 usdc);
+
+    function attachDefault(bytes32 ref, uint256 individualLimit) external {
+        if (msg.sender != address(policy) || !blocked() || defaultReference != 0 || ref == 0) revert Unauthorised();
+        defaultReference = ref;
+        recoveryLimitUSDC = individualLimit;
+        ++state;
+        emit DefaultAttached(ref, individualLimit);
+    }
+
+    function acknowledgeRecovery(bytes32 receipt, uint256 amount) external {
+        if (msg.sender != address(policy) || !blocked() || defaultReference == 0 || receipt == 0 || amount == 0) revert Unauthorised();
+        recoveryRecordedUSDC += amount;
+        require(recoveryRecordedUSDC <= recoveryLimitUSDC, "right limit");
+        ++state;
+        emit RecoveryAcknowledged(receipt, amount);
+    }
+
     constructor() {
         policy = IAccountRestriction(msg.sender);
     }

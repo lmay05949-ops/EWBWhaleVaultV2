@@ -18,6 +18,17 @@ interface IEnforcingCollection is IParentOwner {
 }
 
 interface IFinalFacility {
+    // All amounts are six-decimal USDC. Provider must bind each response to issuer and certificate.
+    function defaultStatus(address issuer, uint256 id)
+        external
+        view
+        returns (bytes32 ref, uint256 maturity, bool inDefault, bool writtenOff);
+    function recoveryProof(address issuer, uint256 id, bytes32 receipt)
+        external
+        view
+        returns (bytes32 ref, uint256 tokenId, address recipient, uint256 amount, uint256 priorDue, uint256 cumulative);
+    function settlementVerified(address issuer, uint256 id) external view returns (bool);
+
     // Must bind the issuer, certificate and settlement currency and account for all fees.
     function terms(address issuer, uint256 id)
         external
@@ -66,6 +77,73 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
         oracle = o;
         facility = f;
         custody = escrow;
+    }
+
+    uint256 public maturity;
+    uint256 public agreedLimit;
+    uint256[3] public rightLimits;
+    bytes32 public defaultReference;
+    uint256 public defaultClaim;
+    uint256 public recovered;
+    uint256 public lastDue;
+    mapping(bytes32 => bool) public seen;
+    event TermsBound(uint256 maturity, uint256[3] limits);
+    event DefaultRecorded(bytes32 indexed ref, uint256 due);
+    event RecoveryRecorded(bytes32 indexed receipt, uint256 indexed tokenId, uint256 amount, uint256 remaining);
+
+    // Before any draw, Ballet fixes the latest payment date and aggregate collection limits.
+    function bindTerms(uint256 dueAt, uint256[3] calldata limits) external nonReentrant {
+        require(msg.sender == BALLET && active && ownerOf(CERT) == BALLET && maturity == 0, "terms");
+        require(block.timestamp < dueAt && dueAt <= expiresAt && confirmed(), "maturity");
+        (, uint256 due) = _status();
+        require(due == 0, "already drawn");
+        for (uint256 i; i < 3; i++) {
+            require(limits[i] > 0, "limit");
+            agreedLimit += limits[i];
+        }
+        maturity = dueAt;
+        rightLimits = limits;
+        emit TermsBound(dueAt, limits);
+    }
+
+    function recordDefault() external nonReentrant {
+        require(msg.sender == address(facility) && active && ownerOf(CERT) == custody, "facility only");
+        require(defaultReference == 0 && maturity != 0 && block.timestamp > maturity, "not overdue or recorded");
+        (bool closed, uint256 due) = _status();
+        (bytes32 ref, uint256 date, bool flagged, bool loss) = facility.defaultStatus(address(this), CERT);
+        require(!closed && due > 0 && ref != 0 && date == maturity && flagged && !loss, "default evidence");
+        require(rightsEnforcementVerified(), "rights mismatch");
+        defaultReference = ref;
+        lastDue = due;
+        defaultClaim = due < agreedLimit ? due : agreedLimit;
+        uint256[3] memory list = ids();
+        for (uint256 i; i < 3; i++) {
+            RestrictedAccount(payable(accountOf[list[i]])).attachDefault(ref, rightLimits[i]);
+        }
+        emit DefaultRecorded(ref, due);
+    }
+
+    // Recognise completed proceeds only. No sale, token allowance, payout or ETH seizure.
+    function recordRecovery(bytes32 receipt) external nonReentrant {
+        require(msg.sender == address(facility) && active && defaultReference != 0, "no default");
+        require(receipt != 0 && !seen[receipt], "receipt");
+        require(rightsEnforcementVerified(), "rights mismatch");
+        (bytes32 ref, uint256 tokenId, address recipient, uint256 amount, uint256 prior, uint256 cumulative) =
+            facility.recoveryProof(address(this), CERT, receipt);
+        require(ref == defaultReference && recipient == BALLET && accountOf[tokenId] != address(0), "scope");
+        (, uint256 due) = _status();
+        require(
+            amount > 0 && prior <= lastDue && prior == due + amount && cumulative == recovered + amount
+                && cumulative <= defaultClaim,
+            "claim limit"
+        );
+        (,,, bool loss) = facility.defaultStatus(address(this), CERT);
+        require(!loss, "write-off");
+        lastDue = due;
+        seen[receipt] = true;
+        recovered = cumulative;
+        RestrictedAccount(payable(accountOf[tokenId])).acknowledgeRecovery(receipt, amount);
+        emit RecoveryRecorded(receipt, tokenId, amount, due);
     }
 
     function ids() public pure returns (uint256[3] memory) {
@@ -128,7 +206,10 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
 
     // Failed reads revert in checks and therefore stop issuance and outgoing transfer.
     function confirmed() public view returns (bool) {
-        if (!rightsEnforcementVerified() || block.timestamp >= expiresAt) return false;
+        if (
+            defaultReference != 0 || (maturity != 0 && block.timestamp >= maturity) || !rightsEnforcementVerified()
+                || block.timestamp >= expiresAt
+        ) return false;
         (bool closed,) = _status();
         return !closed && oracle.getTierFloorETH(0) == 315 ether && oracle.getTierFloorETH(1) == 22 ether
             && oracle.getETHUSDPrice() > 0;
@@ -140,6 +221,7 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
         // Standard approvals cannot bypass destination and certification checks.
         if (from == BALLET && to == custody) {
             require(confirmed(), "not eligible");
+            require(maturity != 0, "terms missing");
             return;
         }
         require(from == custody && to == BALLET, "restricted destination");
@@ -174,5 +256,7 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
     function _settled() private view {
         (bool closed, uint256 due) = _status();
         require(closed && due == 0, "unsettled");
+        (,,, bool loss) = facility.defaultStatus(address(this), CERT);
+        require(!loss && facility.settlementVerified(address(this), CERT), "not paid");
     }
 }

@@ -50,6 +50,50 @@ contract FixtureCollection {
 }
 
 contract FixtureFacility {
+    bool public writeOff;
+    bool public flag;
+    bool public verified = true;
+    uint256 public amount;
+    uint256 public right;
+    uint256 public prior;
+    uint256 public total;
+    address public destination;
+
+    function evidence(bool d, bool w, bool paid) external {
+        flag = d;
+        writeOff = w;
+        verified = paid;
+    }
+
+    function defaultStatus(address v, uint256) external view returns (bytes32, uint256, bool, bool) {
+        return (bytes32(uint256(77)), ThreeRightEscrow(v).maturity(), flag, writeOff);
+    }
+
+    function settlementVerified(address, uint256) external view returns (bool) {
+        return verified;
+    }
+
+    function recoveryProof(address, uint256, bytes32)
+        external
+        view
+        returns (bytes32, uint256, address, uint256, uint256, uint256)
+    {
+        return (bytes32(uint256(77)), right, destination, amount, prior, total);
+    }
+
+    function report(uint256 token, address to, uint256 value, uint256 previously, uint256 sum, bytes32 ref) external {
+        right = token;
+        destination = to;
+        amount = value;
+        prior = previously;
+        total = sum;
+        ThreeRightEscrow(issuer).recordRecovery(ref);
+    }
+
+    function notify() external {
+        ThreeRightEscrow(issuer).recordDefault();
+    }
+
     address public issuer;
     bool public closed;
     uint256 public debt;
@@ -126,7 +170,77 @@ abstract contract RightSetup {
             collection.configure(address(vault));
             vm.prank(ballet);
             vault.lockAndMint();
+            vm.prank(ballet);
+            vault.bindTerms(block.timestamp + 365 days, [uint256(40e6), 40e6, 20e6]);
         }
+    }
+
+    function exerciseDefault() internal {
+        vm.prank(ballet);
+        vault.transferFrom(ballet, address(ledger), 1);
+        ledger.record(false, 60e6, false);
+        ledger.evidence(true, false, false);
+        vm.warp(vault.maturity());
+        failReason("not overdue or recorded");
+        ledger.notify();
+        vm.warp(block.timestamp + 1);
+        failReason("facility only");
+        vault.recordDefault();
+        ledger.evidence(false, false, false);
+        failReason("default evidence");
+        ledger.notify();
+        ledger.evidence(true, false, false);
+        ledger.record(false, 0, false);
+        failReason("default evidence");
+        ledger.notify();
+        ledger.record(false, 60e6, false);
+        ledger.notify();
+        require(!vault.confirmed() && vault.defaultClaim() == 60e6);
+        failReason("not overdue or recorded");
+        ledger.notify();
+        uint256[3] memory list = vault.ids();
+        for (uint256 i; i < 3; i++) {
+            RestrictedAccount a = RestrictedAccount(payable(vault.accountOf(list[i])));
+            require(a.blocked() && a.defaultReference() == vault.defaultReference());
+            vm.expectRevert(abi.encodeWithSelector(RestrictedAccount.Unauthorised.selector));
+            a.acknowledgeRecovery(bytes32(uint256(1)), 1);
+        }
+        bytes32 receipt = bytes32(uint256(5));
+        ledger.record(false, 30e6, false);
+        failReason("scope");
+        ledger.report(4283, ballet, 30e6, 60e6, 30e6, receipt);
+        failReason("scope");
+        ledger.report(9332, address(44), 30e6, 60e6, 30e6, receipt);
+        failReason("right limit");
+        ledger.report(8949, ballet, 30e6, 60e6, 30e6, receipt);
+        failReason("claim limit");
+        ledger.report(9332, ballet, 30e6, 59e6, 30e6, receipt);
+        ledger.report(9332, ballet, 30e6, 60e6, 30e6, receipt);
+        failReason("receipt");
+        ledger.report(9332, ballet, 30e6, 60e6, 30e6, receipt);
+        ledger.record(true, 0, false);
+        failReason("claim limit");
+        ledger.report(9246, ballet, 31e6, 31e6, 61e6, bytes32(uint256(6)));
+        ledger.report(9246, ballet, 30e6, 30e6, 60e6, bytes32(uint256(6)));
+        require(vault.recovered() == 60e6);
+        ledger.giveBack(vault);
+        vm.warp(vault.expiresAt());
+        ledger.evidence(true, true, true);
+        failReason("not paid");
+        vm.prank(ballet);
+        vault.release();
+        ledger.evidence(true, false, false);
+        failReason("not paid");
+        vm.prank(ballet);
+        vault.release();
+        ledger.evidence(true, false, true);
+        vm.prank(ballet);
+        vault.release();
+        require(!vault.active());
+    }
+
+    function failReason(string memory message) internal {
+        vm.expectRevert(abi.encodeWithSignature("Error(string)", message));
     }
 
     function checkAccounts() internal {
@@ -159,6 +273,10 @@ contract ThreeRightsLocal is RightSetup {
         vm.etch(feed, address(new FixtureFeed()).code);
         vm.etch(registry, address(new FixtureRegistry()).code);
         setupVault(true);
+    }
+
+    function testDefaultClause() public {
+        exerciseDefault();
     }
 
     function testBalletAndAccountRestrictions() public {
@@ -242,6 +360,11 @@ contract ThreeRightsFork is RightSetup {
         vm.createSelectFork(vm.envString("FORK_RPC_URL"), vm.envUint("FORK_BLOCK_NUMBER"));
         require(block.chainid == 1);
         emit log_named_uint("fork", block.number);
+    }
+
+    function testDefaultWithFixtureCollectionAndFacility() public {
+        setupVault(true);
+        exerciseDefault();
     }
 
     function testActualCollectionPreflight() public {
