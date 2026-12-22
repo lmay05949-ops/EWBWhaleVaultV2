@@ -251,22 +251,7 @@ contract ForkInstrumentFinanceTest {
         uint256 totalCredit;
         uint256 totalDrawable;
         for (uint256 i = 0; i < tiers.length; i++) {
-            vm.prank(OWNER);
-            uint256 lockId = vault.reserveRight(tiers[i], "right instrument to finance", 0);
-            (uint256[] memory tids, uint256 faceETH, uint256 faceUSD,,,,) = vault.getLock(lockId);
-            tids;
-            uint256 expectedFace = tiers[i] == TIER_EPIC ? EPIC_FACE : SUPER_RARE_FACE;
-            require(faceETH == expectedFace, "lock face is not the approved tier face");
-            require(faceUSD == (faceETH * ethUsd) / 1e18, "lock USD face is not face * ETH/USD");
-            uint256 credit = bridge.maxCreditForLock(lockId);
-            require(
-                credit == _maxCreditUsdc(faceETH, ethUsd),
-                "maxCreditForLock is not the face, LTV and ETH/USD formula"
-            );
-            uint256 drawable = credit < PER_LOCK_CAP_USDC ? credit : PER_LOCK_CAP_USDC;
-            emit FinanceLock(
-                lockId, tiers[i], faceETH, faceUSD, credit, PER_LOCK_CAP_USDC, drawable
-            );
+            (uint256 faceETH, uint256 faceUSD, uint256 credit, uint256 drawable) = _financeTier(vault, bridge, tiers[i], ethUsd);
             totalFaceETH += faceETH;
             totalFaceUSD += faceUSD;
             totalCredit += credit;
@@ -289,6 +274,24 @@ contract ForkInstrumentFinanceTest {
             facilityShortfall,
             requiredEthUsd
         );
+    }
+
+    function _financeTier(EWBWhaleVaultLifecycle vault, EWBCreditBridge bridge, uint8 tier, uint256 ethUsd) private returns (uint256 faceETH, uint256 faceUSD, uint256 credit, uint256 drawable) {
+            vm.prank(OWNER);
+            uint256 lockId = vault.reserveRight(tier, "right instrument to finance", 0);
+            (, faceETH, faceUSD,,,,) = vault.getLock(lockId);
+            uint256 expectedFace = tier == TIER_EPIC ? EPIC_FACE : SUPER_RARE_FACE;
+            require(faceETH == expectedFace, "lock face is not the approved tier face");
+            require(faceUSD == (faceETH * ethUsd) / 1e18, "lock USD face is not face * ETH/USD");
+            credit = bridge.maxCreditForLock(lockId);
+            require(
+                credit == _maxCreditUsdc(faceETH, ethUsd),
+                "maxCreditForLock is not the face, LTV and ETH/USD formula"
+            );
+            drawable = credit < PER_LOCK_CAP_USDC ? credit : PER_LOCK_CAP_USDC;
+            emit FinanceLock(
+                lockId, tier, faceETH, faceUSD, credit, PER_LOCK_CAP_USDC, drawable
+            );
     }
 
     /// 4. Finance: draw a real 1 USDC loan from the owner wallet's own USDC
