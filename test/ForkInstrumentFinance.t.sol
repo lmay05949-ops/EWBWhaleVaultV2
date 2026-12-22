@@ -66,6 +66,15 @@ contract ForkInstrumentFinanceTest {
         uint256 drawable;
     }
 
+    struct FinancedClaimState {
+        uint256 faceETH;
+        uint256 expiresAt;
+        uint256 principalUsdc;
+        uint256 claimUsdc;
+        uint256 loanId;
+        uint256 dueAt;
+    }
+
     VmInstrumentFinance private constant vm =
         VmInstrumentFinance(address(uint160(uint256(keccak256("hevm cheat code")))));
 
@@ -379,15 +388,10 @@ contract ForkInstrumentFinanceTest {
     }
 
     function _assertFinancedClaim(EWBWhaleVaultLifecycle vault, EWBCreditBridge bridge, uint256 lockId, uint256 ethUsd) private {
-        (, uint256 faceETH, uint256 faceUSD,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
-        require(active, "lock is not active");
-        require(faceETH == SUPER_RARE_FACE, "face is not 22 ETH");
-        require(faceUSD == (faceETH * ethUsd) / 1e18, "face USD is not face * ETH/USD");
-
-        (uint256 principalUsdc,,,,,, uint256 claimUsdc, uint256 loanId, uint256 dueAt) = vault.claimOf(lockId);
-        require(principalUsdc == ONE_USDC && claimUsdc == ONE_USDC, "claim is not 1 USDC");
-        require(loanId != 0, "no loan id");
-        require(dueAt <= expiresAt, "the loan outlives the collateral");
+        FinancedClaimState memory s = _readFinancedClaim(vault, lockId, ethUsd);
+        require(s.principalUsdc == ONE_USDC && s.claimUsdc == ONE_USDC, "claim is not 1 USDC");
+        require(s.loanId != 0, "no loan id");
+        require(s.dueAt <= s.expiresAt, "the loan outlives the collateral");
 
         uint256 deployed = bridge.deployedForLock(lockId);
         uint256 requiredFace = bridge.requiredFaceETH(lockId);
@@ -396,10 +400,24 @@ contract ForkInstrumentFinanceTest {
             requiredFace == _requiredFaceETHFor(ONE_USDC, ethUsd),
             "requiredFaceETH is not the formula"
         );
-        require(requiredFace <= faceETH, "required face is above the 22 ETH face");
+        require(requiredFace <= s.faceETH, "required face is above the 22 ETH face");
         emit FinanceDraw(
-            lockId, principalUsdc, bridge.outstandingDebt(lockId), dueAt, expiresAt, requiredFace
+            lockId, s.principalUsdc, bridge.outstandingDebt(lockId), s.dueAt, s.expiresAt, requiredFace
         );
+    }
+
+    function _readFinancedClaim(EWBWhaleVaultLifecycle vault, uint256 lockId, uint256 ethUsd)
+        private
+        view
+        returns (FinancedClaimState memory s)
+    {
+        (uint256 faceETH, uint256 faceUSD,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
+        require(active, "lock is not active");
+        require(faceETH == SUPER_RARE_FACE, "face is not 22 ETH");
+        require(faceUSD == (faceETH * ethUsd) / 1e18, "face USD is not face * ETH/USD");
+
+        (uint256 principalUsdc,,,,,, uint256 claimUsdc, uint256 loanId, uint256 dueAt) = vault.claimOf(lockId);
+        s = FinancedClaimState(faceETH, expiresAt, principalUsdc, claimUsdc, loanId, dueAt);
     }
 
     function _maxCreditUsdc(uint256 faceETH, uint256 ethUsd) private pure returns (uint256) {
