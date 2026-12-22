@@ -462,8 +462,87 @@ contract FreshLockForkTest {
         require(acct.balance == 0.15 ether, "account did not spend eth");
         require(OWNER.balance == ownerBefore - 0.15 ether, "owner did not receive eth back");
     }
+
+    function testForkHardLockThreeRightsOnClone730Days() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        IOldVault vault = IOldVault(0x7b9fe9a6965f6b4878821ee2bbeE84c641639a08);
+        IOldOracle oracle = IOldOracle(0x5a82a37899219f58cbd21d7f1873554eb5a21bee);
+        uint256[3] memory ids = [uint256(9332), 9246, 8949];
+
+        require(IERC721Fresh(COLLECTION).ownerOf(ids[0]) == OWNER, "9332 not owner");
+        require(IERC721Fresh(COLLECTION).ownerOf(ids[1]) == OWNER, "9246 not owner");
+        require(IERC721Fresh(COLLECTION).ownerOf(ids[2]) == OWNER, "8949 not owner");
+        require(!vault.tiersLocked(), "clone tiers already locked");
+        uint256 beforeCount = vault.lockCount();
+        uint256 beforeTotal = vault.totalLockedFaceETH();
+
+        // The clone uses the old single-floor oracle. The three-right average
+        // face is 652 / 3 ETH; set that floor so the 5% batch check passes.
+        vm.prank(OWNER);
+        oracle.setManualFloor(217_333_333_333_333_333_333);
+        uint256[] memory tokenIds = new uint256[](3);
+        uint8[] memory tiers = new uint8[](3);
+        tokenIds[0] = ids[0]; tiers[0] = 0;
+        tokenIds[1] = ids[1]; tiers[1] = 0;
+        tokenIds[2] = ids[2]; tiers[2] = 1;
+        vm.prank(OWNER);
+        vault.setTokenTiers(tokenIds, tiers);
+        vm.prank(OWNER);
+        vault.lockTiers();
+
+        uint256 expiresAt = block.timestamp + 730 days;
+        vm.prank(OWNER);
+        uint256 lockId = vault.lockMintingRights(
+            tokenIds, "EWB collective 730-day hard lock", expiresAt
+        );
+        require(lockId == beforeCount + 1, "unexpected lock id");
+
+        (uint256[] memory gotIds, uint256 faceETH, , uint256 lockedAt, uint256 gotExpiry, bool active, string memory purpose) =
+            vault.getLock(lockId);
+        require(gotIds.length == 3 && gotIds[0] == ids[0] && gotIds[1] == ids[1] && gotIds[2] == ids[2], "lock ids");
+        require(faceETH == 652 ether, "face is not 652 ETH");
+        require(gotExpiry == expiresAt && expiresAt >= lockedAt + 730 days, "expiry is not 730 days");
+        require(active, "lock not active");
+        require(keccak256(bytes(purpose)) == keccak256(bytes("EWB collective 730-day hard lock")), "purpose");
+        for (uint256 i; i < 3; i++) {
+            require(vault.tokenIdToLockId(ids[i]) == lockId, "token lock link");
+            require(vault.isMintingRightLocked(ids[i]), "right not locked");
+        }
+        require(vault.totalLockedFaceETH() == beforeTotal + 652 ether, "total face");
+    }
 }
 
 interface IUsdcApprove {
     function approve(address spender, uint256 amount) external returns (bool);
+}
+
+interface IOldVault {
+    function setTokenTiers(uint256[] calldata tokenIds, uint8[] calldata tiers) external;
+    function lockTiers() external;
+    function lockMintingRights(uint256[] calldata tokenIds, string calldata purpose, uint256 expiresAt)
+        external
+        returns (uint256 lockId);
+    function getLock(uint256 lockId)
+        external
+        view
+        returns (
+            uint256[] memory tokenIds,
+            uint256 faceValueETH,
+            uint256 faceValueUSD,
+            uint256 lockedAt,
+            uint256 expiresAt,
+            bool active,
+            string memory purpose
+        );
+    function tokenIdToLockId(uint256 tokenId) external view returns (uint256);
+    function isMintingRightLocked(uint256 tokenId) external view returns (bool);
+    function totalLockedFaceETH() external view returns (uint256);
+    function lockCount() external view returns (uint256);
+    function tiersLocked() external view returns (bool);
+}
+
+interface IOldOracle {
+    function setManualFloor(uint256 floorETH) external;
 }
