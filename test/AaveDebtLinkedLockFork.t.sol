@@ -13,6 +13,7 @@ interface VmAaveDebtLock {
         external
         returns (string memory);
     function envOr(string calldata name, uint256 defaultValue) external returns (uint256);
+    function createSelectFork(string calldata urlOrAlias) external returns (uint256);
     function createSelectFork(string calldata urlOrAlias, uint256 blockNumber)
         external
         returns (uint256);
