@@ -22,13 +22,21 @@ MAINNET_RPC_URL=<your-mainnet-rpc> EWB_DELEGATEE=<verified-deployed-delegatee> E
 
 Passing these read gates does not prove lien enforceability, verified runtime authenticity, absence of other encumbrances, exact reserve liquidity or successful transaction execution. No calldata is emitted. No transaction is submitted. Fresh verification and fork simulation on the exact deployed addresses remain mandatory.
 
+## Prototype added (not deployed)
+
+`contracts/EWBAaveAtomicDelegatee.sol` includes the historical debt-linked account/lock with candidate-ID and owner checks, plus a separate immutable account-bound delegatee. `borrowAndForward()` has no amount or recipient input: it attempts one lifetime 10,000 USDC draw, checks the active lock and actual Aave debt/collateral/allowance, checks post-borrow HF >= 1.5 and exact balance deltas, and atomically reverts on failure. Release checks both USDC debt and aggregate Aave debt after 365 days. Repayment is made separately through the official Aave Pool on behalf of the account; this draft offers no new repayment UI. Existing contracts are unchanged.
+
+`test/EWBAaveAtomicDelegateeFork.t.sol` exercises exact wallet payout, outstanding-debt release refusal, repeat draw refusal, missing collateral/delegation/lock, and exclusion of #636/#640. The positive test uses synthetic 50 ETH solely in the local fork; not a live collateral finding. Tests return early with an event if FORK_RPC_URL is unset; a run without RPC is not evidence. CI supplies a fork endpoint. #6234 is a test candidate only, not an allocation.
+
+Important limit: the account lock does not escrow or prevent transfer of the underlying NFT or settle legal title, off-chain liquidation rights, other encumbrances or pre-existing external approvals. Aave liquidates only eligible supplied assets. Treat this as a funded-account technical prototype, not a deed-backed loan approval. Review actual allowance history, NFT custody and legal enforceability independently before use.
+
 ## Remaining implementation before signature
 
 1. Confirm the deed/control agreement, current holder, absence of conflicting pledges, and a real lender/collateral provider. The prior supplied audit reports zero collateral; an oracle/face value and WETH spending approval cannot remedy that. Keep existing bridge and Delta vault untouched.
 2. Review and reconcile the debt-linked implementation on a feature branch; enforce excluded IDs, full collateral protection, verifiable lock/account linkage, and no release until actual native Aave debt (including interest) is settled. Confirm authority to pledge the underlying NFT and its deed. Do not double count an Aave-supplied asset and a freely withdrawable WETH balance.
-3. Add one owner-only atomic borrow-and-forward operation with fixed owner wallet, balance-delta verification, 10,000 USDC cap, post-borrow HF >= 1.5, and rollback on failed forwarding. Reconcile repayment and liquidation with the correct debt-owning account; add adversarial fork tests using permitted IDs. Existing main branch borrow/forward are separate. Do not claim this step has been implemented by the read gate.
+3. Compile, run the new fork tests, independently audit the bounded atomic operation and lock, and reconcile real repayment and liquidation with the debt-owning account. Verify exact wallet and runtime before preparing any signature.
 4. Verify deployment receipts, bytecode, configuration, real collateral and delegation; run the preflight. Obtain explicit independent review and simulate the exact transaction with no artificially funded live account. Only then prepare a wallet signature for drawdown; initial deployment/approvals may require additional signatures.
 
 Official reference: https://aave.com/docs/aave-v3/guides/credit-delegation
 
-Status: HOLD. This PR sets up verification only; no live financing, deploy, approval, transfer or loan.
+Status: HOLD. This draft PR adds a source prototype and verification gates; no live financing, deploy, approval, transfer or loan.
