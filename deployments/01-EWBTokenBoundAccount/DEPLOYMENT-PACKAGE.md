@@ -28,8 +28,8 @@ or deployed.
 | `constructor-args.hex` | `0x` — constructor has no arguments (0 bytes) |
 | `deploy-data.hex` | Creation bytecode without `0x`; with empty constructor arguments this is the transaction `data`, 5,188 bytes |
 | `deployed-bytecode-reference.hex` | Compiled deployed runtime bytecode, 5,156 bytes |
-| `unsigned-tx-eip1559.hex` | Unsigned EIP-1559 transaction, 5,217 bytes (`0x02 || rlp([...])`) |
-| `unsigned-tx-legacy.hex` | Legacy signing alternative, 5,212 bytes (EIP-155, chainId 1) |
+| `unsigned-tx-eip1559.hex` | Unsigned EIP-1559 transaction, 5,216 bytes (`0x02 || rlp([...])`) |
+| `unsigned-tx-legacy.hex` | Legacy signing alternative, 5,211 bytes (EIP-155, chainId 1) |
 | `EWBTokenBoundAccount.abi.json` | ABI from the same compile |
 
 Hashes of decoded bytes (sha256):
@@ -122,7 +122,7 @@ changes every block: re-read it and the fee fields immediately before signing.
 | Max priority fee per gas | `2000000000` wei |
 | Data | `deploy-data.hex` (5,188 bytes) |
 | Access list | empty |
-| Unsigned serialized | `unsigned-tx-eip1559.hex` (5,217 bytes) |
+| Unsigned serialized | `unsigned-tx-eip1559.hex` (5,216 bytes) |
 | Signing hash | **`0xb12c4cfea76bf048dcf41386743e1f1b1dc19ccfabc15d2dfd0de275077c5a65`** |
 
 The signing hash is `keccak256` of the EIP-1559 unsigned serialized bytes

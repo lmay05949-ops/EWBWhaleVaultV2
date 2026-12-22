@@ -210,14 +210,14 @@
     "dataFile": "deploy-data.hex",
     "accessList": [],
     "unsignedSerializedFile": "unsigned-tx-eip1559.hex",
-    "unsignedSerializedBytes": 5217,
+    "unsignedSerializedBytes": 5216,
     "signingHash": "0xb12c4cfea76bf048dcf41386743e1f1b1dc19ccfabc15d2dfd0de275077c5a65",
     "signingHashInput": "keccak256 of the EIP-1559 unsigned serialized bytes (0x02 || rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas, gasLimit, to, value, data, accessList]))",
     "legacyAlternative": {
       "note": "only if the wallet signs legacy transactions; same nonce, gasLimit and data, with gasPrice = maxFeePerGas and EIP-155 chainId 1",
       "gasPriceWei": "2179991038",
       "unsignedSerializedFile": "unsigned-tx-legacy.hex",
-      "unsignedSerializedBytes": 5212,
+      "unsignedSerializedBytes": 5211,
       "signingHash": "0x50377294696608b8dfda3f06e78da42fe81e091f1d257308457d3204389bf49c",
       "signingHashInput": "keccak256 of the legacy unsigned serialized bytes (rlp([nonce, gasPrice, gasLimit, to, value, data, chainId, 0, 0]))"
     }
