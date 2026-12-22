@@ -83,12 +83,13 @@ contract EWBDeedAaveFacility is IFinalFacility, ReentrancyGuard {
         return this.onERC721Received.selector;
     }
 
-    /// @notice Nominal headroom only; collateral, delegation and lender consent
+    /// @notice Nominal next-loan ceiling only, zero while any loan is outstanding; collateral, delegation and lender consent
     /// may reduce available credit. Accrued interest counts against the cap.
     function nominalHeadroom() external view returns (uint256) {
         if (closed || !accepted || block.timestamp >= issuer.maturity() || defaultRef != bytes32(0)) return 0;
-        uint256 owed = liveDebt();
-        return owed >= CREDIT_LIMIT ? 0 : CREDIT_LIMIT - owed;
+        if (drawn && (trackedScaledDebt != 0 || liveDebt() != 0
+            || IFacilityVariableDebt(USDC_DEBT).scaledBalanceOf(delegator) != 0)) return 0;
+        return CREDIT_LIMIT;
     }
 
     function draw(uint256 amount) external nonReentrant {
@@ -127,8 +128,8 @@ contract EWBDeedAaveFacility is IFinalFacility, ReentrancyGuard {
         require(collateral > 0 && hf >= MIN_HF, "funded collateral required");
         require(debt.scaledBalanceOf(delegator) == trackedScaledDebt, "debt attribution changed");
         uint256 owed = debt.balanceOf(delegator);
-        if (trackedScaledDebt == 0) require(owed == 0 && totalDebt == 0, "existing debt");
-        require(owed <= CREDIT_LIMIT && amount <= CREDIT_LIMIT - owed, "credit limit");
+        require(trackedScaledDebt == 0 && owed == 0 && totalDebt == 0, "prior loan unsettled");
+        require(amount <= CREDIT_LIMIT, "credit limit");
         uint256 allowance = debt.borrowAllowance(delegator, address(this));
         require(allowance >= amount && allowance <= CREDIT_LIMIT, "bounded delegation required");
     }
@@ -161,7 +162,7 @@ contract EWBDeedAaveFacility is IFinalFacility, ReentrancyGuard {
         emit Repaid(paid);
     }
 
-    // A zero balance is not permanent closure: it merely permits a new draw
+    // A fully settled zero balance is not permanent closure: it merely permits a new sequential draw
     // during the term. Explicit closure returns certificate custody only;
     // the original 730-day escrow release policy still applies.
     function closeFacility() external nonReentrant {
