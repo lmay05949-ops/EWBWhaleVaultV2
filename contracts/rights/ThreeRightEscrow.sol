@@ -207,6 +207,26 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
         require(acct.state() == 0, "used account");
     }
 
+    enum RightCheck { Clear, OwnerUnavailable, WrongOwner, RecordUnavailable, AlreadyClaimed }
+    error RightBlocked(uint256 id, RightCheck reason);
+
+    /// Clear means readable and unclaimed only. The collection must still enforce the lock.
+    function checkRights() public view returns (RightCheck[3] memory checks) {
+        uint256[3] memory list = ids();
+        for (uint256 i; i < 3; ++i) checks[i] = _checkRight(list[i]);
+    }
+
+    function _checkRight(uint256 id) private view returns (RightCheck) {
+        (bool ok, bytes memory data) = address(COLLECTION).staticcall(abi.encodeCall(IParentOwner.ownerOf, (id)));
+        if (!ok || data.length != 32) return RightCheck.OwnerUnavailable;
+        if (abi.decode(data, (uint256)) != uint160(BALLET)) return RightCheck.WrongOwner;
+        (ok, data) = address(COLLECTION).staticcall(abi.encodeCall(IEnforcingCollection.encumbrance, (id)));
+        if (!ok || data.length != 96) return RightCheck.RecordUnavailable;
+        (uint256 issuer, uint256 claim, uint256 ledger) = abi.decode(data, (uint256, uint256, uint256));
+        if ((issuer | claim | ledger) != 0) return RightCheck.AlreadyClaimed;
+        return RightCheck.Clear;
+    }
+
     function lockAndMint(bytes32 digest) external nonReentrant {
         require(digest != 0, "missing deed");
         deedDigest = digest;
@@ -215,6 +235,10 @@ contract ThreeRightEscrow is ERC721, ReentrancyGuard, IAccountRestriction {
         (bool closed, uint256 due) = _status();
         require(!closed && due == 0, "facility not ready");
         uint256[3] memory list = ids();
+        RightCheck[3] memory checks = checkRights();
+        for (uint256 i; i < 3; ++i) {
+            if (checks[i] != RightCheck.Clear) revert RightBlocked(list[i], checks[i]);
+        }
         lockedAt = block.timestamp;
         expiresAt = lockedAt + TERM;
         for (uint256 i; i < 3; i++) {
