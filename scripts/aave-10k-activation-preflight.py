@@ -95,6 +95,12 @@ def main():
         raise ValueError("Lock expired")
     if addr_word(one(delegatee,"owner()")) != OWNER or addr_word(one(delegatee,"recipient()")) != OWNER:
         raise ValueError("Delegatee owner/recipient mismatch")
+    if addr_word(one(delegatee,"debtLock()")) != lock or addr_word(one(delegatee,"account()")) != account:
+        raise ValueError("Atomic delegatee lock/account mismatch")
+    if one(delegatee,"tokenId()") != token or one(delegatee,"drawn()") != 0:
+        raise ValueError("Token mismatch or lifetime draw already used")
+    if addr_word(one(account,"policy()")) != lock:
+        raise ValueError("Account policy mismatch")
     for getter, expected in (("POOL()",POOL),("USDC()",USDC),("USDC_DEBT()",DEBT)):
         if addr_word(one(delegatee,getter)) != expected:
             raise ValueError("Delegatee configuration mismatch: "+getter)
@@ -125,7 +131,7 @@ def main():
         "USDC_delegation": allowance >= DRAW,
         "health_after_at_least_1_5": hf_after >= MIN_HF,
         "health_before_at_least_1_5": health >= MIN_HF,
-        "delegatee_cap": outstanding + DRAW <= cap,
+        "delegatee_cap": outstanding == 0 and cap == DRAW,
         "zero_forwarding_reserve": one(delegatee,"repaymentReserve()") == 0,
         "reserve_active_borrowable_not_paused_or_frozen": reserve_ok,
     }
@@ -134,7 +140,7 @@ def main():
          "projected_health_factor_1e18":hf_after,"checks":checks},indent=2))
     if not all(checks.values()):
         raise ValueError("One or more funding gates failed")
-    print("READ GATES PASS; HOLD until verified runtime, lien/deed acceptance, final fork simulation and atomic borrow-forward implementation are confirmed.")
+    print("READ GATES PASS; HOLD until verified runtime, lien/deed acceptance, final fork simulation and independent review of the atomic implementation are confirmed.")
     return 0
 
 if __name__ == "__main__":
