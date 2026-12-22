@@ -117,6 +117,31 @@ for TARGET in "$MINTING" "$LEGACY_GATEWAY" "$V2_CALLBACK" "$DELTA"; do
 done
 echo "Candidate record is a balance and allowance read only; no consent, position acceptance, or facility address is proven."
 
+# Revenue Router ABI supplied by owner. Ledger totals and estimates are not cash or Aave collateral.
+ROUTER=0xC810418CFB38E4b6cfE7Cc0ACb1bb4d0CF318c80
+echo "Revenue Router read-only checks: $ROUTER"
+for SIG in 'owner()(address)' 'BALLET_WALLET()(address)' 'SPV_TREASURY()(address)' 'EWB_CONTRACT()(address)' 'TBA_REGISTRY()(address)' 'deltaVault()(address)' 'mintingVault()(address)' 'paused()(bool)' 'getIncomeHistoryCount()(uint256)' 'getTotalIncome()(uint256,uint256,uint256,uint256)' 'getAnnualEstimates()(uint256,uint256,uint256,uint256)' 'estimatedAnnualPrivatePool()(uint256)'; do
+  echo "$SIG:"
+  cast call "$ROUTER" "$SIG" --block "$BLOCK" --rpc-url "$RPC" 2>/dev/null || echo "Unavailable or reverted"
+done
+for STREAM in 0 1 2 3 4; do
+  echo "Router stream $STREAM totalReceived / totalDistributed (raw ledger units):"
+  cast call "$ROUTER" 'totalReceived(uint8)(uint256)' "$STREAM" --block "$BLOCK" --rpc-url "$RPC" 2>/dev/null || echo "Unavailable"
+  cast call "$ROUTER" 'totalDistributed(uint8)(uint256)' "$STREAM" --block "$BLOCK" --rpc-url "$RPC" 2>/dev/null || echo "Unavailable"
+done
+for ID in 9332 9246 8949; do
+  echo "Router tokenTBA and split for $ID:"
+  cast call "$ROUTER" 'tokenTBA(uint256)(address)' "$ID" --block "$BLOCK" --rpc-url "$RPC" 2>/dev/null || echo "Unavailable"
+  cast call "$ROUTER" 'tbaSplitBps(uint256)(uint256)' "$ID" --block "$BLOCK" --rpc-url "$RPC" 2>/dev/null || echo "Unavailable"
+done
+echo "Actual Router ETH balance (wei):"
+cast balance "$ROUTER" --block "$BLOCK" --rpc-url "$RPC" || echo "Unavailable"
+for TOKEN in "$WETH" "$WSTETH" "$USDC" 0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84; do
+  echo "Actual Router ERC20 balance $TOKEN:"
+  cast call "$TOKEN" 'balanceOf(address)(uint256)' "$ROUTER" --block "$BLOCK" --rpc-url "$RPC" 2>/dev/null || echo "Unavailable"
+done
+echo "Router history/estimates may use mixed assets; no inferred dollar value, future yield or liquidity."
+
 FUNDER="${EWB_FUNDER:-}"
 FACILITY="${EWB_FACILITY:-}"
 if [[ -z "$FUNDER" || -z "$FACILITY" ]]; then
