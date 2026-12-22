@@ -499,6 +499,16 @@ contract FreshLockForkTest {
         );
         require(lockId == beforeCount + 1, "unexpected lock id");
 
+        _checkCloneHardLock(vault, lockId, ids, expiresAt, beforeTotal);
+    }
+
+    function _checkCloneHardLock(
+        IOldVault vault,
+        uint256 lockId,
+        uint256[3] memory ids,
+        uint256 expiresAt,
+        uint256 beforeTotal
+    ) private {
         (uint256[] memory gotIds, uint256 faceETH, , uint256 lockedAt, uint256 gotExpiry, bool active, string memory purpose) =
             vault.getLock(lockId);
         require(gotIds.length == 3 && gotIds[0] == ids[0] && gotIds[1] == ids[1] && gotIds[2] == ids[2], "lock ids");
