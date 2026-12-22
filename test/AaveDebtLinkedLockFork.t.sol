@@ -9,6 +9,7 @@ interface VmAaveDebtLock {
     function deal(address who, uint256 balance) external;
     function warp(uint256 timestamp) external;
     function expectRevert(bytes4 selector) external;
+    function expectPartialRevert(bytes4 selector) external;
     function envOr(string calldata name, string calldata defaultValue)
         external
         returns (string memory);
@@ -92,6 +93,8 @@ contract AaveDebtLinkedLockForkTest {
     uint256 private constant TOKEN_ID = 636;
     uint256 private constant COLLATERAL = 30 ether;
     uint256 private constant ONE_USDC = 1e6;
+
+    event Debug(string key, uint256 value);
 
     struct Setup {
         EWBAaveDebtLinkedLock lock;
@@ -220,7 +223,7 @@ contract AaveDebtLinkedLockForkTest {
 
         uint256 debt = s.lock.debtOf(s.account);
         vm.prank(OWNER);
-        vm.expectRevert(EWBAaveDebtLinkedLock.DebtOutstanding.selector);
+        vm.expectPartialRevert(EWBAaveDebtLinkedLock.DebtOutstanding.selector);
         s.lock.release(TOKEN_ID);
 
         _fundDelegatee(s, debt);
@@ -251,7 +254,7 @@ contract AaveDebtLinkedLockForkTest {
         require(!s.lock.canRelease(TOKEN_ID), "can release before term");
 
         vm.prank(OWNER);
-        vm.expectRevert(EWBAaveDebtLinkedLock.LockNotExpired.selector);
+        vm.expectPartialRevert(EWBAaveDebtLinkedLock.LockNotExpired.selector);
         s.lock.release(TOKEN_ID);
 
         vm.warp(block.timestamp + 365 days);
@@ -284,6 +287,15 @@ contract AaveDebtLinkedLockForkTest {
         uint256 repaid = debtBefore - debtAfter;
         uint256 principalPaid = repaid > interest ? repaid - interest : 0;
         uint256 expected = trackedBefore - principalPaid;
+        emit Debug("debtBefore", debtBefore);
+        emit Debug("trackedBefore", trackedBefore);
+        emit Debug("interest", interest);
+        emit Debug("debtAfter", debtAfter);
+        emit Debug("repaid", repaid);
+        emit Debug("principalPaid", principalPaid);
+        emit Debug("expected", expected);
+        emit Debug("outstanding", s.delegatee.outstanding(s.account));
+        emit Debug("totalOutstanding", s.delegatee.totalOutstanding());
         require(s.delegatee.outstanding(s.account) == expected, "principal accounting");
         require(s.delegatee.totalOutstanding() == expected, "total accounting");
     }

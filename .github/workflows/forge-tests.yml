@@ -73,3 +73,13 @@ jobs:
             -vvvv
         env:
           FORK_RPC_URL: https://ethereum-rpc.publicnode.com
+      - name: Aave partial repayment accounting trace
+        run: |
+          export FORK_BLOCK_NUMBER=26685509
+          forge test \
+            --fork-url https://ethereum-rpc.publicnode.com \
+            --match-contract AaveDebtLinkedLockForkTest \
+            --match-test testForkPartialRepaymentAfter30Days \
+            -vvvv
+        env:
+          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
