@@ -95,3 +95,107 @@ contract EWBDeedAaveFacilityTest {
         require(deed.active());
     }
 }
+
+
+// Deterministic LOCAL test fixtures only. They are not Aave bytecode and do not
+// establish real collateral, reserve liquidity, collection hooks or solvency.
+contract LocalUSDCForRevolver {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+    function mint(address to, uint256 amount) external { balanceOf[to] += amount; }
+    function approve(address to, uint256 amount) external returns (bool) {
+        allowance[msg.sender][to] = amount; return true;
+    }
+    function transfer(address to, uint256 amount) external returns (bool) {
+        balanceOf[msg.sender] -= amount; balanceOf[to] += amount; return true;
+    }
+    function transferFrom(address from, address to, uint256 amount) external returns (bool) {
+        allowance[from][msg.sender] -= amount;
+        balanceOf[from] -= amount; balanceOf[to] += amount; return true;
+    }
+}
+contract LocalDebtForRevolver {
+    mapping(address => uint256) public scaledBalanceOf;
+    mapping(address => mapping(address => uint256)) public borrowAllowance;
+    function balanceOf(address user) external view returns (uint256) { return scaledBalanceOf[user]; }
+    function approveDelegation(address to, uint256 amount) external { borrowAllowance[msg.sender][to] = amount; }
+    function borrow(address from, address caller, uint256 amount) external {
+        borrowAllowance[from][caller] -= amount; scaledBalanceOf[from] += amount;
+    }
+    function repay(address user, uint256 amount) external { scaledBalanceOf[user] -= amount; }
+}
+contract LocalPoolForRevolver {
+    LocalUSDCForRevolver constant TOKEN = LocalUSDCForRevolver(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48);
+    LocalDebtForRevolver constant DEBT = LocalDebtForRevolver(0x72E95b8931767C79bA4EeE721354d6E99a61D004);
+    function getUserAccountData(address user) external view returns (uint256,uint256,uint256,uint256,uint256,uint256) {
+        uint256 debt = DEBT.scaledBalanceOf(user);
+        return (1000000e8,debt*100,1000000e8,8400,8100,2e18);
+    }
+    function borrow(address asset,uint256 amount,uint256 mode,uint16,address user) external {
+        require(asset == address(TOKEN) && mode == 2);
+        DEBT.borrow(user,msg.sender,amount); TOKEN.mint(msg.sender, amount);
+    }
+    function repay(address asset,uint256 amount,uint256 mode,address user) external returns (uint256) {
+        require(asset == address(TOKEN) && mode == 2);
+        require(TOKEN.transferFrom(msg.sender,address(this),amount));
+        DEBT.repay(user,amount); return amount;
+    }
+}
+contract LocalRevolverAccountingTest is EWBDeedAaveFacilityTest {
+    function testRevolverPartialRepaymentRestoresHeadroomNotDelegation() public {
+        vm.etch(facility.USDC(),address(new LocalUSDCForRevolver()).code);
+        vm.etch(facility.USDC_DEBT(),address(new LocalDebtForRevolver()).code);
+        vm.etch(facility.POOL(),address(new LocalPoolForRevolver()).code);
+        LocalUSDCForRevolver usdc = LocalUSDCForRevolver(facility.USDC());
+        LocalDebtForRevolver debt = LocalDebtForRevolver(facility.USDC_DEBT());
+        vm.prank(FUNDER);
+        facility.acceptFunding();
+        vm.prank(BALLET);
+        deed.safeTransferFrom(BALLET,address(facility),1);
+        vm.prank(FUNDER);
+        debt.approveDelegation(address(facility),10_000e6);
+        vm.prank(BALLET);
+        facility.draw(10_000e6);
+        require(facility.liveDebt() == 10_000e6 && facility.nominalHeadroom() == 390_000e6);
+        require(usdc.balanceOf(BALLET) == 10_000e6 && facility.drawCount() == 1);
+        vm.expectRevert(abi.encodeWithSignature("Error(string)","credit limit"));
+        vm.prank(BALLET);
+        facility.draw(390_001e6);
+        vm.prank(BALLET);
+        usdc.approve(address(facility),5_000e6);
+        vm.prank(BALLET);
+        facility.repay(5_000e6);
+        require(facility.liveDebt() == 5_000e6 && facility.nominalHeadroom() == 395_000e6);
+        vm.expectRevert(abi.encodeWithSignature("Error(string)","bounded delegation required"));
+        vm.prank(BALLET);
+        facility.draw(5_000e6);
+        vm.prank(FUNDER);
+        debt.approveDelegation(address(facility),5_000e6);
+        vm.prank(BALLET);
+        facility.draw(5_000e6);
+        require(facility.cumulativeDrawn() == 15_000e6 && facility.liveDebt() == 10_000e6);
+        vm.expectRevert(abi.encodeWithSignature("Error(string)","unsettled"));
+        vm.prank(BALLET);
+        facility.closeFacility();
+        vm.prank(BALLET);
+        usdc.approve(address(facility),10_000e6);
+        vm.prank(BALLET);
+        facility.repay(10_000e6);
+        require(facility.liveDebt() == 0 && facility.nominalHeadroom() == 400_000e6);
+        require(!facility.closed() && deed.ownerOf(1) == address(facility) && deed.active());
+        vm.prank(FUNDER);
+        debt.approveDelegation(address(facility),1_000e6);
+        vm.prank(BALLET);
+        facility.draw(1_000e6);
+        vm.prank(BALLET);
+        usdc.approve(address(facility),1_000e6);
+        vm.prank(BALLET);
+        facility.repay(1_000e6);
+        vm.prank(BALLET);
+        facility.closeFacility();
+        require(facility.closed() && facility.nominalHeadroom() == 0 && deed.ownerOf(1) == BALLET && deed.active());
+        vm.expectRevert(abi.encodeWithSignature("Error(string)","draw unavailable"));
+        vm.prank(BALLET);
+        facility.draw(1_000e6);
+    }
+}
