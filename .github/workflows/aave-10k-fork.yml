@@ -1,0 +1,30 @@
+name: Aave 10K USDC Fork Validation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  aave-fork:
+    runs-on: ubuntu-latest
+    env:
+      FORK_RPC_URL: ${{ secrets.FORK_RPC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Validate Ethereum RPC
+        run: |
+          test -n "$FORK_RPC_URL"
+          test "$(cast chain-id --rpc-url "$FORK_RPC_URL")" = "1"
+          cast block latest --rpc-url "$FORK_RPC_URL"
+          cast block 26685509 --rpc-url "$FORK_RPC_URL"
+      - name: Run Aave fork test
+        run: |
+          export FORK_BLOCK_NUMBER=26685509
+          forge test \
+            --fork-url "$FORK_RPC_URL" \
+            --match-contract EWBDrawdownDelegateeForkTest \
+            --match-test testForkDelegateeFullBorrowForwardRepayCycle \
+            -vvvv
