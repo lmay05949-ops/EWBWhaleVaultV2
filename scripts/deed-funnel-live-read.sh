@@ -67,6 +67,31 @@ echo "Legacy configured face calculation (not reserve collateral):"
 cast call "$LEGACY_WHALE" 'calculateFaceValue(uint256[])(uint256,uint256)' '[9332,9246,8949]' --block "$BLOCK" --rpc-url "$RPC" || fail=1
 echo "Legacy path is self-borrowing (onBehalfOf=minting vault per verified source), not the third-party delegated facility. No WETH transfer to the legacy vault and no borrow call."
 
+# User-provided public candidate address. Its ownership and consent are NOT inferred.
+CANDIDATE_FUNDER=0x2D680db489086a45b2958CaE5BA19E4CF1d93042
+WETH=0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2
+WSTETH=0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0
+USDC=0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48
+echo "User-supplied candidate (authority not verified): $CANDIDATE_FUNDER"
+echo "Candidate deployed code length (hex characters):"
+CODE=$(cast code "$CANDIDATE_FUNDER" --block "$BLOCK" --rpc-url "$RPC")
+echo "${#CODE}"
+echo "Candidate native ETH balance (wei):"
+cast balance "$CANDIDATE_FUNDER" --block "$BLOCK" --rpc-url "$RPC" || fail=1
+for TOKEN in "$WETH" "$WSTETH" "$USDC"; do
+  echo "Candidate ERC20 balance $TOKEN:"
+  cast call "$TOKEN" 'balanceOf(address)(uint256)' "$CANDIDATE_FUNDER" --block "$BLOCK" --rpc-url "$RPC" || fail=1
+done
+echo "Candidate Aave getUserAccountData (collateral,debt,available,threshold,LTV,HF):"
+cast call "$POOL" 'getUserAccountData(address)(uint256,uint256,uint256,uint256,uint256,uint256)' "$CANDIDATE_FUNDER" --block "$BLOCK" --rpc-url "$RPC" || fail=1
+echo "Candidate Aave USDC variable debt:"
+cast call "$DEBT" 'balanceOf(address)(uint256)' "$CANDIDATE_FUNDER" --block "$BLOCK" --rpc-url "$RPC" || fail=1
+for TARGET in "$MINTING" "$LEGACY_GATEWAY" "$V2_CALLBACK" "$DELTA"; do
+  echo "Candidate USDC borrowAllowance -> $TARGET:"
+  cast call "$DEBT" 'borrowAllowance(address,address)(uint256)' "$CANDIDATE_FUNDER" "$TARGET" --block "$BLOCK" --rpc-url "$RPC" || fail=1
+done
+echo "Candidate record is a balance and allowance read only; no consent, position acceptance, or facility address is proven."
+
 FUNDER="${EWB_FUNDER:-}"
 FACILITY="${EWB_FACILITY:-}"
 if [[ -z "$FUNDER" || -z "$FACILITY" ]]; then
