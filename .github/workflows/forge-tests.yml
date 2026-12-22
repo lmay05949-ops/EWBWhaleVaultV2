@@ -54,3 +54,13 @@ jobs:
       - name: Expiry enforcement and bridge failure tests
         run: |
           forge test --match-test "testPurposeAndExpiry|testUnlockRefusedWhileDebtOutstanding|testBridgeFailuresAreSurfacedNotSwallowed" -vvv
+      - name: Aave delegated 10K draw fork trace
+        run: |
+          export FORK_BLOCK_NUMBER=26685509
+          forge test \
+            --fork-url https://ethereum-rpc.publicnode.com \
+            --match-contract EWBDrawdownDelegateeForkTest \
+            --match-test testForkDelegateeFullBorrowForwardRepayCycle \
+            -vvvv
+        env:
+          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
