@@ -1,0 +1,49 @@
+name: Deed funnel — local and read-only gates
+on:
+  push:
+    paths:
+      - 'contracts/rights/**'
+      - 'test/EWBDeedAaveFacility.t.sol'
+      - 'scripts/deed-funnel-*.sh'
+      - '.github/workflows/deed-funnel-test.yml'
+  workflow_dispatch:
+jobs:
+  local-sequential:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Sequential loan accounting and deed-custody fixtures
+        run: forge test --match-path test/EWBDeedAaveFacility.t.sol -vvv
+  real-collection-and-aave-leg:
+    runs-on: ubuntu-latest
+    env:
+      FORK_RPC_URL: https://ethereum-rpc.publicnode.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Pin upstream Mainnet block
+        run: |
+          BN=$(cast block-number --rpc-url "$FORK_RPC_URL")
+          echo "FORK_BLOCK_NUMBER=$((BN - 10))" >> "$GITHUB_ENV"
+      - name: Read real collection and Aave accounts without signing
+        id: live
+        continue-on-error: true
+        run: bash scripts/deed-funnel-live-read.sh
+      - name: Real Aave protocol leg on disposable local fork only
+        run: bash scripts/deed-funnel-aave-local-fork.sh
+      - name: Report real funnel HOLD
+        if: always() && steps.live.outcome == 'failure'
+        run: |
+          echo "Mainnet gate HOLD. A local fork pass is not actual deed activation or live financing."
+          exit 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-anvil-funnel-log
+          path: anvil-deed-funnel.log
+          if-no-files-found: ignore
