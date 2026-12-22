@@ -9,6 +9,8 @@ COLLECTION=0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4
 POOL=0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2
 DEBT=0x72E95b8931767C79bA4EeE721354d6E99a61D004
 DELTA=0x173ee583c3263fBe41ac08B25484E9798102C12D
+MINTING=0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D
+LEGACY_WHALE=0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529
 if [[ "$(cast chain-id --rpc-url "$RPC")" != 1 ]]; then echo "HOLD: wrong chain"; exit 2; fi
 echo "Pinned Mainnet read block: $BLOCK"
 fail=0
@@ -22,10 +24,33 @@ for ID in 9332 9246 8949; do
     echo "Read response alone does not verify live enforcement semantics"
   else echo "HOLD: collection encumbrance hook unavailable or reverted for $ID"; fail=1; fi
 done
-for ACCOUNT in "$OWNER" "$DELTA"; do
+for ACCOUNT in "$OWNER" "$DELTA" "$MINTING"; do
   echo "Aave accountData (collateral, debt, available, threshold, LTV, HF) $ACCOUNT"
   cast call "$POOL" 'getUserAccountData(address)(uint256,uint256,uint256,uint256,uint256,uint256)' "$ACCOUNT" --block "$BLOCK" --rpc-url "$RPC" || fail=1
 done
+echo "Verified legacy Minting Rights Vault ABI reads: $MINTING"
+for SIG in 'owner()(address)' 'BALLET_WALLET()(address)' 'whaleVault()(address)' 'deltaVault()(address)' 'AAVE_V3_POOL()(address)' 'paused()(bool)' 'creditCount()(uint256)' 'totalBorrowed()(uint256)' 'totalRepaid()(uint256)' 'getAavePosition()(uint256,uint256,uint256,uint256)' 'vaultStats()(uint256,uint256,uint256,uint256)'; do
+  echo "$SIG"
+  cast call "$MINTING" "$SIG" --block "$BLOCK" --rpc-url "$RPC" || fail=1
+done
+echo "Legacy WhaleVault lockCount:"
+cast call "$LEGACY_WHALE" 'lockCount()(uint256)' --block "$BLOCK" --rpc-url "$RPC" || fail=1
+for ID in 9332 9246 8949; do
+  echo "Legacy lock check for right $ID:"
+  if LOCKED=$(cast call "$LEGACY_WHALE" 'isMintingRightLocked(uint256)(bool)' "$ID" --block "$BLOCK" --rpc-url "$RPC"); then
+    echo "isMintingRightLocked: $LOCKED"
+    if [[ "$LOCKED" != true ]]; then echo "HOLD: right is not locked in this legacy vault"; fail=1; fi
+  else echo "HOLD: legacy lock read failed"; fail=1; fi
+  if LOCK=$(cast call "$LEGACY_WHALE" 'tokenIdToLockId(uint256)(uint256)' "$ID" --block "$BLOCK" --rpc-url "$RPC"); then
+    echo "tokenIdToLockId: $LOCK"
+    if [[ "$LOCK" != 0 ]]; then
+      echo "lockToCredit:"
+      cast call "$MINTING" 'lockToCredit(uint256)(uint256)' "$LOCK" --block "$BLOCK" --rpc-url "$RPC" || fail=1
+    fi
+  else echo "HOLD: legacy lock mapping read failed"; fail=1; fi
+done
+echo "Legacy path is self-borrowing (onBehalfOf=minting vault per verified source), not the third-party delegated facility. No WETH transfer to the legacy vault and no borrow call."
+
 FUNDER="${EWB_FUNDER:-}"
 FACILITY="${EWB_FACILITY:-}"
 if [[ -z "$FUNDER" || -z "$FACILITY" ]]; then
