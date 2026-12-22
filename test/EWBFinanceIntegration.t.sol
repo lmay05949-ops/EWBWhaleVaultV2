@@ -450,6 +450,7 @@ contract EWBFinanceIntegrationTest {
         uint256 loan1 = bridge.finance(right1, BORROWER, 5_000e6);
         uint256 loan2 = bridge.finance(right2, BORROWER, 100_000e6);
         require(loan1 == 1 && loan2 == 2, "separate loans");
+        vm.warp(EXPIRY + 1);
 
         // The unfinanced right unlocks freely.
         vm.prank(OWNER);

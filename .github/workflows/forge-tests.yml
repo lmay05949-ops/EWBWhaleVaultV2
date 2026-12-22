@@ -16,7 +16,7 @@ jobs:
         run: forge build
       - name: Bytecode hashes
         run: |
-          for c in contracts/EWBTokenBoundAccount.sol:EWBTokenBoundAccount contracts/EWBDrawdownDelegatee.sol:EWBDrawdownDelegatee contracts/EWBRingFence6551.sol:EWBRingFence6551 contracts/AtomicErc6551Token.sol:AtomicErc6551Token contracts/SelectiveLayerPull.sol:SelectiveLayerPull contracts/CircleMintSettlementGate.sol:CircleMintSettlementGate contracts/UsdcEscrowLeg.sol:UsdcEscrowLeg contracts/ForkUsdcGorilla.sol:ForkUsdcGorilla contracts/SettlementGatewayAdapter.sol:SettlementGatewayAdapter; do
+          for c in contracts/EWBTokenBoundAccount.sol:EWBTokenBoundAccount contracts/EWBFloorOracleFresh.sol:EWBFloorOracleFresh contracts/EWBWhaleVaultFresh.sol:EWBWhaleVaultFresh contracts/EWBCollectiveLockGate.sol:EWBCollectiveLockGate contracts/EWBCollectiveAtomicToken.sol:EWBCollectiveAtomicToken contracts/EWBDrawdownDelegatee.sol:EWBDrawdownDelegatee contracts/EWBRingFence6551.sol:EWBRingFence6551 contracts/AtomicErc6551Token.sol:AtomicErc6551Token contracts/SelectiveLayerPull.sol:SelectiveLayerPull contracts/CircleMintSettlementGate.sol:CircleMintSettlementGate contracts/UsdcEscrowLeg.sol:UsdcEscrowLeg contracts/ForkUsdcGorilla.sol:ForkUsdcGorilla contracts/SettlementGatewayAdapter.sol:SettlementGatewayAdapter; do
             echo -n "$c "
             forge inspect "$c" bytecode | tr -d '\n' | sha256sum | awk '{print $1}'
           done
@@ -34,3 +34,23 @@ jobs:
           forge test --match-contract SelectiveLayerPullForkTest -vvv
         env:
           FORK_RPC_URL: https://ethereum-rpc.publicnode.com
+
+
+  targeted-fork:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Build
+        run: forge build
+      - name: Collective gate and escrow integration
+        run: forge test --match-contract CollectiveIntegrationTest -vvv
+      - name: Fresh collective lock fork suite
+        run: forge test --match-contract FreshLockForkTest -vvv
+        env:
+          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
+      - name: Expiry enforcement and bridge failure tests
+        run: |
+          forge test --match-test "testPurposeAndExpiry|testUnlockRefusedWhileDebtOutstanding|testBridgeFailuresAreSurfacedNotSwallowed" -vvv

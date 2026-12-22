@@ -760,10 +760,19 @@ contract ThreeRightsRemediationTest {
         vm.expectRevert(EWBWhaleVaultFresh.ExpiryInPast.selector);
         vault.lockMintingRights(ids, "expiry at now", NOW);
 
-        // expiresAt == 0 is recorded as an indefinite lock, not silently lost.
-        uint256 indefinite = _lockOneAt(1070, 0);
-        (, , , , uint256 expiresAt,,) = vault.getLock(indefinite);
-        require(expiresAt == 0, "indefinite expiry not recorded");
+        // expiresAt == 0 defaults to the 730-day collective term, not an indefinite lock.
+        uint256 defaulted = _lockOneAt(1070, 0);
+        (, , , , uint256 expiresAt,,) = vault.getLock(defaulted);
+        require(expiresAt == block.timestamp + 730 days, "zero expiry did not default to 730 days");
+
+        // Expiry enforcement: unlock is refused before expiresAt and allowed after it.
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.LockNotExpired.selector);
+        vault.unlockMintingRights(defaulted);
+        vm.warp(expiresAt);
+        vm.prank(OWNER);
+        vault.unlockMintingRights(defaulted);
+        require(!vault.isMintingRightLocked(1070), "token still locked after expiry");
     }
 
     function testLocksAreOwnerOnlyAndPauseBlocksNewOnes() public {
@@ -972,6 +981,7 @@ contract ThreeRightsRemediationTest {
     function testUnlockRefusedWhileDebtOutstanding() public {
         _prepare(1120, 1);
         uint256 lockId = _lockOne(1120, "22 ETH right");
+        vm.warp(EXPIRY + 1);
 
         bridge.setDeployed(lockId, 5 ether);
         vm.prank(OWNER);
@@ -1008,6 +1018,7 @@ contract ThreeRightsRemediationTest {
 
         bridge.setFailures(false, true, false, false);
         uint256 lockId = _lockOne(1130, "onLock ok, onUnlock failure");
+        vm.warp(EXPIRY + 1);
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultFresh.CreditBridgeCallFailed.selector);
         vault.unlockMintingRights(lockId);
