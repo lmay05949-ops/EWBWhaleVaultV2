@@ -17,6 +17,7 @@ interface VmFork {
     function createSelectFork(string calldata urlOrAlias, uint256 blockNumber)
         external
         returns (uint256);
+    function setEvmVersion(string calldata evm) external;
     function getBlockNumber() external returns (uint256);
 }
 
@@ -80,6 +81,10 @@ contract EWBDrawdownDelegateeForkTest {
         uint256 forkBlock = vm.envOr("FORK_BLOCK_NUMBER", uint256(0));
         if (forkBlock > 0) vm.createSelectFork(rpc, forkBlock);
         else vm.createSelectFork(rpc);
+        // Aave's deployed Pool implementation uses Shanghai PUSH0 and Cancun
+        // TLOAD/TSTORE/MCOPY. Keep the Paris compiler target for this repo,
+        // but execute the fork with the post-Cancun opcode set.
+        vm.setEvmVersion("cancun");
     }
 
     function _setupAccountWithWeth(uint256 ethAmount)
