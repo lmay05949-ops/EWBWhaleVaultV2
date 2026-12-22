@@ -119,6 +119,9 @@ contract EWBDeedAaveFacility is IFinalFacility, ReentrancyGuard {
         require(token.balanceOf(address(this)) == start + amount, "borrow receipt");
         require(token.transfer(BALLET, amount), "payout");
         require(token.balanceOf(BALLET) == holderStart + amount && token.balanceOf(address(this)) == start, "payout delta");
+        // A normal draw must leave the underlying deed rights owned by Ballet and still encumbered.
+        // Only the separate facility certificate is kept in EWB custody; no deed NFT is sent to Aave.
+        require(issuer.ownerOf(CERT) == address(this) && issuer.rightsEnforcementVerified(), "deed changed during draw");
         emit Drawn(delegator, BALLET, amount);
     }
 
