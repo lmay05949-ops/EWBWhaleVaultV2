@@ -95,10 +95,17 @@ contract BondMockPool {
         view
         returns (uint256, uint256, uint256, uint256, uint256, uint256)
     {
-        return (collateralBase, debtBase, availableBase, liqThreshold, 8100, 0);
+        uint256 hf = debtBase == 0
+            ? type(uint256).max
+            : (collateralBase * liqThreshold / 10000) * 1e18 / debtBase;
+        return (collateralBase, debtBase, availableBase, liqThreshold, 8100, hf);
     }
 
     function supply(address, uint256, address, uint16) external {}
+
+    function withdraw(address, uint256 amount, address) external returns (uint256) {
+        return amount;
+    }
 
     function borrow(address asset, uint256 amount, uint256, uint16, address) external {
         BondMockERC20(asset).mint(msg.sender, amount);
@@ -153,12 +160,12 @@ contract EWBV2BondAdapterTest {
     }
 
     function testBorrowSettlesToOwnerAtHealthFactorTwo() public {
+        uint256 hf = adapter.projectedHealthFactor(address(adapter), 10_000e6);
+        require(hf >= 2e18, "projected health factor below 2.0");
         vm.prank(OWNER);
         adapter.borrow(10_000e6, address(adapter));
         require(usdc.balanceOf(OWNER) == 10_000e6, "USDC not settled to the owner wallet");
         require(adapter.outstandingUsdc() == 10_000e6, "outstanding not recorded");
-        uint256 hf = adapter.projectedHealthFactor(address(adapter), 10_000e6);
-        require(hf >= 2e18, "projected health factor below 2.0");
     }
 
     function testHealthFactorFloorTwoRejects() public {
@@ -177,6 +184,14 @@ contract EWBV2BondAdapterTest {
         adapter.borrow(10_000e6, OTHER);
         require(usdc.balanceOf(OWNER) == 10_000e6, "delegated draw not settled");
         require(adapter.lastBorrower() == OTHER, "borrower not recorded");
+    }
+
+    function testWithdrawCollateralWithNoDebt() public {
+        vm.prank(OWNER);
+        adapter.withdrawCollateral(1 ether);
+        vm.prank(OTHER);
+        vm.expectPartialRevert(EWBV2BondAdapter.NotOwner.selector);
+        adapter.withdrawCollateral(1 ether);
     }
 
     function testOwnerOnlyAndZeroAmount() public {

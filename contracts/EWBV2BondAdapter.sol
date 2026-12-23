@@ -31,6 +31,7 @@ interface IERC20Bond {
 
 interface IPoolBond {
     function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode) external;
+    function withdraw(address asset, uint256 amount, address to) external returns (uint256);
     function borrow(address asset, uint256 amount, uint256 rateMode, uint16 referralCode, address onBehalfOf) external;
     function repay(address asset, uint256 amount, uint256 rateMode, address onBehalfOf)
         external
@@ -75,6 +76,9 @@ contract EWBV2BondAdapter {
     uint256 public outstandingUsdc;
     bool public defaulted;
     address public lastBorrower;
+    mapping(address => uint256) public outstandingByBorrower;
+
+    event CollateralWithdrawn(uint256 amountWeth);
 
     event CollateralSupplied(uint256 amountWeth);
     event Borrowed(
@@ -107,7 +111,7 @@ contract EWBV2BondAdapter {
     /// @param vault_ the V2 vault that holds lock ID 2 (0x7B9f…9A08)
     /// @param settlement_ the USDC settlement address (0xc82A…46cf)
     constructor(address vault_, address settlement_) {
-        if (vault_ == address(0) || settlement_ == address(0)) revert NotConfigured();
+        if (vault_ == address(0) || settlement_ != OWNER) revert NotConfigured();
         vault = vault_;
         settlement = settlement_;
     }
@@ -122,6 +126,9 @@ contract EWBV2BondAdapter {
         bool active;
         (ids, faceEth,, lockedAt,, active,) = IV2VaultBond(vault).getLock(LOCK_ID);
         if (lockedAt == 0 || !active || ids.length != 2) return (false, faceEth);
+        bool pair = (ids[0] == TOKEN_A && ids[1] == TOKEN_B)
+            || (ids[0] == TOKEN_B && ids[1] == TOKEN_A);
+        if (!pair) return (false, faceEth);
         for (uint256 i = 0; i < ids.length; i++) {
             uint256 id = ids[i];
             if (id != TOKEN_A && id != TOKEN_B) return (false, faceEth);
@@ -188,19 +195,34 @@ contract EWBV2BondAdapter {
         if (!IERC20Bond(USDC).transfer(settlement, amountUsdc)) revert TransferFailed();
         totalBorrowedUsdc += amountUsdc;
         outstandingUsdc += amountUsdc;
+        outstandingByBorrower[onBehalfOf] += amountUsdc;
         lastBorrower = onBehalfOf;
         emit Borrowed(amountUsdc, onBehalfOf, 630 ether, hf);
     }
 
-    /// @notice Repay from USDC this adapter holds, on the borrower account.
+    /// @notice Withdraw supplied WETH, subject to the 2.0 health floor: the
+    ///         withdraw reverts if the post-withdraw health factor is below it.
+    function withdrawCollateral(uint256 amountWeth) external onlyOwner {
+        if (amountWeth == 0) revert ZeroAmount();
+        IPoolBond(POOL).withdraw(WETH, amountWeth, address(this));
+        (,,,,, uint256 hf) = IPoolBond(POOL).getUserAccountData(address(this));
+        if (hf < MIN_HEALTH_FACTOR) revert HealthFactorTooLow(hf);
+        emit CollateralWithdrawn(amountWeth);
+    }
+
+    /// @notice Repay from USDC this adapter holds, on the borrower account;
+    ///         the actual amount Aave returns is what the books reduce by.
     function repay(uint256 amountUsdc, address onBehalfOf) external onlyOwner {
         if (outstandingUsdc == 0) revert NothingOutstanding();
         uint256 amount = amountUsdc > outstandingUsdc ? outstandingUsdc : amountUsdc;
         if (IERC20Bond(USDC).balanceOf(address(this)) < amount) revert CapacityExceeded(amount, 0);
         IERC20Bond(USDC).approve(POOL, amount);
-        IPoolBond(POOL).repay(USDC, amount, 2, onBehalfOf);
-        outstandingUsdc -= amount;
-        emit Repaid(amount, outstandingUsdc);
+        uint256 paid = IPoolBond(POOL).repay(USDC, amount, 2, onBehalfOf);
+        if (paid > outstandingUsdc) paid = outstandingUsdc;
+        outstandingUsdc -= paid;
+        uint256 b = outstandingByBorrower[onBehalfOf];
+        outstandingByBorrower[onBehalfOf] = b > paid ? b - paid : 0;
+        emit Repaid(paid, outstandingUsdc);
     }
 
     /// @notice Default and recovery are records only: no NFT moves, no lock
@@ -215,6 +237,11 @@ contract EWBV2BondAdapter {
         if (!defaulted) revert NotDefaulted();
         uint256 amount = amountUsdc > outstandingUsdc ? outstandingUsdc : amountUsdc;
         outstandingUsdc -= amount;
+        address b = lastBorrower;
+        if (b != address(0)) {
+            uint256 bb = outstandingByBorrower[b];
+            outstandingByBorrower[b] = bb > amount ? bb - amount : 0;
+        }
         emit Recovered(amount, outstandingUsdc);
     }
 }
