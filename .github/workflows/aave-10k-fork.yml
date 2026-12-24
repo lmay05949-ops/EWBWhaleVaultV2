@@ -1,6 +1,9 @@
 name: Aave 10K USDC Fork Validation
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/aave-10k-fork.yml'
 permissions:
   contents: read
 jobs:
@@ -16,12 +19,13 @@ jobs:
           version: stable
       - name: Validate Ethereum RPC
         run: |
-          test -n "$FORK_RPC_URL"
+          export FORK_RPC_URL="${FORK_RPC_URL:-https://ethereum-rpc.publicnode.com}"
           test "$(cast chain-id --rpc-url "$FORK_RPC_URL")" = "1"
           cast block latest --rpc-url "$FORK_RPC_URL"
           cast block 26685509 --rpc-url "$FORK_RPC_URL"
       - name: Run Aave fork test
         run: |
+          export FORK_RPC_URL="${FORK_RPC_URL:-https://ethereum-rpc.publicnode.com}"
           export FORK_BLOCK_NUMBER=26685509
           forge test \
             --fork-url "$FORK_RPC_URL" \
