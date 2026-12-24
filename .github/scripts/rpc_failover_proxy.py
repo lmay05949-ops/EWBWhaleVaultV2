@@ -8,6 +8,7 @@ never logs the configured endpoint URLs.
 import itertools
 import os
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -44,39 +45,54 @@ def request_order():
 
 
 def rate_limited(status, body):
-    if status in (403, 429, 500, 502, 503, 504):
+    if status in (403, 429, 500, 502, 503, 504) or not body:
         return True
     text = body.decode("utf-8", "replace").lower()
-    return any(token in text for token in ("rate limit", "too many requests", "upgrade to paid"))
+    if '"jsonrpc"' not in text:
+        return True
+    return any(
+        token in text
+        for token in (
+            "rate limit",
+            "too many requests",
+            "upgrade to paid",
+            "cu limit exceeded",
+            "too fast",
+            "traffic is too high",
+        )
+    )
 
 
 def forward(body):
     last_status = 502
     last_body = b""
     last_type = "application/json"
-    for url in request_order():
-        request = urllib.request.Request(
-            url,
-            data=body,
-            method="POST",
-            headers={"content-type": "application/json", "user-agent": "ewb-rpc-failover/1.0"},
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=45) as response:
-                status = response.status
-                response_body = response.read()
-                content_type = response.headers.get("content-type", "application/json")
-        except urllib.error.HTTPError as error:
-            status = error.code
-            response_body = error.read()
-            content_type = error.headers.get("content-type", "application/json") if error.headers else "application/json"
-        except Exception:
-            status = 502
-            response_body = b""
-            content_type = "application/json"
-        last_status, last_body, last_type = status, response_body, content_type
-        if status == 200 and not rate_limited(status, response_body):
-            return status, response_body, content_type
+    for attempt in range(2):
+        for url in request_order():
+            request = urllib.request.Request(
+                url,
+                data=body,
+                method="POST",
+                headers={"content-type": "application/json", "user-agent": "ewb-rpc-failover/1.0"},
+            )
+            try:
+                with urllib.request.urlopen(request, timeout=45) as response:
+                    status = response.status
+                    response_body = response.read()
+                    content_type = response.headers.get("content-type", "application/json")
+            except urllib.error.HTTPError as error:
+                status = error.code
+                response_body = error.read()
+                content_type = error.headers.get("content-type", "application/json") if error.headers else "application/json"
+            except Exception:
+                status = 502
+                response_body = b""
+                content_type = "application/json"
+            last_status, last_body, last_type = status, response_body, content_type
+            if status == 200 and not rate_limited(status, response_body):
+                return status, response_body, content_type
+        if attempt == 0:
+            time.sleep(0.5)
     return last_status, last_body, last_type
 
 
