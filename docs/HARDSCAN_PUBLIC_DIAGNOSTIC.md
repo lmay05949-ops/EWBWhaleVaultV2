@@ -29,6 +29,21 @@ Missing addresses, unavailable historical state, and failed reads are reported
 as incomplete, not zero. All facility/accounting figures are separate raw
 observations: overlapping balances must not be added, and unauthenticated
 public RPC results cannot verify authorized available funding. The public
-provider sees queried addresses. Snapshot reads use one block; the separate
-public anchor probe independently reads historical block 26685509 and its own latest
-block. Review implementations and custom proxy paths independently.
+provider sees queried addresses. Current anchor and financing reads share one
+block and hash, rechecked at the end; historical block 26685509 is a separate
+anchor comparison. The Aave variable debt token is resolved from the pool's
+snapshot reserve configuration and checked against the USDC underlying asset;
+failed verification skips debt and delegation reads. Reserve borrowing flags
+and account borrowing capacity are reported from the same snapshot. The
+configured delegatee's runtime, owner, beneficiary recipient, cap, repayment
+reserve, USDC balance, and aggregate/per-delegator outstanding amounts are
+read and consistency checked.
+
+Circle's configured token address and decimals are checked against Ethereum
+USDC before reading the settlement's actual token balance. CreditBridge's
+token identity and decimals, funding address balance and allowance, pause
+state, and oracle runtime/price/floor response are checked. These observations
+are not summed: an address or balance may be shared among financing routes.
+Even a responsive oracle or token balance is diagnostic only, not proof of
+funding, borrower eligibility, an executed lender commitment, or release
+authority. Review implementations and custom proxy paths independently.
