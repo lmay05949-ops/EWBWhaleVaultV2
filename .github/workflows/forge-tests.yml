@@ -4,6 +4,12 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  FORK_RPC_URL: ${{ secrets.ETH_RPC_URL }}
+
 jobs:
   forge:
     runs-on: ubuntu-latest
@@ -12,6 +18,16 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
+      - name: Require authenticated Mainnet RPC
+        run: |
+          if [ -z "$FORK_RPC_URL" ]; then
+            echo "::error::ETH_RPC_URL is missing"
+            exit 1
+          fi
+          CHAIN=$(cast chain-id --rpc-url "$FORK_RPC_URL" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
+          test "$CHAIN" = 1 || { echo "::error::Wrong chain"; exit 1; }
+          echo "Chain ID: $CHAIN"
+          cast block 26685509 --rpc-url "$FORK_RPC_URL" >/dev/null 2>&1 || { echo "::error::Historical block unavailable"; exit 1; }
       - name: Build
         run: forge build
       - name: Bytecode hashes
@@ -22,18 +38,14 @@ jobs:
           done
       - name: Resolve fork block
         run: |
-          BN=$(cast block-number --rpc-url https://ethereum-rpc.publicnode.com)
+          BN=$(cast block-number --rpc-url "$FORK_RPC_URL")
           echo "FORK_BLOCK_NUMBER=$((BN - 10))" >> "$GITHUB_ENV"
       - name: Test
         run: forge test -vvv
-        env:
-          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
       - name: Fork suites, named (no broadcast, no key)
         run: |
           forge test --match-contract FreshLockForkTest -vvv
           forge test --match-contract SelectiveLayerPullForkTest -vvv
-        env:
-          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
 
 
   targeted-fork:
@@ -43,14 +55,22 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
+      - name: Require authenticated Mainnet RPC
+        run: |
+          if [ -z "$FORK_RPC_URL" ]; then
+            echo "::error::ETH_RPC_URL is missing"
+            exit 1
+          fi
+          CHAIN=$(cast chain-id --rpc-url "$FORK_RPC_URL" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
+          test "$CHAIN" = 1 || { echo "::error::Wrong chain"; exit 1; }
+          echo "Chain ID: $CHAIN"
+          cast block 26685509 --rpc-url "$FORK_RPC_URL" >/dev/null 2>&1 || { echo "::error::Historical block unavailable"; exit 1; }
       - name: Build
         run: forge build
       - name: Collective gate and escrow integration
         run: forge test --match-contract CollectiveIntegrationTest -vvv
       - name: Fresh collective lock fork suite
         run: forge test --match-contract FreshLockForkTest -vvv
-        env:
-          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
       - name: Expiry enforcement and bridge failure tests
         run: |
           forge test --match-test "testPurposeAndExpiry|testUnlockRefusedWhileDebtOutstanding|testBridgeFailuresAreSurfacedNotSwallowed" -vvv
@@ -58,28 +78,22 @@ jobs:
         run: |
           export FORK_BLOCK_NUMBER=26685509
           forge test \
-            --fork-url https://ethereum-rpc.publicnode.com \
+            --fork-url "$FORK_RPC_URL" \
             --match-contract EWBDrawdownDelegateeForkTest \
             --match-test testForkDelegateeFullBorrowForwardRepayCycle \
             -vvvv
-        env:
-          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
       - name: Aave debt-linked lock fork tests
         run: |
           export FORK_BLOCK_NUMBER=26685509
           forge test \
-            --fork-url https://ethereum-rpc.publicnode.com \
+            --fork-url "$FORK_RPC_URL" \
             --match-contract AaveDebtLinkedLockForkTest \
             -vvvv
-        env:
-          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
       - name: Aave partial repayment accounting trace
         run: |
           export FORK_BLOCK_NUMBER=26685509
           forge test \
-            --fork-url https://ethereum-rpc.publicnode.com \
+            --fork-url "$FORK_RPC_URL" \
             --match-contract AaveDebtLinkedLockForkTest \
             --match-test testForkPartialRepaymentAfter30Days \
             -vvvv
-        env:
-          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
