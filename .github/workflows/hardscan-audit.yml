@@ -1,11 +1,26 @@
 name: HardScan anchor diagnostic (not credit approval)
 on:
   workflow_dispatch:
+  push:
+    branches: [audit/hardscan-release-gate]
 permissions:
   contents: read
 jobs:
+  specification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Run isolated credit math tests (not a fork or approval)
+        run: forge test --match-contract HardScanCreditGateTest -vvv
   anchor:
-    if: github.ref == 'refs/heads/audit/hardscan-release-gate'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/audit/hardscan-release-gate'
     runs-on: ubuntu-latest
     environment: ewb-master-gate
     timeout-minutes: 10
