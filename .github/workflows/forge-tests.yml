@@ -12,7 +12,7 @@ permissions:
 
 env:
   FORK_BLOCK_NUMBER: '26685509'
-  PUBLIC_ARCHIVE_RPC: https://eth.blockscout.com/api/eth-rpc
+  PUBLIC_ARCHIVE_RPCS: "https://eth-mainnet.public.blastapi.io https://api.zan.top/eth-mainnet https://eth.drpc.org"
 
 jobs:
   pr-build:
@@ -53,8 +53,17 @@ jobs:
             RPC="$FORK_RPC_SECRET"
             MODE="authenticated secret FORK_RPC_URL"
           else
-            RPC="$PUBLIC_ARCHIVE_RPC"
-            MODE="public archive fallback (no RPC secret is configured)"
+            for candidate in $PUBLIC_ARCHIVE_RPCS; do
+              if [ "$(cast chain-id --rpc-url "$candidate" 2>/dev/null || true)" = "1" ] && cast block 26685509 --rpc-url "$candidate" >/dev/null 2>&1; then
+                RPC="$candidate"
+                MODE="public archive fallback: $candidate (no RPC secret is configured)"
+                break
+              fi
+            done
+            if [ -z "$RPC" ]; then
+              echo "::error::No public archive RPC answered at block 26685509"
+              exit 1
+            fi
           fi
           if [[ "$RPC" =~ [[:space:]] || ! "$RPC" =~ ^https://[^/[:space:]]+ ]]; then
             echo "::error::Mainnet RPC missing or malformed"
@@ -109,8 +118,17 @@ jobs:
             RPC="$FORK_RPC_SECRET"
             MODE="authenticated secret FORK_RPC_URL"
           else
-            RPC="$PUBLIC_ARCHIVE_RPC"
-            MODE="public archive fallback (no RPC secret is configured)"
+            for candidate in $PUBLIC_ARCHIVE_RPCS; do
+              if [ "$(cast chain-id --rpc-url "$candidate" 2>/dev/null || true)" = "1" ] && cast block 26685509 --rpc-url "$candidate" >/dev/null 2>&1; then
+                RPC="$candidate"
+                MODE="public archive fallback: $candidate (no RPC secret is configured)"
+                break
+              fi
+            done
+            if [ -z "$RPC" ]; then
+              echo "::error::No public archive RPC answered at block 26685509"
+              exit 1
+            fi
           fi
           if [[ "$RPC" =~ [[:space:]] || ! "$RPC" =~ ^https://[^/[:space:]]+ ]]; then
             echo "::error::Mainnet RPC missing or malformed"
