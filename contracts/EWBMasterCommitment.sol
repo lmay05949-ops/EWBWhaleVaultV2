@@ -335,16 +335,7 @@ contract EWBMasterCommitment is IEWBCommitment {
     }
 
     function _settlementCapacity() internal view returns (uint256) {
-        uint256 escrow = ICommitmentUSDC(USDC).balanceOf(address(this));
-        uint256 funderBal = ICommitmentUSDC(USDC).balanceOf(funder);
-        uint256 funderAllowance = ICommitmentUSDC(USDC).allowance(
-            funder,
-            address(this)
-        );
-        uint256 direct = funderBal < funderAllowance
-            ? funderBal
-            : funderAllowance;
-        return escrow + direct;
+        return ICommitmentUSDC(USDC).balanceOf(address(this));
     }
 
     function verifySettlement(uint256 amount)
@@ -402,6 +393,7 @@ contract EWBMasterCommitment is IEWBCommitment {
         reserve = amount != 0 && _settlementCapacity() >= amount;
         insurance = _insuranceActive();
         open =
+            !suspended &&
             amount != 0 &&
             lien &&
             royalty &&
@@ -459,36 +451,18 @@ contract EWBMasterCommitment is IEWBCommitment {
         require(open, "gate closed");
         require(amount <= availableCredit(), "above available credit");
         outstanding += amount;
-
-        uint256 fromEscrow = ICommitmentUSDC(USDC).balanceOf(address(this));
-        if (fromEscrow > amount) fromEscrow = amount;
-        if (fromEscrow != 0) {
-            require(
-                ICommitmentUSDC(USDC).transfer(BENEFICIARY, fromEscrow),
-                "escrow transfer"
-            );
-        }
-        uint256 remaining = amount - fromEscrow;
-        if (remaining != 0) {
-            require(
-                ICommitmentUSDC(USDC).transferFrom(
-                    funder,
-                    BENEFICIARY,
-                    remaining
-                ),
-                "settlement transfer"
-            );
-        }
+        circleAuthAmount -= amount;
+        require(ICommitmentUSDC(USDC).transfer(BENEFICIARY, amount), "escrow transfer");
         emit Drawdown(amount, outstanding);
     }
 
     /// @notice Revolving repayment. Only the Ballet wallet may repay; the USDC
-    ///         returns to the funder, restoring available credit on chain.
+    ///         returns to escrow, restoring reserve liquidity on chain.
     function repay(uint256 amount) external onlyBeneficiary guard {
         require(amount != 0 && amount <= outstanding, "repay amount");
         outstanding -= amount;
         require(
-            ICommitmentUSDC(USDC).transferFrom(msg.sender, funder, amount),
+            ICommitmentUSDC(USDC).transferFrom(msg.sender, address(this), amount),
             "repay transfer"
         );
         emit Repaid(amount, outstanding);
