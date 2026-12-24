@@ -1,0 +1,52 @@
+name: External connectivity (not credit approval)
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/dual-million-handshake]
+permissions:
+  contents: read
+jobs:
+  aave-archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+    steps:
+      - name: Verify Ethereum archive state
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          try:
+              url=os.environ["MAINNET_RPC_URL"]
+              assert url.startswith("https://")
+              def rpc(method,params):
+                  req=urllib.request.Request(url,json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(),{"Content-Type":"application/json"})
+                  with urllib.request.urlopen(req,timeout=30) as r:
+                      return json.load(r)["result"]
+              assert rpc("eth_chainId",[])=="0x1"
+              assert rpc("eth_getCode",["0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",hex(26699506)])!="0x"
+              print("Archive connectivity verified; no borrowing approval.")
+          except Exception:
+              raise SystemExit("BLOCKED: archive RPC unavailable or invalid")
+          PY
+  circle-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CIRCLE_SANDBOX_API_KEY: ${{ secrets.CIRCLE_SANDBOX_API_KEY }}
+    steps:
+      - name: Read-only sandbox configuration authentication
+        run: |
+          python3 - <<'PY'
+          import os,json,urllib.request
+          try:
+              key=os.environ["CIRCLE_SANDBOX_API_KEY"]
+              assert key
+              req=urllib.request.Request("https://api-sandbox.circle.com/v1/configuration",headers={"Authorization":"Bearer "+key,"Accept":"application/json"})
+              with urllib.request.urlopen(req,timeout=30) as r:
+                  assert r.status==200
+                  assert isinstance(json.load(r).get("data"),dict)
+              print("Sandbox configuration accessible; no settlement or credit approval.")
+          except Exception:
+              raise SystemExit("BLOCKED: sandbox configuration authentication unavailable")
+          PY
