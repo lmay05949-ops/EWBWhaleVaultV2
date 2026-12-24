@@ -553,3 +553,36 @@ Execution acceptance `159299457582`. This is a GitHub temporary-log-link /
 blob retrieval error, not a confirmed Solidity or Aave error. The underlying
 build failure remains unidentified; a re-run is needed; no contract changes
 were made during the check.
+
+
+## 16. Execution environment and the corrected fork command
+
+Verified read-only on 2026-12-24:
+
+- **Cloudflare RPC `https://cloudflare-eth.com`:** reachable; `eth_chainId` = `0x1`;
+  latest block **26,699,111**; block headers readable back to block 25,465,892.
+  **Historical state is not available:** at block **26,685,509** `eth_getCode`
+  for the clone `0x7B9f…` returned `0x` (empty), `lockCount()` returned empty
+  and the bridge balance returned 0, while live the clone has code and
+  `lockCount()` 2. Cloudflare is therefore a latest-state RPC, not a valid
+  archive endpoint for a historical `forge --fork-url` pin.
+- **`EWBV2BondAdapterTest` is a mock unit test, not a Mainnet fork test.**
+  `setUp` uses `vm.etch` to replace the Aave Pool, USDC, WETH, debt token,
+  collection and clone addresses with mock contracts; it never calls
+  `vm.createSelectFork`. Running it with `--fork-url` forks a chain and then
+  overwrites the relevant contracts with mocks; passing proves adapter logic
+  against mocks, not live Mainnet state or a 10,000 / 1,000,000 USDC draw.
+- **Corrected commands:**
+  - mock unit test: `forge test --match-contract EWBV2BondAdapterTest -vvvv`
+  - Cloudflare latest check: `cast block-number --rpc-url https://cloudflare-eth.com`
+  - a real fork proof needs an archive RPC and a test that reads real chain
+    state (or deploys the adapter on the fork), with a pinned block.
+- **Environment status:** Foundry is not installed in this execution
+  environment; GitHub repository connection failed on DNS; Cloudflare RPC also
+  failed on DNS there; the Mainnet fork simulation and USDC drawdown were not
+  executed. This is an environment block, not a confirmed contract failure.
+- **GitHub Actions logs:** the `Royalty facility mainnet fork` jobs
+  `159299392152`, `159299391601` and `159299457582` returned GitHub API 404
+  `BlobNotFound`; the underlying build failure remains unidentified, and the
+  repository's other checks are blocked at start by GitHub billing failures.
+- No transaction was signed or broadcast during these checks.
