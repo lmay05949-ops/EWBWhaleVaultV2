@@ -469,3 +469,87 @@ another layer of contracts.
 - **Leverage rule:** no rehypothecation, no second pledge on the same
   ecosystem, no loan booked as income, and no draw counted until USDC is
   actually in the owner wallet.
+
+
+## 15. Proposed 500,000 USDC full-ecosystem wrapped lending facility
+
+Status: **proposed specification only** — not legally established, not funded,
+not deployed, not fork-proven. PR #36 (`docs/EWB-500K-ROYALTY-UNDERWRITING.md`,
+head `27d866e`) covers the narrower royalty-backed underwriting; this broader
+collective-security structure is separate and has not yet been legally
+established, pushed as an executed structure or funded.
+
+### 15.1 One ecosystem, one facility, one repayment waterfall
+
+The 500,000 USDC facility uses the whole eligible EWB ecosystem as the private
+underwriting package instead of individual NFT locks. The package is:
+
+| Package item | Stated status | Chain evidence / gap |
+| --- | --- | --- |
+| Trademark UK00003897277 | Filed 5 Apr 2023, registered 30 Jun 2023 | Off-chain; no on-chain pledge |
+| Physical artwork | Ownership and valuation stated by owner | No title/deed or custody on chain; appraisal is off-chain |
+| Minting rights | Eligible rights, tokens and allocation | Live lock on clone 0x7B9f: 636/640, 630 ETH face; 9332/9246/8949 unlocked |
+| Royalties | 10% revenue stream proposed | 0.00 ETH received 2022–2026; no grant; 10% is a marketplace setting |
+| Collective security and royalty pledge | Proposed | No signed agreement; no on-chain system pledge |
+| Term | 730-day proposed term | Clone lock 2 has no expiry; collective 730-day lock not live |
+| Private lender underwriting | Proposed | No named private lender; no high-street bank claimed |
+| WETH-funded Aave position | Needed for Aave draw | Every EWB/owner Aave account reads 0 collateral, 0 debt |
+| EWB Credit Gateway | Existing 0x4483…E452 | Unverified; 0 borrow allowance; 0 collateral; simulation reverts |
+| 500,000 USDC | Proposed facility | Not funded; SPV/owner wallet holds 1.324975 USDC |
+| Settlement to Ballet wallet | Owner wallet 0xc82A…46cf | Direct destination is valid; no live route succeeds |
+
+### 15.2 Existing infrastructure — role and live gap
+
+| Contract | Role in the proposal | Live status |
+| --- | --- | --- |
+| EWBGorillaOracle `0x5A82…1bEe` | Valuation reference | Verified; recorded manual floor 4.29 ETH is stale; ewbPool 0; fresh oracle not deployed |
+| EWBWhaleVault `0x7048…07529` | Eligible rights records | Verified; lockCount 0; tiersLocked true; V1 |
+| EWBWhaleVaultV2 clone `0x7B9f…9A08` | Rights lock book | Unverified; 2 locks / 630 ETH face on 636/640 |
+| EWBMintingRightsVault `0x2E4C…2738D` | Minting-rights facility (old) | Verified; reads V1, 0 locks; Aave collateral 0; borrow reverts TokenNotLocked(636) |
+| Second minting vault `0xCf19…534E` | Minting-rights facility (new) | Unverified; points clone; borrow reverts Exceeds delegated Aave allowance |
+| EWBRevenueRouter `0xC810…8c80` / `0x23ec…7Bda` | Royalty/income collection | Verified; both hold 0 USDC; total income 0; history 0 |
+| Coutts-labelled DeltaVault `0x6EF4…9D41` | Collateral strategy | Unverified; version `1.0.0-coutts`; hedgeAttestor 0; no position |
+| EWBStackDelegator | Authorised execution | **No such contract, address, script or source found in the repositories**; role undefined |
+| EWB Credit Gateway `0x4483…E452` | USDC payout | Unverified; owner/beneficiary owner wallet; delegator `0x0795…`; allowance 0; no draw succeeds |
+
+### 15.3 Double-counting guardrail
+
+The facility must avoid counting overlapping artwork, trademark and
+minting-rights valuations more than once:
+
+- The artwork appraisal ($10m–$25m range, owner-stated/photo appraisal),
+  the 60,889 ETH tier face, the 630/652 ETH lock face, the 174.3 ETH rights
+  valuation and the 10% royalty claim are different bases, not additive.
+- The 60,889 ETH tier face is a projection from documented counts/floors;
+  the vault ceiling is 6,391 ETH; the 630 ETH live face is a recorded value;
+  none is cash or Aave collateral.
+- A 500,000 USDC facility needs actual eligible Aave collateral and a real
+  lender/funder; it cannot be borrowed against the same value counted twice.
+- One ecosystem, one facility, one aggregate loan total, one repayment
+  waterfall: repayment/income flows to the owner wallet; no second pledge on
+  the same ecosystem; no per-token lock as the instrument.
+
+### 15.4 What is needed before the 500k facility can be called real
+
+1. Signed collective security and royalty pledge over the trademark, the
+   artwork/deed, the minting rights, the royalty stream and voting rights, plus
+   Hard Scan appraisal/full deed rights; record document hashes on chain.
+2. Resolve double-counting in the asset schedule: one recognised value per
+   asset; no stacking of the tier face, appraisal, valuation and royalty base.
+3. Name the private lender/funder and fund the 500,000 USDC line (no
+   high-street lender assumed).
+4. Establish actual Aave-eligible collateral on the borrowing account and
+   resolve the gateway/delegation/stack-delegator role.
+5. Prove the full 500,000 USDC draw and repayment waterfall on a Mainnet fork
+   before any signature.
+6. Until then: 0 funded, 0 borrowed, 0 collateral; the facility is a proposal.
+
+### 15.5 GitHub log status
+
+The latest retrieval attempt for the `Royalty facility mainnet fork` workflow
+returned `NOT_FOUND` / GitHub API 404 / `BlobNotFound` for all three jobs:
+Solidity compilation `159299392152`, Mainnet fork baseline `159299391601`,
+Execution acceptance `159299457582`. This is a GitHub temporary-log-link /
+blob retrieval error, not a confirmed Solidity or Aave error. The underlying
+build failure remains unidentified; a re-run is needed; no contract changes
+were made during the check.
