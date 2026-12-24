@@ -1,0 +1,30 @@
+name: Dual million handshake stress (simulation only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/dual-million-handshake]
+permissions:
+  contents: read
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: Compile
+        run: forge build
+      - name: Read-only handshake diagnostics
+        run: |
+          set -o pipefail
+          forge test --match-contract EWBDualMillionHandshakeTest -vvvv | tee handshake-results.txt
+      - name: Publish sanitized status
+        if: always()
+        run: |
+          echo 'Simulation only. Passing diagnostics do not establish lender approval.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Circle sandbox authentication and settlement are not implemented; Aave delegation and settlement remain unverified.' >> "$GITHUB_STEP_SUMMARY"
+          if [ -z "$MAINNET_RPC_URL" ]; then
+            echo 'Aave fork: BLOCKED (missing RPC secret).' >> "$GITHUB_STEP_SUMMARY"
+          fi
