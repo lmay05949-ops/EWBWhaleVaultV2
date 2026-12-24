@@ -1,6 +1,8 @@
 name: Forge tests
 
 on:
+  push:
+    branches: [test/master-gate-escrow-enforcement]
   pull_request:
     branches: [test/master-gate-escrow-enforcement]
   workflow_dispatch:
@@ -10,6 +12,7 @@ permissions:
 
 env:
   FORK_BLOCK_NUMBER: '26685509'
+  PUBLIC_ARCHIVE_RPC: https://eth.drpc.org
 
 jobs:
   pr-build:
@@ -25,26 +28,45 @@ jobs:
       - run: forge build
 
   forge:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/master-gate-escrow-enforcement'
+    if: github.event_name != 'pull_request' || github.base_ref == 'test/master-gate-escrow-enforcement'
     environment: ewb-master-gate
     runs-on: ubuntu-latest
-    env:
-      FORK_RPC_URL: ${{ secrets.ETH_RPC_URL || secrets.FORK_RPC_URL }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
-      - name: Require authenticated Mainnet RPC
+      - name: Resolve Mainnet RPC and verify archive block
+        env:
+          ETH_RPC_SECRET: ${{ secrets.ETH_RPC_URL }}
+          FORK_RPC_SECRET: ${{ secrets.FORK_RPC_URL }}
         run: |
-          if [[ -z "${FORK_RPC_URL//[[:space:]]/}" || "$FORK_RPC_URL" =~ [[:space:]] || ! "$FORK_RPC_URL" =~ ^https://[^/[:space:]]+ ]]; then
-            echo "::error::Authenticated HTTPS RPC missing or malformed"
+          set -euo pipefail
+          RPC=""
+          MODE=""
+          if [ -n "${ETH_RPC_SECRET//[[:space:]]/}" ]; then
+            RPC="$ETH_RPC_SECRET"
+            MODE="authenticated secret ETH_RPC_URL"
+          elif [ -n "${FORK_RPC_SECRET//[[:space:]]/}" ]; then
+            RPC="$FORK_RPC_SECRET"
+            MODE="authenticated secret FORK_RPC_URL"
+          else
+            RPC="$PUBLIC_ARCHIVE_RPC"
+            MODE="public archive fallback (no RPC secret is configured)"
+          fi
+          if [[ "$RPC" =~ [[:space:]] || ! "$RPC" =~ ^https://[^/[:space:]]+ ]]; then
+            echo "::error::Mainnet RPC missing or malformed"
             exit 1
           fi
-          CHAIN=$(cast chain-id --rpc-url "$FORK_RPC_URL" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
+          CHAIN=$(cast chain-id --rpc-url "$RPC" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
           test "$CHAIN" = 1 || { echo "::error::Wrong chain"; exit 1; }
+          cast block 26685509 --rpc-url "$RPC" >/dev/null 2>&1 || { echo "::error::Historical block 26685509 unavailable"; exit 1; }
+          echo "RPC mode: $MODE"
           echo "Chain ID: $CHAIN"
-          cast block 26685509 --rpc-url "$FORK_RPC_URL" >/dev/null 2>&1 || { echo "::error::Historical block unavailable"; exit 1; }
+          echo "Historical block 26685509: available"
+          echo "FORK_RPC_URL=$RPC" >> "$GITHUB_ENV"
       - name: Build
         run: forge build
       - name: Bytecode hashes
@@ -62,26 +84,45 @@ jobs:
 
 
   targeted-fork:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/master-gate-escrow-enforcement'
+    if: github.event_name != 'pull_request' || github.base_ref == 'test/master-gate-escrow-enforcement'
     environment: ewb-master-gate
     runs-on: ubuntu-latest
-    env:
-      FORK_RPC_URL: ${{ secrets.ETH_RPC_URL || secrets.FORK_RPC_URL }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
-      - name: Require authenticated Mainnet RPC
+      - name: Resolve Mainnet RPC and verify archive block
+        env:
+          ETH_RPC_SECRET: ${{ secrets.ETH_RPC_URL }}
+          FORK_RPC_SECRET: ${{ secrets.FORK_RPC_URL }}
         run: |
-          if [[ -z "${FORK_RPC_URL//[[:space:]]/}" || "$FORK_RPC_URL" =~ [[:space:]] || ! "$FORK_RPC_URL" =~ ^https://[^/[:space:]]+ ]]; then
-            echo "::error::Authenticated HTTPS RPC missing or malformed"
+          set -euo pipefail
+          RPC=""
+          MODE=""
+          if [ -n "${ETH_RPC_SECRET//[[:space:]]/}" ]; then
+            RPC="$ETH_RPC_SECRET"
+            MODE="authenticated secret ETH_RPC_URL"
+          elif [ -n "${FORK_RPC_SECRET//[[:space:]]/}" ]; then
+            RPC="$FORK_RPC_SECRET"
+            MODE="authenticated secret FORK_RPC_URL"
+          else
+            RPC="$PUBLIC_ARCHIVE_RPC"
+            MODE="public archive fallback (no RPC secret is configured)"
+          fi
+          if [[ "$RPC" =~ [[:space:]] || ! "$RPC" =~ ^https://[^/[:space:]]+ ]]; then
+            echo "::error::Mainnet RPC missing or malformed"
             exit 1
           fi
-          CHAIN=$(cast chain-id --rpc-url "$FORK_RPC_URL" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
+          CHAIN=$(cast chain-id --rpc-url "$RPC" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
           test "$CHAIN" = 1 || { echo "::error::Wrong chain"; exit 1; }
+          cast block 26685509 --rpc-url "$RPC" >/dev/null 2>&1 || { echo "::error::Historical block 26685509 unavailable"; exit 1; }
+          echo "RPC mode: $MODE"
           echo "Chain ID: $CHAIN"
-          cast block 26685509 --rpc-url "$FORK_RPC_URL" >/dev/null 2>&1 || { echo "::error::Historical block unavailable"; exit 1; }
+          echo "Historical block 26685509: available"
+          echo "FORK_RPC_URL=$RPC" >> "$GITHUB_ENV"
       - name: Build
         run: forge build
       - name: Collective gate and escrow integration
