@@ -70,11 +70,21 @@ if ! block=$(timeout 20s cast block-number --rpc-url "$rpc" 2>&1) || [[ ! "$bloc
   echo "UNAVAILABLE: latest block number: $block"
   exit 1
 fi
+# Snapshot a few blocks behind head: load-balanced public nodes may not yet serve the newest block.
+if (( block > 12 )); then block=$((block - 12)); fi
 echo "Chain ID: $chain; snapshot block: $block"
-if block_json=$(timeout 20s cast rpc eth_getBlockByNumber "$(printf '0x%x' "$block")" false --rpc-url "$rpc" 2>&1) &&
-  block_hash=$(printf '%s' "$block_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hash"])' 2>&1) &&
-  block_timestamp=$(printf '%s' "$block_json" | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["timestamp"],0))' 2>&1) &&
-  [[ "$block_hash" =~ ^0x[0-9a-fA-F]{64}$ ]]; then
+fetched=0
+for attempt in 1 2 3; do
+  if block_json=$(timeout 20s cast rpc eth_getBlockByNumber "$(printf '0x%x' "$block")" false --rpc-url "$rpc" 2>&1) &&
+    block_hash=$(printf '%s' "$block_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hash"])' 2>&1) &&
+    block_timestamp=$(printf '%s' "$block_json" | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["timestamp"],0))' 2>&1) &&
+    [[ "$block_hash" =~ ^0x[0-9a-fA-F]{64}$ ]]; then
+    fetched=1
+    break
+  fi
+  sleep 3
+done
+if (( fetched )); then
   echo "Snapshot block hash: $block_hash; timestamp: $block_timestamp"
 else
   echo "UNAVAILABLE snapshot block hash: ${block_hash:-$block_json}"
