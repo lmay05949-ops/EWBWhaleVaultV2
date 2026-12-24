@@ -62,7 +62,7 @@ contract EWBV2BondAdapter {
     address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
-    address public constant USDC_DEBT = 0x72e95b8931767c79ba4eee721354d6e99a61d004;
+    address public constant USDC_DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
 
     uint256 public constant LOCK_ID = 2;
     uint256 public constant TOKEN_A = 636;

@@ -139,14 +139,14 @@ contract EWBV2BondAdapterTest {
     function setUp() public {
         vm.etch(0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4, address(new BondMockCollection()).code);
         vm.etch(0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2, address(new BondMockPool()).code);
-        vm.etch(0x72e95b8931767c79ba4eee721354d6e99a61d004, address(new BondMockDebt()).code);
+        vm.etch(0x72E95b8931767C79bA4EeE721354d6E99a61D004, address(new BondMockDebt()).code);
         vm.etch(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48, address(new BondMockERC20()).code);
         vm.etch(0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2, address(new BondMockERC20()).code);
         vm.etch(V2_VAULT, address(new BondMockVault()).code);
 
         usdc = BondMockERC20(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48);
         pool = BondMockPool(0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2);
-        debt = BondMockDebt(0x72e95b8931767c79ba4eee721354d6e99a61d004);
+        debt = BondMockDebt(0x72E95b8931767C79bA4EeE721354d6E99a61D004);
 
         adapter = new EWBV2BondAdapter(V2_VAULT, OWNER);
         // 30,000 USD collateral at 84% threshold: supports 10,000 USDC at HF 2.52.
