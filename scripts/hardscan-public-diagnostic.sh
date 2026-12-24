@@ -71,7 +71,7 @@ if ! block=$(timeout 20s cast block-number --rpc-url "$rpc" 2>&1) || [[ ! "$bloc
   exit 1
 fi
 echo "Chain ID: $chain; snapshot block: $block"
-if block_json=$(timeout 20s cast block "$block" --json --rpc-url "$rpc" 2>&1) &&
+if block_json=$(timeout 20s cast rpc eth_getBlockByNumber "$(printf '0x%x' "$block")" false --rpc-url "$rpc" 2>&1) &&
   block_hash=$(printf '%s' "$block_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hash"])' 2>&1) &&
   block_timestamp=$(printf '%s' "$block_json" | python3 -c 'import json,sys; print(int(json.load(sys.stdin)["timestamp"],0))' 2>&1) &&
   [[ "$block_hash" =~ ^0x[0-9a-fA-F]{64}$ ]]; then
@@ -395,7 +395,7 @@ else
   failures=$((failures + 1))
 fi
 
-if final_block_json=$(timeout 20s cast block "$block" --json --rpc-url "$rpc" 2>&1) &&
+if final_block_json=$(timeout 20s cast rpc eth_getBlockByNumber "$(printf '0x%x' "$block")" false --rpc-url "$rpc" 2>&1) &&
   final_hash=$(printf '%s' "$final_block_json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["hash"])' 2>&1) &&
   [[ "${final_hash,,}" == "${block_hash,,}" ]]; then
   echo "Snapshot block hash unchanged: $final_hash"
