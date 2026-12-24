@@ -1,0 +1,109 @@
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+ADDRESS = "0x" + "1" * 40
+FAKE_CAST = """#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$CAST_LOG"
+case "$1" in
+  chain-id) echo "${FAKE_CHAIN:-1}" ;;
+  block-number) echo 26685510 ;;
+  block)
+    if [[ "${FAIL_BLOCK:-}" == 1 ]]; then echo "block unavailable" >&2; exit 1; fi
+    printf '{"hash":"0x%064d"}\\n' 0 ;;
+  code) echo 0x6000 ;;
+  storage) printf '0x%064d\\n' "${NONZERO_SLOT:-0}" ;;
+  keccak) printf '0x%064d\\n' 1 ;;
+  call)
+    case "$3" in
+      'funder()(address)'|'fundingAddress()(address)'|'implementation()(address)') echo "$TEST_ADDRESS" ;;
+      *) echo 0 ;;
+    esac ;;
+  *) echo "unexpected cast command: $*" >&2; exit 1 ;;
+esac
+"""
+
+
+class PublicDiagnosticTest(unittest.TestCase):
+    def run_diagnostic(self, extra_env):
+        with tempfile.TemporaryDirectory() as temp:
+            cast = Path(temp) / "cast"
+            cast.write_text(FAKE_CAST)
+            cast.chmod(0o755)
+            log = Path(temp) / "calls"
+            env = os.environ.copy()
+            for name in (
+                "EWB_DELEGATOR", "EWB_DRAW_DOWN_ADAPTER",
+                "EWB_CIRCLE_SETTLEMENT_GATE", "EWB_CREDIT_BRIDGE",
+                "EWB_REVOLVING_FACILITY",
+            ):
+                env.pop(name, None)
+            env.update(
+                PATH=temp + os.pathsep + env["PATH"],
+                PUBLIC_RPC_URL="https://ethereum-rpc.publicnode.com",
+                CAST_LOG=str(log),
+                TEST_ADDRESS=ADDRESS,
+            )
+            env.update(extra_env)
+            result = subprocess.run(
+                ["bash", "scripts/hardscan-public-diagnostic.sh"],
+                cwd=ROOT, env=env, text=True, capture_output=True, check=False,
+            )
+            return result, log.read_text() if log.exists() else ""
+
+    def test_missing_addresses_are_incomplete_not_zero(self):
+        result, calls = self.run_diagnostic({})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UNAVAILABLE Aave delegator", result.stdout)
+        self.assertIn("UNAVAILABLE Circle settlement gate", result.stdout)
+        self.assertIn("Combined facility accounting: UNVERIFIED", result.stdout)
+        self.assertNotIn("borrowFor(", calls)
+
+    def test_configured_routes_use_read_only_snapshot_calls(self):
+        names = (
+            "EWB_DELEGATOR", "EWB_DRAW_DOWN_ADAPTER",
+            "EWB_CIRCLE_SETTLEMENT_GATE", "EWB_CREDIT_BRIDGE",
+            "EWB_REVOLVING_FACILITY",
+        )
+        result, calls = self.run_diagnostic(dict.fromkeys(names, ADDRESS))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Financial HOLD remains", result.stdout)
+        self.assertIn("borrowAllowance(address,address)", calls)
+        self.assertIn("allowance(address,address)", calls)
+        self.assertIn("--block 26685510", calls)
+        self.assertNotIn("borrowFor(", calls)
+        self.assertNotIn("send ", calls)
+
+    def test_snapshot_block_failure_is_reported(self):
+        result, _ = self.run_diagnostic({"FAIL_BLOCK": "1"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("UNAVAILABLE snapshot block hash", result.stdout)
+        self.assertNotIn("Aave V3:", result.stdout)
+
+    def test_wrong_chain_stops_before_reading_positions(self):
+        result, calls = self.run_diagnostic({"FAKE_CHAIN": "5"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("did not return Ethereum chain ID 1", result.stdout)
+        self.assertNotIn("getUserAccountData", calls)
+
+    def test_proxy_targets_are_read_without_transactions(self):
+        result, calls = self.run_diagnostic({"NONZERO_SLOT": "1"})
+        self.assertIn("implementation slot:", result.stdout)
+        self.assertIn("beacon slot:", result.stdout)
+        self.assertIn("Target " + ADDRESS + " runtime hash", result.stdout)
+        self.assertIn("implementation()(address)", calls)
+        self.assertNotIn("send ", calls)
+
+    def test_custom_rpc_is_rejected(self):
+        result, calls = self.run_diagnostic({"PUBLIC_RPC_URL": "https://example.com"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected the designated public diagnostic endpoint", result.stdout)
+        self.assertEqual(calls, "")
+
+
+if __name__ == "__main__":
+    unittest.main()

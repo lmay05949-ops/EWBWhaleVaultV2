@@ -1,0 +1,37 @@
+name: HardScan public RPC diagnostic only (not a release gate)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PUBLIC_RPC_URL: https://ethereum-rpc.publicnode.com
+      EWB_DELEGATOR: ${{ vars.EWB_DELEGATOR }}
+      EWB_DRAW_DOWN_ADAPTER: ${{ vars.EWB_DRAW_DOWN_ADAPTER }}
+      EWB_CIRCLE_SETTLEMENT_GATE: ${{ vars.EWB_CIRCLE_SETTLEMENT_GATE }}
+      EWB_CREDIT_BRIDGE: ${{ vars.EWB_CREDIT_BRIDGE }}
+      EWB_REVOLVING_FACILITY: ${{ vars.EWB_REVOLVING_FACILITY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Public read-only diagnostics (never release evidence)
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/hardscan-public-diagnostic.sh 2>&1 | sed 's/^/DIAGNOSTIC ONLY | /' | tee hardscan-public-diagnostic.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hardscan-public-diagnostic-only
+          path: hardscan-public-diagnostic.txt
+          if-no-files-found: warn
+      - name: Preserve financial HOLD
+        if: always()
+        run: echo "DIAGNOSTIC ONLY. Public RPC is not authenticated release evidence. No approval or funding is established. HOLD remains."
