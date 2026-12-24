@@ -1,18 +1,35 @@
 name: Forge tests
 
 on:
-  push:
+  pull_request:
+    branches: [test/master-gate-escrow-enforcement]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  FORK_RPC_URL: ${{ secrets.ETH_RPC_URL || secrets.FORK_RPC_URL }}
+  FORK_BLOCK_NUMBER: '26685509'
 
 jobs:
-  forge:
+  pr-build:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - run: forge build
+
+  forge:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/master-gate-escrow-enforcement'
+    environment: ewb-master-gate
+    runs-on: ubuntu-latest
+    env:
+      FORK_RPC_URL: ${{ secrets.ETH_RPC_URL || secrets.FORK_RPC_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
@@ -20,8 +37,8 @@ jobs:
           version: v1.11.0
       - name: Require authenticated Mainnet RPC
         run: |
-          if [ -z "$FORK_RPC_URL" ]; then
-            echo "::error::Both ETH_RPC_URL and FORK_RPC_URL secrets are missing"
+          if [[ -z "${FORK_RPC_URL//[[:space:]]/}" || "$FORK_RPC_URL" =~ [[:space:]] || ! "$FORK_RPC_URL" =~ ^https://[^/[:space:]]+ ]]; then
+            echo "::error::Authenticated HTTPS RPC missing or malformed"
             exit 1
           fi
           CHAIN=$(cast chain-id --rpc-url "$FORK_RPC_URL" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
@@ -36,10 +53,6 @@ jobs:
             echo -n "$c "
             forge inspect "$c" bytecode | tr -d '\n' | sha256sum | awk '{print $1}'
           done
-      - name: Resolve fork block
-        run: |
-          BN=$(cast block-number --rpc-url "$FORK_RPC_URL")
-          echo "FORK_BLOCK_NUMBER=$((BN - 10))" >> "$GITHUB_ENV"
       - name: Test
         run: forge test -vvv
       - name: Fork suites, named (no broadcast, no key)
@@ -49,7 +62,11 @@ jobs:
 
 
   targeted-fork:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/master-gate-escrow-enforcement'
+    environment: ewb-master-gate
     runs-on: ubuntu-latest
+    env:
+      FORK_RPC_URL: ${{ secrets.ETH_RPC_URL || secrets.FORK_RPC_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
@@ -57,8 +74,8 @@ jobs:
           version: v1.11.0
       - name: Require authenticated Mainnet RPC
         run: |
-          if [ -z "$FORK_RPC_URL" ]; then
-            echo "::error::ETH_RPC_URL is missing"
+          if [[ -z "${FORK_RPC_URL//[[:space:]]/}" || "$FORK_RPC_URL" =~ [[:space:]] || ! "$FORK_RPC_URL" =~ ^https://[^/[:space:]]+ ]]; then
+            echo "::error::Authenticated HTTPS RPC missing or malformed"
             exit 1
           fi
           CHAIN=$(cast chain-id --rpc-url "$FORK_RPC_URL" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
