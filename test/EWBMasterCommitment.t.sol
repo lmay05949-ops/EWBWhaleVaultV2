@@ -145,6 +145,8 @@ contract EWBMasterCommitmentTest {
 
     function testGateOpensAfterAllConditions() public {
         _setupGate();
+        vm.prank(funder);
+        commitment.fundReserve(LIMIT);
         (bool lien, bool royalty, bool credit, bool circleAuth, bool reserve, bool insurance, bool open) =
             commitment.gateStatus(10_000e6);
         require(lien && royalty && credit && circleAuth && reserve && insurance, "condition");
@@ -154,10 +156,12 @@ contract EWBMasterCommitmentTest {
 
     function testDrawdownPaysOnlyBalletAndRevolvingRepay() public {
         _setupGate();
+        vm.prank(funder);
+        commitment.fundReserve(LIMIT);
         vm.prank(owner);
         commitment.drawdown(10_000e6);
         require(usdc.balanceOf(owner) == 10_000e6, "owner paid");
-        require(usdc.balanceOf(funder) == LIMIT - 10_000e6, "funder paid");
+        require(usdc.balanceOf(address(commitment)) == LIMIT - 10_000e6, "escrow paid");
         require(commitment.outstanding() == 10_000e6, "outstanding");
         require(commitment.availableCredit() == LIMIT - 10_000e6, "headroom");
 
@@ -166,7 +170,8 @@ contract EWBMasterCommitmentTest {
         vm.prank(owner);
         commitment.repay(10_000e6);
         require(commitment.outstanding() == 0, "repaid");
-        require(commitment.availableCredit() == LIMIT, "restored");
+        require(commitment.escrowBalance() == LIMIT, "reserve restored");
+        require(commitment.availableCredit() == LIMIT - 10_000e6, "authorization consumed");
     }
 
     function testGateClosedWithoutCircleAuthentication() public {
@@ -248,6 +253,23 @@ contract EWBMasterCommitmentTest {
         vm.prank(owner);
         commitment.drawdown(10_000e6);
         require(usdc.balanceOf(owner) == 10_000e6, "paident from escrow");
+    }
+
+    function testAllowanceWithoutEscrowCannotOpen() public {
+        _setupGate();
+        (, , , , bool reserve, , bool open) = commitment.gateStatus(10_000e6);
+        require(!reserve && !open, "unfunded gate");
+        require(commitment.availableCredit() == 0, "unfunded credit");
+    }
+
+    function testSuspensionClosesFundedGate() public {
+        _setupGate();
+        vm.prank(funder);
+        commitment.fundReserve(LIMIT);
+        vm.prank(owner);
+        commitment.setSuspended(true);
+        (, , , , , , bool open) = commitment.gateStatus(10_000e6);
+        require(!open && commitment.availableCredit() == 0, "suspended gate");
     }
 
     function testAaveDelegationVerification() public {
