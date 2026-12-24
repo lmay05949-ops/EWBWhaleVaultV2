@@ -17,9 +17,9 @@ case "$1" in
   block)
     if [[ "${FAIL_BLOCK:-}" == 1 ]]; then echo "block unavailable" >&2; exit 1; fi
     if [[ "${REORG:-}" == 1 && "$2" == 26685510 ]] && [[ $(grep -c '^block 26685510 ' "$CAST_LOG") -gt 1 ]]; then
-      printf '{"hash":"0x%064d"}\\n' 1; exit 0
+      printf '{"hash":"0x%064d","timestamp":"0x6574f8c0"}\\n' 1; exit 0
     fi
-    printf '{"hash":"0x%064d"}\\n' 0 ;;
+    printf '{"hash":"0x%064d","timestamp":"0x6574f8c0"}\\n' 0 ;;
   code) echo 0x6000 ;;
   storage) printf '0x%064d\\n' "${NONZERO_SLOT:-0}" ;;
   keccak) printf '0x%064d\\n' 1 ;;
@@ -28,10 +28,29 @@ case "$1" in
       'funder()(address)'|'fundingAddress()(address)'|'implementation()(address)') echo "$TEST_ADDRESS" ;;
       'ADDRESSES_PROVIDER()(address)'|'getPoolDataProvider()(address)') echo "$TEST_ADDRESS" ;;
       'getPool()(address)') echo "$TEST_POOL" ;;
+      'owner()(address)'|'oracle()(address)') echo "$TEST_ADDRESS" ;;
+      'recipient()(address)') echo "$TEST_BENEFICIARY" ;;
+      'USDC()(address)'|'usdc()(address)') echo "$TEST_USDC" ;;
+      'settlement()(address)') echo "$TEST_SETTLEMENT" ;;
       'getReserveTokensAddresses(address)(address,address,address)')
         if [[ "${FAIL_RESERVE:-}" == 1 ]]; then echo "reserve unavailable" >&2; exit 1; fi
         printf '%s\\n%s\\n%s\\n' "$TEST_ADDRESS" "$TEST_ADDRESS" "$TEST_ADDRESS" ;;
       'UNDERLYING_ASSET_ADDRESS()(address)') echo "${DEBT_UNDERLYING:-$TEST_USDC}" ;;
+      'getReserveConfigurationData(address)(uint256,uint256,uint256,uint256,uint256,bool,bool,bool,bool,bool)')
+        printf '6\\n7500\\n8000\\n10500\\n1000\\ntrue\\ntrue\\nfalse\\ntrue\\nfalse\\n' ;;
+      'getUserAccountData(address)(uint256,uint256,uint256,uint256,uint256,uint256)')
+        printf '1000000\\n100000\\n900000\\n8000\\n7500\\n2000000000000000000\\n' ;;
+      'borrowCap()(uint256)') echo 10000000000 ;;
+      'repaymentReserve()(uint256)') echo 100 ;;
+      'totalOutstanding()(uint256)') echo 500 ;;
+      'outstanding(address)(uint256)') echo 250 ;;
+      'decimals()(uint8)') echo 6 ;;
+      'balanceOf(address)(uint256)') echo 1000 ;;
+      'allowance(address,address)(uint256)') echo 1000 ;;
+      'paused()(bool)'|'useManualFloor()(bool)') echo false ;;
+      'TIER_COUNT()(uint8)') echo 4 ;;
+      'getTierFloorETH(uint8)(uint256)'|'getFloorPriceETH()(uint256)'|'getETHUSDPrice()(uint256)') echo 1000000000000000000 ;;
+      'maxAttestationUsdc()(uint256)'|'attestationCount()(uint256)'|'settledUsdc()(uint256)'|'circleSettled()(bool)'|'layer()(address)'|'bridge()(address)') echo 0 ;;
       *) echo 0 ;;
     esac ;;
   *) echo "unexpected cast command: $*" >&2; exit 1 ;;
@@ -60,6 +79,8 @@ class PublicDiagnosticTest(unittest.TestCase):
                 TEST_ADDRESS=ADDRESS,
                 TEST_POOL=POOL,
                 TEST_USDC=USDC,
+                TEST_SETTLEMENT=ADDRESS,
+                TEST_BENEFICIARY="0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
             )
             env.update(extra_env)
             result = subprocess.run(
@@ -73,6 +94,9 @@ class PublicDiagnosticTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("UNAVAILABLE Aave delegator", result.stdout)
         self.assertIn("UNAVAILABLE Circle settlement gate", result.stdout)
+        self.assertIn("UNAVAILABLE Aave drawdown delegatee", result.stdout)
+        self.assertIn("UNAVAILABLE CreditBridge:", result.stdout)
+        self.assertIn("UNAVAILABLE Revolving facility:", result.stdout)
         self.assertIn("Combined facility accounting: UNVERIFIED", result.stdout)
         self.assertNotIn("borrowFor(", calls)
 
@@ -88,6 +112,17 @@ class PublicDiagnosticTest(unittest.TestCase):
         self.assertIn("borrowAllowance(address,address)", calls)
         self.assertIn("getReserveTokensAddresses(address)(address,address,address)", calls)
         self.assertIn("UNDERLYING_ASSET_ADDRESS()(address)", calls)
+        self.assertIn("getReserveConfigurationData(address)", calls)
+        self.assertIn("Aave USDC decoded reserve flags", result.stdout)
+        self.assertIn("recipient()(address)", calls)
+        self.assertIn("borrowCap()(uint256)", calls)
+        self.assertIn("repaymentReserve()(uint256)", calls)
+        self.assertIn("totalOutstanding()(uint256)", calls)
+        self.assertIn("outstanding(address)(uint256)", calls)
+        self.assertIn("CreditBridge configured USDC", result.stdout)
+        self.assertIn("Actual USDC balance at Circle settlement", result.stdout)
+        self.assertIn("CreditBridge funding address USDC allowance", result.stdout)
+        self.assertIn("CreditBridge tiered oracle is responsive", result.stdout)
         self.assertIn("allowance(address,address)", calls)
         self.assertIn("--block 26685510", calls)
         self.assertEqual(calls.count("block-number "), 1)
