@@ -1,0 +1,48 @@
+name: EWB revolving credit readiness
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ewb-revolving-readiness.yml'
+permissions:
+  contents: read
+jobs:
+  readiness:
+    runs-on: ubuntu-latest
+    env:
+      RPC: ${{ secrets.FORK_RPC_URL }}
+      DELEGATOR: ${{ vars.EWB_DELEGATOR }}
+      ADAPTER: ${{ vars.EWB_DRAW_DOWN_ADAPTER }}
+      OWNER: '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf'
+      POOL: '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2'
+      USDC: '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+      DEBT: '0x72E95b8931767C79bA4EeE721354d6E99a61D004'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+      - name: Read-only mainnet checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$RPC" || { echo 'HOLD: missing FORK_RPC_URL'; exit 1; }
+          test "$(cast chain-id --rpc-url "$RPC")" = 1
+          for a in "$DELEGATOR" "$ADAPTER"; do
+            [[ "$a" =~ ^0x[0-9a-fA-F]{40}$ && "$a" != 0x0000000000000000000000000000000000000000 ]] || { echo 'HOLD: missing delegator or adapter'; exit 1; }
+          done
+          B=$(cast block-number --rpc-url "$RPC")
+          call() { cast call "$@" --rpc-url "$RPC" --block "$B"; }
+          test "$(cast code "$ADAPTER" --rpc-url "$RPC" --block "$B")" != 0x
+          test "$(call "$ADAPTER" 'owner()(address)' | tr A-F a-f)" = "$(echo "$OWNER" | tr A-F a-f)"
+          test "$(call "$ADAPTER" 'recipient()(address)' | tr A-F a-f)" = "$(echo "$OWNER" | tr A-F a-f)"
+          test "$(call "$ADAPTER" 'USDC_DEBT()(address)' | tr A-F a-f)" = "$(echo "$DEBT" | tr A-F a-f)"
+          call "$POOL" 'getUserAccountData(address)(uint256,uint256,uint256,uint256,uint256,uint256)' "$DELEGATOR"
+          call "$DEBT" 'borrowAllowance(address,address)(uint256)' "$DELEGATOR" "$ADAPTER"
+          call "$DEBT" 'balanceOf(address)(uint256)' "$DELEGATOR"
+          call "$ADAPTER" 'borrowCap()(uint256)'
+          call "$ADAPTER" 'totalOutstanding()(uint256)'
+          # eth_call only: no state changes, no private key, no broadcast.
+          call "$ADAPTER" 'borrowFor(address,uint256)' "$DELEGATOR" 10000000000 --from "$OWNER"
+          echo "Borrow-only simulation passed at block $B. HOLD for atomic payout, pledge and repayment verification."
+          exit 1
