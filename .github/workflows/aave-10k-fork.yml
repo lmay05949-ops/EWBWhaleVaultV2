@@ -19,16 +19,19 @@ jobs:
           version: stable
       - name: Validate Ethereum RPC
         run: |
-          export FORK_RPC_URL="${FORK_RPC_URL:-https://ethereum-rpc.publicnode.com}"
+          export FORK_RPC_URL="${FORK_RPC_URL:-https://eth.drpc.org}"
           test "$(cast chain-id --rpc-url "$FORK_RPC_URL")" = "1"
           cast block latest --rpc-url "$FORK_RPC_URL"
-          cast block 26685509 --rpc-url "$FORK_RPC_URL"
+          cast block 26685509 --rpc-url "$FORK_RPC_URL" >/dev/null
+          cast balance 0x4838B106FCe9647Bdf1E7877BF73cE8B0BAD5f97 --block 26685509 --rpc-url "$FORK_RPC_URL"
+          cast code 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2 --block 26685509 --rpc-url "$FORK_RPC_URL" >/dev/null
       - name: Run Aave fork test
         run: |
-          export FORK_RPC_URL="${FORK_RPC_URL:-https://ethereum-rpc.publicnode.com}"
+          export FORK_RPC_URL="${FORK_RPC_URL:-https://eth.drpc.org}"
           export FORK_BLOCK_NUMBER=26685509
           forge test \
             --fork-url "$FORK_RPC_URL" \
+            --fork-block-number "$FORK_BLOCK_NUMBER" \
             --match-contract EWBDrawdownDelegateeForkTest \
             --match-test testForkDelegateeFullBorrowForwardRepayCycle \
             -vvvv
