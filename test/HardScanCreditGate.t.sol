@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
-import "forge-std/Test.sol";
+pragma solidity ^0.8.19;
+
 
 // Specification harness only; not a deployed adapter or evidence of funding.
-contract HardScanCreditGateTest is Test {
+contract HardScanCreditGateTest {
+    function assertEq(uint256 a,uint256 b) internal pure { require(a == b, "assertEq"); }
+    function assertLe(uint256 a,uint256 b) internal pure { require(a <= b, "assertLe"); }
     uint256 constant CAP = 1_000_000e6;
     uint256 constant DRAW = 160_000e6;
     function credit(uint256 nav,uint256 retention,uint256 ltv,uint256 principal,uint256 fees,uint256 liquidity,bool gates,bool conflict) internal pure returns(uint256) {
