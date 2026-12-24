@@ -12,7 +12,7 @@ permissions:
 
 env:
   FORK_BLOCK_NUMBER: '26685509'
-  PUBLIC_ARCHIVE_RPC: https://eth.drpc.org
+  PUBLIC_ARCHIVE_RPC: https://eth.blockscout.com/api/eth-rpc
 
 jobs:
   pr-build:
@@ -76,11 +76,11 @@ jobs:
             forge inspect "$c" bytecode | tr -d '\n' | sha256sum | awk '{print $1}'
           done
       - name: Test
-        run: forge test -vvv
+        run: forge test -vvv --fork-retries 5 --fork-retry-backoff 2000
       - name: Fork suites, named (no broadcast, no key)
         run: |
-          forge test --match-contract FreshLockForkTest -vvv
-          forge test --match-contract SelectiveLayerPullForkTest -vvv
+          forge test --match-contract FreshLockForkTest --fork-retries 5 --fork-retry-backoff 2000 -vvv
+          forge test --match-contract SelectiveLayerPullForkTest --fork-retries 5 --fork-retry-backoff 2000 -vvv
 
 
   targeted-fork:
