@@ -1,10 +1,31 @@
 name: HardScan public RPC diagnostic only (not a release gate)
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/hardscan-public-diagnostic.yml'
+      - 'docs/HARDSCAN_PUBLIC_DIAGNOSTIC.md'
+      - 'scripts/hardscan-public-anchor-probe.sh'
+      - 'scripts/hardscan-public-diagnostic.sh'
+      - 'test/test_hardscan_public_diagnostic.py'
 permissions:
   contents: read
 jobs:
+  checks:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate diagnostic scripts
+        run: bash -n scripts/hardscan-public-anchor-probe.sh scripts/hardscan-public-diagnostic.sh
+      - name: Run diagnostic unit tests
+        run: python3 -m unittest discover -s test -p 'test_hardscan_public_diagnostic.py' -v
   diagnostic:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:

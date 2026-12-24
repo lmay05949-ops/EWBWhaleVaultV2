@@ -29,6 +29,9 @@ Missing addresses, unavailable historical state, and failed reads are reported
 as incomplete, not zero. All facility/accounting figures are separate raw
 observations: overlapping balances must not be added, and unauthenticated
 public RPC results cannot verify authorized available funding. The public
-provider sees queried addresses. Snapshot reads use one block; the separate
-public anchor probe independently reads historical block 26685509 and its own latest
-block. Review implementations and custom proxy paths independently.
+provider sees queried addresses. Current anchor and financing reads share one
+block and hash, rechecked at the end; historical block 26685509 is a separate
+anchor comparison. The Aave variable debt token is resolved from the pool's
+snapshot reserve configuration and checked against the USDC underlying asset;
+failed verification skips debt and delegation reads. Review implementations
+and custom proxy paths independently.
