@@ -19,7 +19,13 @@ jobs:
       - name: Read-only handshake diagnostics
         run: |
           set -o pipefail
-          forge test --match-contract EWBDualMillionHandshakeTest -vvvv | tee handshake-results.txt
+          forge test --match-contract EWBDualMillionHandshakeTest -vvvv > handshake-results.txt 2>&1 || { echo 'Foundry execution failed; inspect RPC configuration privately.'; exit 1; }
+          if grep -q 'BLOCKED' handshake-results.txt; then
+            echo 'External handshake blocked; readiness gate failed.'
+            exit 1
+          fi
+          echo 'Diagnostics completed; external readiness still requires independent evidence.'
+          exit 1
       - name: Publish sanitized status
         if: always()
         run: |
