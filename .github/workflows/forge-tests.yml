@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  FORK_RPC_URL: ${{ secrets.ETH_RPC_URL }}
+  FORK_RPC_URL: ${{ secrets.ETH_RPC_URL || secrets.FORK_RPC_URL }}
 
 jobs:
   forge:
@@ -21,7 +21,7 @@ jobs:
       - name: Require authenticated Mainnet RPC
         run: |
           if [ -z "$FORK_RPC_URL" ]; then
-            echo "::error::ETH_RPC_URL is missing"
+            echo "::error::Both ETH_RPC_URL and FORK_RPC_URL secrets are missing"
             exit 1
           fi
           CHAIN=$(cast chain-id --rpc-url "$FORK_RPC_URL" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
