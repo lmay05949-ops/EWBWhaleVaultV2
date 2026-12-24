@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.19;
-import "forge-std/Test.sol";
+interface RevolvingVm {
+function chainId(uint256) external;
+function etch(address,bytes calldata) external;
+function startPrank(address) external;
+function stopPrank() external;
+function prank(address) external;
+function expectRevert() external;
+function warp(uint256) external;
+}
 import "../contracts/EWBWholeSystemRevolvingFacility.sol";
 import "../contracts/EWBWholeSystemCreditGate.sol";
 
@@ -13,7 +21,9 @@ contract RevolvingMockUSDC {
         allowance[a][msg.sender]-=n; balanceOf[a]-=n; balanceOf[b]+=n; return true;
     }
 }
-contract EWBWholeSystemRevolvingFacilityTest is Test {
+contract EWBWholeSystemRevolvingFacilityTest {
+    RevolvingVm constant vm = RevolvingVm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    function assertEq(uint256 a,uint256 b) internal pure { require(a == b,"assertEq"); }
     EWBWholeSystemRevolvingFacility f;
     EWBWholeSystemCreditGate gate;
     RevolvingMockUSDC t;
