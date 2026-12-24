@@ -62,7 +62,7 @@ contract EWBMasterCommitmentTest {
 
     address private constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address private constant USDC_DEBT =
-        0x72e95b8931767c79ba4eee721354d6e99a61d004;
+        0x72E95b8931767C79bA4EeE721354d6E99a61D004;
 
     EWBMasterCommitment private commitment;
     MasterMockUSDC private usdc;

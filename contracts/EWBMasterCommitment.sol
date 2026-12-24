@@ -59,7 +59,7 @@ contract EWBMasterCommitment is IEWBCommitment {
     address public constant USDC =
         0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address public constant USDC_DEBT =
-        0x72e95b8931767c79ba4eee721354d6e99a61d004;
+        0x72E95b8931767C79bA4EeE721354d6E99a61D004;
     address public constant BENEFICIARY =
         0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     uint256 public constant MAX_LIMIT = 1_000_000e6;
