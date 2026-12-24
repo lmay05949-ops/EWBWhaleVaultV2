@@ -1,0 +1,41 @@
+name: HardScan anchor diagnostic (not credit approval)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  anchor:
+    if: github.ref == 'refs/heads/audit/hardscan-release-gate'
+    runs-on: ubuntu-latest
+    environment: ewb-master-gate
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Validate and probe anchor
+        env:
+          FORK_RPC_URL: ${{ secrets.ETH_RPC_URL || secrets.FORK_RPC_URL }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          if [[ -z "${FORK_RPC_URL:-}" ]]; then
+            echo "::error::BLOCKED Gate 01: authenticated RPC secret missing"
+            exit 1
+          fi
+          echo "::add-mask::$FORK_RPC_URL"
+          bash -n scripts/hardscan-anchor-probe.sh
+          bash scripts/hardscan-anchor-probe.sh | tee hardscan-anchor-evidence.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hardscan-anchor-diagnostic
+          path: hardscan-anchor-evidence.txt
+          if-no-files-found: warn
+      - name: Preserve financial HOLD
+        if: always()
+        run: echo "Diagnostic only. No commercial approval, signing or broadcast. HOLD remains."
