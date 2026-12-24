@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.20;
+pragma solidity ^0.8.19;
 interface IHandshakeVm {
  function envOr(string calldata name,string calldata fallbackValue) external returns(string memory);
  function createSelectFork(string calldata url) external returns(uint256);
