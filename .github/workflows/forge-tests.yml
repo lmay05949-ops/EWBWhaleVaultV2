@@ -38,44 +38,35 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
-      - name: Resolve Mainnet RPC and verify archive block
+      - name: Start local RPC failover proxy
         env:
-          ETH_RPC_SECRET: ${{ secrets.ETH_RPC_URL }}
-          FORK_RPC_SECRET: ${{ secrets.FORK_RPC_URL }}
+          ETH_RPC_URL: ${{ secrets.ETH_RPC_URL }}
+          FORK_RPC_URL: ${{ secrets.FORK_RPC_URL }}
         run: |
           set -euo pipefail
-          RPC=""
-          MODE=""
-          if [ -n "${ETH_RPC_SECRET//[[:space:]]/}" ]; then
-            RPC="$ETH_RPC_SECRET"
-            MODE="authenticated secret ETH_RPC_URL"
-          elif [ -n "${FORK_RPC_SECRET//[[:space:]]/}" ]; then
-            RPC="$FORK_RPC_SECRET"
-            MODE="authenticated secret FORK_RPC_URL"
-          else
-            for candidate in $PUBLIC_ARCHIVE_RPCS; do
-              if [ "$(cast chain-id --rpc-url "$candidate" 2>/dev/null || true)" = "1" ] && cast block 26685509 --rpc-url "$candidate" >/dev/null 2>&1; then
-                RPC="$candidate"
-                MODE="public archive fallback: $candidate (no RPC secret is configured)"
-                break
-              fi
-            done
-            if [ -z "$RPC" ]; then
-              echo "::error::No public archive RPC answered at block 26685509"
-              exit 1
+          nohup python3 .github/scripts/rpc_failover_proxy.py >/tmp/rpc-proxy.log 2>&1 &
+          echo $! >/tmp/rpc-proxy.pid
+          ready=0
+          for i in $(seq 1 30); do
+            if [ "$(cast chain-id --rpc-url http://127.0.0.1:8545 2>/dev/null || true)" = "1" ]; then
+              ready=1
+              break
             fi
-          fi
-          if [[ "$RPC" =~ [[:space:]] || ! "$RPC" =~ ^https://[^/[:space:]]+ ]]; then
-            echo "::error::Mainnet RPC missing or malformed"
+            sleep 1
+          done
+          if [ "$ready" != "1" ]; then
+            echo "::error::Local RPC failover proxy did not become ready"
+            cat /tmp/rpc-proxy.log || true
             exit 1
           fi
-          CHAIN=$(cast chain-id --rpc-url "$RPC" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
-          test "$CHAIN" = 1 || { echo "::error::Wrong chain"; exit 1; }
-          cast block 26685509 --rpc-url "$RPC" >/dev/null 2>&1 || { echo "::error::Historical block 26685509 unavailable"; exit 1; }
-          echo "RPC mode: $MODE"
-          echo "Chain ID: $CHAIN"
+          cast block 26685509 --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 || { echo "::error::Historical block 26685509 unavailable through the RPC failover proxy"; exit 1; }
+          if [ -n "${ETH_RPC_URL:-}" ] || [ -n "${FORK_RPC_URL:-}" ]; then
+            echo "RPC mode: authenticated secret configured (public archive endpoints as failover)"
+          else
+            echo "RPC mode: public archive fallback (no RPC secret is configured)"
+          fi
           echo "Historical block 26685509: available"
-          echo "FORK_RPC_URL=$RPC" >> "$GITHUB_ENV"
+          echo "FORK_RPC_URL=http://127.0.0.1:8545" >> "$GITHUB_ENV"
       - name: Build
         run: forge build
       - name: Bytecode hashes
@@ -103,44 +94,35 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
-      - name: Resolve Mainnet RPC and verify archive block
+      - name: Start local RPC failover proxy
         env:
-          ETH_RPC_SECRET: ${{ secrets.ETH_RPC_URL }}
-          FORK_RPC_SECRET: ${{ secrets.FORK_RPC_URL }}
+          ETH_RPC_URL: ${{ secrets.ETH_RPC_URL }}
+          FORK_RPC_URL: ${{ secrets.FORK_RPC_URL }}
         run: |
           set -euo pipefail
-          RPC=""
-          MODE=""
-          if [ -n "${ETH_RPC_SECRET//[[:space:]]/}" ]; then
-            RPC="$ETH_RPC_SECRET"
-            MODE="authenticated secret ETH_RPC_URL"
-          elif [ -n "${FORK_RPC_SECRET//[[:space:]]/}" ]; then
-            RPC="$FORK_RPC_SECRET"
-            MODE="authenticated secret FORK_RPC_URL"
-          else
-            for candidate in $PUBLIC_ARCHIVE_RPCS; do
-              if [ "$(cast chain-id --rpc-url "$candidate" 2>/dev/null || true)" = "1" ] && cast block 26685509 --rpc-url "$candidate" >/dev/null 2>&1; then
-                RPC="$candidate"
-                MODE="public archive fallback: $candidate (no RPC secret is configured)"
-                break
-              fi
-            done
-            if [ -z "$RPC" ]; then
-              echo "::error::No public archive RPC answered at block 26685509"
-              exit 1
+          nohup python3 .github/scripts/rpc_failover_proxy.py >/tmp/rpc-proxy.log 2>&1 &
+          echo $! >/tmp/rpc-proxy.pid
+          ready=0
+          for i in $(seq 1 30); do
+            if [ "$(cast chain-id --rpc-url http://127.0.0.1:8545 2>/dev/null || true)" = "1" ]; then
+              ready=1
+              break
             fi
-          fi
-          if [[ "$RPC" =~ [[:space:]] || ! "$RPC" =~ ^https://[^/[:space:]]+ ]]; then
-            echo "::error::Mainnet RPC missing or malformed"
+            sleep 1
+          done
+          if [ "$ready" != "1" ]; then
+            echo "::error::Local RPC failover proxy did not become ready"
+            cat /tmp/rpc-proxy.log || true
             exit 1
           fi
-          CHAIN=$(cast chain-id --rpc-url "$RPC" 2>/dev/null) || { echo "::error::RPC connectivity failed"; exit 1; }
-          test "$CHAIN" = 1 || { echo "::error::Wrong chain"; exit 1; }
-          cast block 26685509 --rpc-url "$RPC" >/dev/null 2>&1 || { echo "::error::Historical block 26685509 unavailable"; exit 1; }
-          echo "RPC mode: $MODE"
-          echo "Chain ID: $CHAIN"
+          cast block 26685509 --rpc-url http://127.0.0.1:8545 >/dev/null 2>&1 || { echo "::error::Historical block 26685509 unavailable through the RPC failover proxy"; exit 1; }
+          if [ -n "${ETH_RPC_URL:-}" ] || [ -n "${FORK_RPC_URL:-}" ]; then
+            echo "RPC mode: authenticated secret configured (public archive endpoints as failover)"
+          else
+            echo "RPC mode: public archive fallback (no RPC secret is configured)"
+          fi
           echo "Historical block 26685509: available"
-          echo "FORK_RPC_URL=$RPC" >> "$GITHUB_ENV"
+          echo "FORK_RPC_URL=http://127.0.0.1:8545" >> "$GITHUB_ENV"
       - name: Build
         run: forge build
       - name: Collective gate and escrow integration
