@@ -1,0 +1,35 @@
+name: Dual credit service diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [test/master-gate-escrow-enforcement]
+    paths:
+      - 'services/ewb-credit-verifier/**'
+      - '.github/workflows/dual-credit-service.yml'
+permissions:
+  contents: read
+jobs:
+  diagnostics:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: services/ewb-credit-verifier
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts --no-audit --no-fund
+      - run: npm run check
+      - name: Read-only online diagnostics
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+          CIRCLE_API_KEY: ${{ secrets.CIRCLE_API_KEY }}
+          EWB_GATE_ADDRESS: ${{ vars.EWB_GATE_ADDRESS }}
+          RUN_ONCE: '1'
+        run: npm start
+      - name: Readiness disclaimer
+        if: always()
+        run: echo "Diagnostics only. No production funding evidence, approval, signing or gate activation."
