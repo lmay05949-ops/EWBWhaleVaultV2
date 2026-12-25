@@ -75,5 +75,17 @@
       "Ballet transaction signing compatibility"
     ],
     "privateKeyRequiredByRepository": false
+  },
+  "collateralCandidate": {
+    "asset": "WETH",
+    "token": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "proposedAmountWei": "27000000000000000000",
+    "layer3RightsToken": "0x779fbf05fe5Cdef3F8E8edcA320d218B17e08c3d",
+    "layer3WethBalanceVerified": false,
+    "redemptionVerified": false,
+    "actualSuppliedCollateralVerified": false,
+    "minimumPostBorrowHealthFactor": "2.0",
+    "status": "UNVERIFIED_CANDIDATE",
+    "note": "L3T is not WETH. No collateral transfer, redemption, or borrowing authorization is encoded."
   }
 }
