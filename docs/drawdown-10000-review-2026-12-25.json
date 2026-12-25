@@ -120,5 +120,32 @@
       "Counterparty acceptance and actual WETH funding"
     ],
     "createsAaveCollateral": false
+  },
+  "securedDebtStructure": {
+    "status": "PROPOSED_NOT_FUNDED",
+    "security": {
+      "vault": "0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08",
+      "existingLockId": 2,
+      "historicalTokenIds": [
+        636,
+        640
+      ],
+      "recordedFaceEth": "630",
+      "referenceOnly": true,
+      "noFreshLockOrRepledgeAuthorized": true,
+      "bridgeCallbackHistoricallyFailed": true
+    },
+    "instrument": "Layer 3 pledge",
+    "lenderCommitment": null,
+    "proposedWethFundingWei": "27000000000000000000",
+    "drawdownUsdc": "10000",
+    "requiredHealthFactor": "2.0",
+    "conditions": [
+      "Verify current lock and lien priority",
+      "Obtain enforceable lender acceptance and owner authorization",
+      "Verify actual WETH funding and recovery",
+      "Verify Aave delegation and exact settlement simulation"
+    ],
+    "noBroadcast": true
   }
 }
