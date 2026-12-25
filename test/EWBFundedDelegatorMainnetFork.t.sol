@@ -395,7 +395,9 @@ contract EWBFundedDelegatorMainnetFork {
         require(IFundedForkWeth(WETH).approve(POOL, wethAmount), "WETH approval failed");
         vm.prank(delegator);
         IFundedForkPool(POOL).supply(WETH, wethAmount, delegator, 0);
-        require(IFundedForkAToken(aWeth).balanceOf(delegator) == wethAmount, "Aave WETH supply mismatch");
+        // Aave's liquidity index rounds the minted aTokens down by up to 1 wei.
+        uint256 supplied = IFundedForkAToken(aWeth).balanceOf(delegator);
+        require(supplied <= wethAmount && wethAmount - supplied <= 1, "Aave WETH supply mismatch");
     }
 
     function _fundRepaymentFromReserveAToken(address aToken, address recipient, uint256 amount)
