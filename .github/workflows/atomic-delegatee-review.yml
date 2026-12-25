@@ -1,7 +1,5 @@
 name: Atomic delegatee review
 on:
-  push:
-    branches: [review/atomic-delegatee-sign-only]
   workflow_dispatch:
 permissions:
   contents: read

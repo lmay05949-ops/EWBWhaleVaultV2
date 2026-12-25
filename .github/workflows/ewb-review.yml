@@ -1,0 +1,29 @@
+name: EWB deployment review checks
+on:
+  push:
+    branches: [review/atomic-delegatee-sign-only]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the original workflow artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/51715834525" --jq .head_sha)" = c51c8f0d92b2c4898fca4eb6c22a50a898deeff9
+          gh run download 51715834525 --repo "$GITHUB_REPOSITORY" --name unsigned-review-only --dir "$RUNNER_TEMP/unsigned-review"
+          echo '6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df  unsigned-review.json' | (cd "$RUNNER_TEMP/unsigned-review" && sha256sum -c -)
+          cmp unsigned-review.json "$RUNNER_TEMP/unsigned-review/unsigned-review.json"
+      - run: node --test test/ewb-review.test.mjs
