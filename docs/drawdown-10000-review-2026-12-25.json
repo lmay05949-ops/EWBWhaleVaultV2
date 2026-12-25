@@ -22,5 +22,27 @@
   ],
   "originalPayloadSHA256Expected": "6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df",
   "originalPayloadModified": false,
-  "issue": 28
+  "issue": 28,
+  "phase1": {
+    "status": "PROPOSED_NOT_ENGAGED",
+    "durationBusinessDays": 15,
+    "startDate": null,
+    "fixedPrice": null,
+    "architecture": "Separate funded Aave V3 WETH delegator and EWB atomic delegatee; ERC-6551 rights are separate security, not Aave collateral",
+    "scope": [
+      "Review repository against deployed contracts",
+      "Verify NFT rights, ownership, locks and liquidation logic",
+      "Verify actual Aave collateral, debt, deployed delegatee and delegation allowance",
+      "Simulate borrow on Mainnet fork and Tenderly",
+      "Deliver written go/no-go report and Phase 2 scope"
+    ],
+    "indicativeCollateralUsd": 24000,
+    "collateralEstimateOnly": true,
+    "minimumPostBorrowHealthFactor": 2,
+    "actualFundingVerified": false,
+    "ownerSignatureTarget": 1,
+    "signingConditionalOnExistingApprovals": true,
+    "noLiveTransactions": true,
+    "noPrivateKeys": true
+  }
 }
