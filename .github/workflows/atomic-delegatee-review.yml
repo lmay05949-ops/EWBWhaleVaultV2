@@ -1,0 +1,32 @@
+name: Atomic delegatee review
+on:
+  push:
+    branches: [review/atomic-delegatee-sign-only]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --prefix /tmp/ewb-compiler solc@0.8.26
+      - run: |
+          mkdir -p review-output
+          /tmp/ewb-compiler/node_modules/.bin/solcjs --optimize --optimize-runs 200 --bin --abi contracts/EWBAtomicDrawdownDelegatee.sol -o review-output
+          python3 - <<'PY'
+          import json, pathlib, os
+          p=pathlib.Path('review-output')
+          code=next(p.glob('*_EWBAtomicDrawdownDelegatee.bin')).read_text().strip()
+          assert code and all(c in '0123456789abcdefABCDEF' for c in code)
+          wallet='c82a59594560a3010f336ebe2e9cc4794dcd46cf'
+          data='0x'+code+wallet.zfill(64)*2
+          (p/'unsigned-review.json').write_text(json.dumps(dict(chainId=1,fromAddress='0x'+wallet,to=None,value='0',data=data,commit=os.environ['GITHUB_SHA'],status='HOLD_UNTESTED'),indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-review-only
+          path: review-output/
