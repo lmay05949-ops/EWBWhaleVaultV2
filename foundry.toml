@@ -10,3 +10,10 @@ optimizer = true
 optimizer_runs = 200
 # No contract here imports anything, so no remapping is needed.
 via_ir = false
+# The funded Mainnet fork tests read the pinned payload and write their JSON
+# results; without these permissions vm.readFileBinary and vm.writeJson revert.
+fs_permissions = [
+  { access = "read", path = "./unsigned-review.json" },
+  { access = "read-write", path = "./funded-fork-result.json" },
+  { access = "read-write", path = "./live-readiness-result.json" }
+]

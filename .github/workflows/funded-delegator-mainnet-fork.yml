@@ -5,6 +5,9 @@ on:
   push:
     paths:
       - ".github/workflows/funded-delegator-mainnet-fork.yml"
+      - "foundry.toml"
+      - "test/EWBFundedDelegatorMainnetFork.t.sol"
+      - "test/EWBLiveDrawdownReadinessMainnetFork.t.sol"
 
 permissions:
   contents: read
