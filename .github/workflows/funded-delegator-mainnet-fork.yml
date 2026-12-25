@@ -110,3 +110,47 @@ jobs:
             live-readiness-result.json
             live-readiness-execution.log
           if-no-files-found: warn
+
+  fresh-readiness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
+      LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Verify payload and capture current Mainnet block
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -n '{financialHold:true,realFundingVerified:false,readinessStatus:"BLOCKED",settlementVerified:false,blocker:"Fresh certification incomplete"}' > fresh-readiness-result.json
+          echo "6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df  unsigned-review.json" | sha256sum -c -
+          [[ -n "${MAINNET_RPC_URL:-}" ]] || { echo "::error::Authenticated RPC unavailable"; exit 1; }
+          chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null)
+          [[ "$chain" == 1 ]]
+          block=$(cast block-number --rpc-url "$MAINNET_RPC_URL" 2>/dev/null)
+          [[ "$block" =~ ^[0-9]+$ ]] && (( block > 26706000 ))
+          cast block "$block" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1
+          echo "LIVE_READINESS_BLOCK=$block" >> "$GITHUB_ENV"
+          echo "Fresh Mainnet snapshot: $block"
+      - name: Read actual collateral, delegation, liquidity and projected health factor
+        shell: bash
+        run: |
+          set -euo pipefail
+          forge test --match-contract EWBLiveDrawdownReadinessMainnetFork --fork-url "$MAINNET_RPC_URL" --fork-block-number "$LIVE_READINESS_BLOCK" --use 0.8.26 -vv 2>&1 | tee fresh-readiness-execution.log
+          jq --arg block "$LIVE_READINESS_BLOCK" -e '.chainId == 1 and (.forkBlockNumber|tostring) == $block and .financialHold == true' live-readiness-result.json >/dev/null
+          jq '. + {settlementVerified:false, settlementStatus:"NOT_EXECUTED", financialHold:true}' live-readiness-result.json > fresh-readiness-result.json
+          jq -e '.realFundingVerified == true and .readinessStatus == "READY"' fresh-readiness-result.json >/dev/null
+      - name: Package fresh snapshot evidence (no signing or broadcast)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fresh-mainnet-readiness-${{ github.run_id }}
+          path: |
+            unsigned-review.json
+            fresh-readiness-result.json
+            fresh-readiness-execution.log
+          if-no-files-found: warn
