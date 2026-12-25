@@ -12,12 +12,14 @@ on:
 permissions:
   contents: read
 
+env:
+  MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL }}
+
 jobs:
   funded-fork:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL }}
       FORK_BLOCK_NUMBER: "26706000"
       EWB_ATOMIC_SOURCE_MATCH: "not-checked"
       LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
@@ -49,44 +51,27 @@ jobs:
             echo "::warning::Pinned payload does not match the currently compiled EWBAtomicDrawdownDelegatee source. Payload remains unchanged; fork test exercises the checked-in source only."
           fi
           echo "EWB_ATOMIC_SOURCE_MATCH=$match" >> "$GITHUB_ENV"
-      - name: Select a Mainnet archive RPC without printing the secret
+      - name: Require authenticated archive RPC without printing it
         shell: bash
         run: |
           set -euo pipefail
-          rpc="${MAINNET_RPC_URL:-}"
-          source="repository secret"
-          if [[ -z "$rpc" ]]; then
-            for candidate in \
-              "https://eth-mainnet.public.blastapi.io" \
-              "https://api.zan.top/eth-mainnet" \
-              "https://eth.drpc.org"; do
-              if cast block "$FORK_BLOCK_NUMBER" --rpc-url "$candidate" >/dev/null 2>&1; then
-                rpc="$candidate"
-                source="public archive endpoint ($candidate)"
-                break
-              fi
-            done
+          reason=""
+          if [[ -z "${MAINNET_RPC_URL:-}" ]]; then
+            reason="Authenticated RPC secret unavailable"
+          elif ! chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null) || [[ "$chain" != "1" ]]; then
+            reason="Ethereum chain ID validation failed"
+          elif ! cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1 || ! cast call 0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529 "lockCount()(uint256)" --block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1; then
+            reason="Pinned archive state validation failed"
           fi
-          if [[ -z "$rpc" ]]; then
-            echo "::error::No archive RPC answered for block $FORK_BLOCK_NUMBER. Configure one of MAINNET_RPC_URL, ETH_RPC_URL, FORK_RPC_URL, ARCHIVE_RPC_URL or ALCHEMY_RPC_URL."
-            echo "Funded Mainnet fork was not executed: MAINNET_RPC_URL is unavailable." | tee funded-fork-execution.log
-            echo "Live Mainnet readiness was not executed: MAINNET_RPC_URL is unavailable." | tee live-readiness-execution.log
-            cat > live-readiness-result.json <<'JSON'
-          {
-            "readOnlyFork": true,
-            "realFundingVerified": false,
-            "financialHold": true,
-            "readinessStatus": "BLOCKED",
-            "testStatus": "NOT_RUN",
-            "blocker": "MAINNET_RPC_URL is unavailable; no live state was queried.",
-            "transactionPrepared": "false"
-          }
-          JSON
+          if [[ -n "$reason" ]]; then
+            echo "::error::$reason"
+            echo "Funded Mainnet fork not executed: $reason" | tee funded-fork-execution.log
+            echo "Live Mainnet readiness not executed: $reason" | tee live-readiness-execution.log
+            jq -n --arg reason "$reason" '{readOnlyFork:true,realFundingVerified:false,financialHold:true,readinessStatus:"BLOCKED",testStatus:"NOT_RUN",blocker:$reason,transactionPrepared:"false"}' > live-readiness-result.json
             node scripts/finalize-funded-fork-result.mjs 1
             exit 1
           fi
-          echo "Mainnet archive RPC source: $source"
-          echo "MAINNET_RPC_URL=$rpc" >> "$GITHUB_ENV"
+          echo "Authenticated RPC present; chain ID 1 and pinned historical contract state verified."
           echo "EWB_RPC_READY=1" >> "$GITHUB_ENV"
       - name: Run funded Mainnet fork lifecycle and negative cases
         shell: bash
