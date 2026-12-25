@@ -1,22 +1,38 @@
+import {Transaction} from 'ethers';
+
 export const ARTIFACT_SHA256 = '6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df';
 export const RPC_URL = 'https://ethereum-rpc.publicnode.com';
-const COMMIT = 'c51c8f0d92b2c4898fca4eb6c22a50a898deeff9';
-const WALLET = '0xc82a59594560a3010f336ebe2e9cc4794dcd46cf';
+export const REOWN_PROJECT_ID = 'dd83e8154cb2207859f908450268a808';
+export const COMMIT = 'c51c8f0d92b2c4898fca4eb6c22a50a898deeff9';
+export const WALLET = '0xc82a59594560a3010f336ebe2e9cc4794dcd46cf';
+export const SIGN_METHOD = 'eth_signTransaction';
+export const BROADCAST_METHOD = 'eth_sendTransaction';
+const CHAIN_ID = '0x1';
+const STALE_AFTER_MS = 60_000;
+const MAX_STALE_BLOCKS = 2n;
+
+export function validateProjectId(projectId) {
+  if (typeof projectId !== 'string' || !/^[0-9a-f]{32}$/i.test(projectId)) {
+    throw new Error('WalletConnect project ID must be 32 hexadecimal characters');
+  }
+  return projectId;
+}
 
 export async function verifyArtifact(bytes, cryptoApi = globalThis.crypto) {
   const hash = await cryptoApi.subtle.digest('SHA-256', bytes);
   const digest = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
   if (digest !== ARTIFACT_SHA256) throw new Error('Artifact SHA-256 mismatch');
-  const p = JSON.parse(new TextDecoder().decode(bytes));
+  const payload = JSON.parse(new TextDecoder().decode(bytes));
   const constructorArgs = WALLET.slice(2).padStart(64, '0').repeat(2);
-  if (p.chainId !== 1 || p.fromAddress !== WALLET || p.to !== null ||
-      p.value !== '0' || p.status !== 'HOLD_UNTESTED' || p.commit !== COMMIT ||
-      typeof p.data !== 'string' || !/^0x(?:[0-9a-f]{2})+$/i.test(p.data) ||
-      p.data.length <= 2 + constructorArgs.length ||
-      !p.data.toLowerCase().endsWith(constructorArgs)) {
+  if (payload.chainId !== 1 || payload.fromAddress?.toLowerCase() !== WALLET ||
+      payload.to !== null || payload.value !== '0' || payload.status !== 'HOLD_UNTESTED' ||
+      payload.commit !== COMMIT || typeof payload.data !== 'string' ||
+      !/^0x(?:[0-9a-f]{2})+$/i.test(payload.data) ||
+      payload.data.length <= 2 + constructorArgs.length ||
+      !payload.data.toLowerCase().endsWith(constructorArgs)) {
     throw new Error('Artifact identity mismatch');
   }
-  return p;
+  return payload;
 }
 
 export async function rpcRequest(method, params, fetchImpl = globalThis.fetch) {
@@ -28,63 +44,355 @@ export async function rpcRequest(method, params, fetchImpl = globalThis.fetch) {
   });
   if (!response.ok) throw new Error(`Ethereum RPC HTTP ${response.status}`);
   const payload = await response.json();
-  if (payload.jsonrpc !== '2.0' || payload.id !== 1) {
-    throw new Error('Invalid Ethereum RPC response');
-  }
+  if (payload.jsonrpc !== '2.0' || payload.id !== 1) throw new Error('Invalid Ethereum RPC response');
   if (payload.error) {
     throw new Error(`Ethereum RPC ${method} failed: ${payload.error.message || 'unknown error'}`);
   }
   return payload.result;
 }
 
+function quantity(value, label) {
+  if (typeof value !== 'string' || !/^0x[0-9a-f]+$/i.test(value)) {
+    throw new Error(`Ethereum RPC returned an invalid ${label}`);
+  }
+  return BigInt(value);
+}
+
 export async function reviewDeployment(artifact, rpc = rpcRequest, onStep = () => {}) {
+  if (artifact.fromAddress?.toLowerCase() !== WALLET || artifact.to !== null ||
+      artifact.value !== '0' || typeof artifact.data !== 'string') {
+    throw new Error('Deployment transaction identity mismatch');
+  }
   const chainId = await rpc('eth_chainId', []);
   onStep('chainId', chainId);
-  if (chainId !== '0x1') throw new Error(`Unsupported network (chain ${chainId})`);
+  if (chainId !== CHAIN_ID) throw new Error(`Unsupported network (chain ${chainId})`);
 
-  const transaction = {
-    from: artifact.fromAddress,
-    data: artifact.data,
-    value: '0x0'
-  };
-  const returnedCode = await rpc('eth_call', [transaction, 'latest']);
+  const blockNumber = await rpc('eth_blockNumber', []);
+  if (!/^0x[0-9a-f]+$/i.test(blockNumber)) throw new Error('Invalid Mainnet block number');
+  const tx = {from: artifact.fromAddress, data: artifact.data, value: '0x0'};
+  const returnedCode = await rpc('eth_call', [tx, blockNumber]);
   if (typeof returnedCode !== 'string' || !/^0x(?:[0-9a-f]{2})+$/i.test(returnedCode)) {
     throw new Error('Deployment simulation returned no runtime bytecode');
   }
   onStep('call', returnedCode);
 
-  const gas = await rpc('eth_estimateGas', [transaction]);
-  if (typeof gas !== 'string' || !/^0x[0-9a-f]+$/i.test(gas) || BigInt(gas) === 0n) {
-    throw new Error('Ethereum RPC returned an invalid gas estimate');
-  }
+  const gas = await rpc('eth_estimateGas', [tx, blockNumber]);
+  const gasLimit = quantity(gas, 'gas estimate');
+  if (gasLimit === 0n) throw new Error('Invalid gas estimate');
   onStep('gas', gas);
-  return {chainId, returnedCode, gas};
+
+  const [gasPrice, balance, nonce] = await Promise.all([
+    rpc('eth_gasPrice', []),
+    rpc('eth_getBalance', [artifact.fromAddress, blockNumber]),
+    rpc('eth_getTransactionCount', [artifact.fromAddress, 'pending'])
+  ]);
+  const gasPriceWei = quantity(gasPrice, 'gas price');
+  const balanceWei = quantity(balance, 'wallet balance');
+  const txNonce = quantity(nonce, 'transaction nonce');
+  if (txNonce > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('Invalid transaction nonce');
+  const estimatedCostWei = gasLimit * gasPriceWei;
+  if (balanceWei < estimatedCostWei) throw new Error('Wallet lacks ETH for estimated deployment gas');
+
+  return {
+    blockNumber,
+    returnedCode,
+    gas,
+    gasPrice,
+    estimatedCostWei: estimatedCostWei.toString(),
+    transaction: {
+      from: artifact.fromAddress,
+      data: artifact.data,
+      value: '0x0',
+      gas,
+      gasPrice,
+      nonce: `0x${txNonce.toString(16)}`,
+      chainId: CHAIN_ID
+    },
+    simulatedAt: Date.now()
+  };
+}
+
+export function approvedSessionMethods(provider) {
+  const namespaces = provider?.session?.namespaces;
+  if (!namespaces || typeof namespaces !== 'object') return [];
+  return Object.values(namespaces).flatMap(namespace =>
+    Array.isArray(namespace?.methods) ? namespace.methods : []
+  );
+}
+
+export async function validateWallet(provider) {
+  if (!provider || typeof provider.request !== 'function') {
+    throw new Error('WalletConnect session is not connected');
+  }
+  const [chainId, accounts] = await Promise.all([
+    provider.request({method: 'eth_chainId'}),
+    provider.request({method: 'eth_accounts'})
+  ]);
+  if (chainId !== CHAIN_ID) throw new Error('Connect Ballet to Ethereum Mainnet (chain ID 1)');
+  if (!Array.isArray(accounts) || accounts[0]?.toLowerCase() !== WALLET) {
+    throw new Error(`Connected wallet must be ${WALLET}`);
+  }
+  return accounts[0];
+}
+
+export async function ensureFreshSimulation(simulation, rpc = rpcRequest) {
+  if (!simulation || Date.now() - simulation.simulatedAt > STALE_AFTER_MS) return false;
+  const currentBlock = quantity(await rpc('eth_blockNumber', []), 'current block');
+  const snapshotBlock = quantity(simulation.blockNumber, 'simulation block');
+  return currentBlock <= snapshotBlock + MAX_STALE_BLOCKS;
+}
+
+export function verifySignedTransaction(raw, expected, transactionParser = Transaction.from) {
+  if (typeof raw !== 'string' || !/^0x(?:[0-9a-f]{2})+$/i.test(raw)) {
+    throw new Error('Wallet returned malformed signed transaction data');
+  }
+  let transaction;
+  try {
+    transaction = transactionParser(raw);
+  } catch {
+    throw new Error('Wallet returned an unparsable signed transaction');
+  }
+  if (!transaction.signature ||
+      transaction.from?.toLowerCase() !== expected.from.toLowerCase() ||
+      transaction.chainId !== 1n || transaction.to !== null ||
+      transaction.value !== 0n ||
+      transaction.data.toLowerCase() !== expected.data.toLowerCase() ||
+      transaction.gasLimit !== BigInt(expected.gas) ||
+      transaction.gasPrice !== BigInt(expected.gasPrice) ||
+      transaction.nonce !== Number(BigInt(expected.nonce))) {
+    throw new Error('Signed transaction does not match the reviewed deployment');
+  }
+  return {hash: transaction.hash, from: transaction.from};
+}
+
+export async function requestSignOnly(provider, transaction) {
+  if (!approvedSessionMethods(provider).includes(SIGN_METHOD)) {
+    throw new Error('This wallet session did not approve eth_signTransaction');
+  }
+  const raw = await provider.request({method: SIGN_METHOD, params: [transaction]});
+  return verifySignedTransaction(raw, transaction);
+}
+
+export async function requestBroadcast(provider, transaction) {
+  if (!approvedSessionMethods(provider).includes(BROADCAST_METHOD)) {
+    throw new Error('This wallet session did not approve eth_sendTransaction');
+  }
+  return provider.request({method: BROADCAST_METHOD, params: [transaction]});
+}
+
+async function createWalletProvider() {
+  const configuredId = window.EWB_WALLETCONNECT_PROJECT_ID || REOWN_PROJECT_ID;
+  const projectId = validateProjectId(configuredId);
+  const {default: EthereumProvider} = await import('@walletconnect/ethereum-provider');
+  return EthereumProvider.init({
+    projectId,
+    chains: [1],
+    showQrModal: true,
+    methods: [BROADCAST_METHOD],
+    optionalMethods: [SIGN_METHOD],
+    events: ['accountsChanged', 'chainChanged'],
+    metadata: {
+      name: 'EWB Deployment Review',
+      description: 'Review the pinned EWB deployment transaction',
+      url: window.location.origin,
+      icons: []
+    }
+  });
 }
 
 if (typeof document !== 'undefined') {
+  const el = id => document.getElementById(id);
+  const status = el('rpc-status');
+  const connectButton = el('connect-wallet');
+  const validateButton = el('validate-wallet');
+  const simulateButton = el('simulate-deployment');
+  const signButton = el('sign-deployment');
+  const floatingSignButton = el('floating-sign');
+  const broadcastButton = el('broadcast-deployment');
+  const broadcastWarning = el('broadcast-warning');
+  const disconnectButton = el('disconnect-wallet');
+  let artifact;
+  let walletProvider;
+  let validatedAccount = '';
+  let simulation;
+  let signUnsupported = false;
+  let busy = false;
+
+  function setStatus(message) {
+    status.textContent = message;
+  }
+
+  function updateControls() {
+    const connected = Boolean(walletProvider?.connected);
+    const methods = approvedSessionMethods(walletProvider);
+    const reviewed = Boolean(simulation && validatedAccount === WALLET);
+    connectButton.disabled = busy || !artifact || connected;
+    validateButton.disabled = busy || !connected;
+    simulateButton.disabled = busy || !connected || !validatedAccount;
+    signButton.hidden = !methods.includes(SIGN_METHOD) || signUnsupported;
+    signButton.disabled = busy || !reviewed || !methods.includes(SIGN_METHOD) || signUnsupported;
+    floatingSignButton.hidden = signButton.hidden || signButton.disabled;
+    floatingSignButton.disabled = signButton.disabled;
+    broadcastButton.hidden = !methods.includes(BROADCAST_METHOD) ||
+      (methods.includes(SIGN_METHOD) && !signUnsupported);
+    broadcastButton.disabled = busy || !reviewed || !methods.includes(BROADCAST_METHOD);
+    broadcastWarning.hidden = broadcastButton.hidden;
+    disconnectButton.disabled = busy || !connected;
+  }
+
+  async function run(action) {
+    busy = true;
+    updateControls();
+    try {
+      await action();
+    } catch (error) {
+      setStatus(`HOLD: ${error?.message || 'Wallet flow failed'}`);
+    } finally {
+      busy = false;
+      updateControls();
+    }
+  }
+
+  async function validateAndSimulate() {
+    const account = await validateWallet(walletProvider);
+    validatedAccount = account.toLowerCase();
+    simulation = undefined;
+    signUnsupported = !approvedSessionMethods(walletProvider).includes(SIGN_METHOD);
+    el('signed-result').hidden = true;
+    el('wallet-account').textContent = account;
+    el('wallet-network').textContent = 'Ethereum Mainnet (chain ID 1)';
+    el('wallet-methods').textContent = approvedSessionMethods(walletProvider).join(', ');
+    el('simulation-block').textContent = 'Simulating…';
+    updateControls();
+    simulation = await reviewDeployment(artifact, rpcRequest, (step, value) => {
+      if (step === 'chainId') el('chain-id').textContent = `${value} (Ethereum Mainnet)`;
+      if (step === 'call') el('call-result').textContent = `${(value.length - 2) / 2} bytes of runtime bytecode returned`;
+      if (step === 'gas') el('gas-estimate').textContent = `${BigInt(value).toLocaleString()} gas`;
+    });
+    el('simulation-block').textContent = simulation.blockNumber;
+    el('estimated-cost').textContent = `${simulation.estimatedCostWei} wei`;
+    el('sign-method-status').textContent = signUnsupported
+      ? 'Not approved by this Ballet session; sign-only is unavailable.'
+      : 'Approved by this Ballet session.';
+    setStatus('Wallet validated and deployment simulated. Choose a wallet approval path.');
+  }
+
+  async function refreshBeforeApproval() {
+    const account = await validateWallet(walletProvider);
+    if (account.toLowerCase() !== validatedAccount) {
+      simulation = undefined;
+      throw new Error('Wallet account changed; connect and validate again');
+    }
+    if (!await ensureFreshSimulation(simulation, artifact)) {
+      await validateAndSimulate();
+      throw new Error('Simulation refreshed. Review the updated details and approve again.');
+    }
+  }
+
+  connectButton.addEventListener('click', () => run(async () => {
+    walletProvider = await createWalletProvider();
+    if (!walletProvider.connected) await walletProvider.connect();
+    walletProvider.on('accountsChanged', () => {
+      validatedAccount = '';
+      simulation = undefined;
+      el('signed-result').hidden = true;
+      updateControls();
+      setStatus('Wallet account changed. Validate and simulate again.');
+    });
+    walletProvider.on('chainChanged', () => {
+      validatedAccount = '';
+      simulation = undefined;
+      el('signed-result').hidden = true;
+      updateControls();
+      setStatus('Wallet network changed. Validate and simulate again.');
+    });
+    walletProvider.on('disconnect', () => {
+      validatedAccount = '';
+      simulation = undefined;
+      walletProvider = undefined;
+      updateControls();
+      setStatus('Wallet disconnected.');
+    });
+    await validateAndSimulate();
+  }));
+
+  validateButton.addEventListener('click', () => run(async () => {
+    validatedAccount = await validateWallet(walletProvider).then(address => address.toLowerCase());
+    simulation = undefined;
+    await validateAndSimulate();
+  }));
+
+  simulateButton.addEventListener('click', () => run(validateAndSimulate));
+
+  signButton.addEventListener('click', () => run(async () => {
+    await refreshBeforeApproval();
+    let result;
+    try {
+      result = await requestSignOnly(walletProvider, simulation.transaction);
+    } catch (error) {
+      if (error?.code === -32601 || error?.code === 4200 ||
+          /unsupported method|method not found/i.test(error?.message || '')) {
+        signUnsupported = true;
+        updateControls();
+        setStatus('Ballet does not support sign-only in this session. No fallback was attempted; the separate broadcast option is available.');
+      }
+      throw error;
+    }
+    el('signed-hash').textContent = result.hash;
+    el('signed-result').hidden = false;
+    setStatus('Signed transaction verified against the reviewed deployment. It was NOT broadcast.');
+  }));
+  floatingSignButton.addEventListener('click', () => signButton.click());
+
+  broadcastButton.addEventListener('click', () => run(async () => {
+    if (!window.confirm(
+      'eth_sendTransaction broadcasts the deployment to Ethereum Mainnet if you approve in Ballet. This is NOT sign-only. Continue to the wallet prompt?'
+    )) {
+      setStatus('Broadcast-capable wallet prompt cancelled.');
+      return;
+    }
+    await refreshBeforeApproval();
+    const hash = await requestBroadcast(walletProvider, simulation.transaction);
+    if (typeof hash !== 'string' || !/^0x[0-9a-f]{64}$/i.test(hash)) {
+      throw new Error('Wallet returned an invalid broadcast transaction hash');
+    }
+    setStatus(`Ballet approved and broadcast the deployment: ${hash}`);
+  }));
+
+  connectButton.disabled = true;
+  validateButton.disabled = true;
+  simulateButton.disabled = true;
+  signButton.disabled = true;
+  broadcastButton.disabled = true;
+  disconnectButton.disabled = true;
+  updateControls();
+
   (async () => {
-    const status = document.getElementById('artifact-status');
     try {
       const response = await fetch('./unsigned-review.json', {cache: 'no-store'});
       if (!response.ok) throw new Error(`Artifact unavailable (HTTP ${response.status})`);
-      const artifact = await verifyArtifact(await response.arrayBuffer());
-      status.textContent = 'Pinned artifact and constructor verified.';
-      document.getElementById('commit').textContent = artifact.commit;
-      document.getElementById('digest').textContent = ARTIFACT_SHA256;
-      document.getElementById('rpc-status').textContent = 'Checking deployment with read-only Ethereum RPC…';
-      try {
-        await reviewDeployment(artifact, rpcRequest, (step, value) => {
-          if (step === 'chainId') document.getElementById('chain-id').textContent = `${value} (Ethereum Mainnet)`;
-          if (step === 'call') document.getElementById('call-result').textContent = `${(value.length - 2) / 2} bytes of runtime bytecode returned`;
-          if (step === 'gas') document.getElementById('gas-estimate').textContent = `${BigInt(value).toLocaleString()} gas`;
-        });
-        document.getElementById('rpc-status').textContent = 'Read-only deployment simulation completed. No transaction was sent.';
-      } catch (error) {
-        document.getElementById('rpc-status').textContent = `Read-only RPC review incomplete: ${error.message}`;
+      artifact = await verifyArtifact(await response.arrayBuffer());
+      el('artifact-status').textContent = 'Pinned compiled payload and constructor addresses verified.';
+      el('commit').textContent = artifact.commit;
+      el('digest').textContent = ARTIFACT_SHA256;
+    } catch (error) {
+      el('artifact-status').textContent = `HOLD: ${error.message}`;
+      connectButton.disabled = true;
+      setStatus('Artifact verification failed; wallet actions are disabled.');
+      return;
+    }
+    try {
+      const provider = await createWalletProvider();
+      if (provider.connected) {
+        walletProvider = provider;
+        await validateAndSimulate();
+      } else {
+        setStatus('Payload verified. Connect Ballet to validate and simulate.');
       }
     } catch (error) {
-      status.textContent = `HOLD: ${error.message}`;
-      document.getElementById('rpc-status').textContent = 'Artifact verification failed; RPC review was not started.';
+      setStatus(`Wallet recovery or Mainnet simulation incomplete: ${error.message}`);
+    } finally {
+      updateControls();
     }
   })();
 }

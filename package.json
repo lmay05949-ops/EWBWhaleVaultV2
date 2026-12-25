@@ -1,0 +1,27 @@
+{
+  "name": "ewb-deployment-review",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build --outDir dist --emptyOutDir",
+    "test": "node --test test/ewb-review.test.mjs",
+    "simulate:mainnet": "node scripts/mainnet-simulation.mjs"
+  },
+  "dependencies": {
+    "@walletconnect/ethereum-provider": "2.19.4",
+    "ethers": "6.18.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.6"
+  },
+  "overrides": {
+    "@walletconnect/utils": "2.26.2",
+    "decode-uri-component": "0.5.1",
+    "es-toolkit": "1.53.1",
+    "lodash": "4.18.1",
+    "query-string": "9.4.2",
+    "semver": "7.8.6",
+    "viem": "2.55.13",
+    "ws": "8.23.0"
+  }
+}

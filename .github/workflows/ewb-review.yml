@@ -1,7 +1,9 @@
 name: EWB deployment review checks
 on:
   push:
-    branches: [review/atomic-delegatee-sign-only]
+    branches:
+      - review/atomic-delegatee-sign-only
+      - feature/ballet-walletconnect-deployment
   pull_request:
   workflow_dispatch:
 permissions:
@@ -26,4 +28,7 @@ jobs:
           gh run download 51715834525 --repo "$GITHUB_REPOSITORY" --name unsigned-review-only --dir "$RUNNER_TEMP/unsigned-review"
           echo '6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df  unsigned-review.json' | (cd "$RUNNER_TEMP/unsigned-review" && sha256sum -c -)
           cmp unsigned-review.json "$RUNNER_TEMP/unsigned-review/unsigned-review.json"
+      - run: npm ci
       - run: node --test test/ewb-review.test.mjs
+      - run: npm run build
+      - run: npm run simulate:mainnet

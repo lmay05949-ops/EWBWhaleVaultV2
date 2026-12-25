@@ -1,4 +1,4 @@
-# EWB deployment review — frontend-only, financial HOLD
+# EWB deployment review — WalletConnect, deployment only
 
 `sign.html` loads the exact unsigned JSON from Actions run 51715834525,
 artifact `unsigned-review-only` (17821222594). It checks the SHA-256 of the
@@ -8,17 +8,23 @@ This is a deployment payload, not a payment, and the digest is a repository
 trust anchor, not an independent attestation. The original compiled artifact
 is reused; no contract is compiled here.
 
-The static page talks directly to a public Ethereum JSON-RPC endpoint. It
-checks `eth_chainId`, simulates the contract-creation payload with `eth_call`,
-and requests `eth_estimateGas`; it has no backend, API secret, wallet
-connection, or transaction-submission path. These read-only checks do not
-deploy a contract. A Ballet-supported sign-only contract-creation flow has not
-been established, so signing, deployment, broadcast, and drawdown remain
-disabled. No substitute signature is used.
+The static page connects directly to Ballet through WalletConnect using the
+existing public Reown project identifier. It requests only
+`eth_sendTransaction` and optionally `eth_signTransaction`; it does not request
+message signatures. The wallet session must match the pinned beneficiary and
+Ethereum Mainnet. The compiled payload is SHA-256 checked before the app
+simulates `eth_call` and `eth_estimateGas` at one pinned block, and checks the
+wallet's estimated gas balance. Stale simulation results are refreshed before
+any approval prompt.
 
-RPC or CORS errors are surfaced as a HOLD; an unsupported network or failed
-simulation never enables signing. Before any financial action, independently
-verify the deployed delegatee, live funding, the delegator and allowance,
-health factor, transaction-specific simulation, wallet support, and explicit
-authorization. Credit funding remains unverified; this review does not lift
-financial HOLD.
+If the WalletConnect session supports `eth_signTransaction`, the returned raw
+transaction is parsed and checked against the signer, chain, creation payload,
+value, nonce, gas limit, and gas price; it is not broadcast. If sign-only is
+unavailable, the separate `eth_sendTransaction` path clearly warns that wallet
+approval broadcasts the deployment. There is no automatic fallback, signing,
+or broadcast. Wallet or RPC errors fail closed.
+
+Deployment and the requested 10,000 USDC drawdown are separate. This page does
+not build or request a drawdown transaction. The adapter's deployment, live
+collateral, delegation allowance, borrowing capacity, health factor, and
+repayment funding remain unverified; financial HOLD remains active.
