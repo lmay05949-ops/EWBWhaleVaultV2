@@ -249,11 +249,8 @@ contract EWBFundedDelegatorMainnetFork {
         vm.prank(DELEGATOR);
         metrics.withdrawnWeth = IFundedForkPool(POOL).withdraw(WETH, type(uint256).max, DELEGATOR);
         metrics.withdrawGas = gasStart - gasleft();
-        // Aave's liquidity index rounds the withdrawn amount down by up to 1 wei.
-        require(
-            metrics.withdrawnWeth <= metrics.suppliedWeth && metrics.suppliedWeth - metrics.withdrawnWeth <= 1,
-            "unexpected WETH withdrawal amount"
-        );
+        // Aave's liquidity index rounds down by up to 1 wei and the aToken balance may also accrue supply interest.
+        require(metrics.withdrawnWeth + 1 >= metrics.suppliedWeth, "unexpected WETH withdrawal amount");
         require(
             IFundedForkWeth(WETH).balanceOf(DELEGATOR) - wethBeforeWithdraw == metrics.withdrawnWeth,
             "collateral not returned to delegator"
