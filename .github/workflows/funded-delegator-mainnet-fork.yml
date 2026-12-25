@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+      MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL }}
       FORK_BLOCK_NUMBER: "26706000"
       EWB_ATOMIC_SOURCE_MATCH: "not-checked"
       LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: |
           if [[ -z "$MAINNET_RPC_URL" ]]; then
-            echo "::error::Configure the repository Actions secret MAINNET_RPC_URL with archive access to Mainnet block 26706000."
+            echo "::error::Configure one of MAINNET_RPC_URL, ETH_RPC_URL, FORK_RPC_URL, ARCHIVE_RPC_URL or ALCHEMY_RPC_URL with archive access to Mainnet block 26706000."
             echo "Funded Mainnet fork was not executed: MAINNET_RPC_URL is unavailable." | tee funded-fork-execution.log
             echo "Live Mainnet readiness was not executed: MAINNET_RPC_URL is unavailable." | tee live-readiness-execution.log
             cat > live-readiness-result.json <<'JSON'
