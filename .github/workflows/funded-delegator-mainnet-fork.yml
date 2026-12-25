@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 env:
-  MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL }}
+  MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC }}
 
 jobs:
   funded-fork:
