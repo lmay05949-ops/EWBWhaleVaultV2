@@ -4,6 +4,7 @@ pragma solidity ^0.8.19;
 interface VmLiveReadiness {
     function createSelectFork(string calldata urlOrAlias, uint256 blockNumber) external returns (uint256);
     function envOr(string calldata name, string calldata defaultValue) external returns (string memory);
+    function envOr(string calldata name, uint256 defaultValue) external returns (uint256);
     function envOr(string calldata name, address defaultValue) external returns (address);
     function serializeAddress(string calldata objectKey, string calldata valueKey, address value)
         external
@@ -133,9 +134,10 @@ contract EWBLiveDrawdownReadinessMainnetFork {
     function setUp() public {
         string memory rpc = vm.envOr("MAINNET_RPC_URL", string(""));
         require(bytes(rpc).length != 0, "MAINNET_RPC_URL secret is required");
-        vm.createSelectFork(rpc, FORK_BLOCK);
+        uint256 selectedBlock = vm.envOr("LIVE_READINESS_BLOCK", FORK_BLOCK);
+        vm.createSelectFork(rpc, selectedBlock);
         require(block.chainid == 1, "readiness fork is not Ethereum Mainnet");
-        require(block.number == FORK_BLOCK, "readiness fork block mismatch");
+        require(block.number == selectedBlock, "readiness fork block mismatch");
 
         require(POOL.code.length != 0, "Aave Pool has no code");
         require(WETH.code.length != 0, "WETH has no code");
@@ -239,7 +241,7 @@ contract EWBLiveDrawdownReadinessMainnetFork {
         }
 
         uint256 usdcConfiguration = pool.getConfiguration(USDC).data;
-        if (!_bit(usdcConfiguration, 56) || _bit(usdcConfiguration, 57) || !_bit(usdcConfiguration, 58)) {
+        if (!_bit(usdcConfiguration, 56) || _bit(usdcConfiguration, 57) || !_bit(usdcConfiguration, 58) || _bit(usdcConfiguration, 60)) {
             m.ready = false;
             m.blocker = _append(m.blocker, "Aave USDC reserve is inactive, frozen, or borrowing-disabled");
         }
@@ -247,7 +249,7 @@ contract EWBLiveDrawdownReadinessMainnetFork {
         m.wethLtvBps = wethConfiguration & 0xffff;
         m.wethLiquidationThresholdBps = (wethConfiguration >> 16) & 0xffff;
         if (
-            !_bit(wethConfiguration, 56) || _bit(wethConfiguration, 57) || m.wethLtvBps == 0
+            !_bit(wethConfiguration, 56) || _bit(wethConfiguration, 57) || _bit(wethConfiguration, 60) || m.wethLtvBps == 0
                 || m.wethLiquidationThresholdBps == 0
         ) {
             m.ready = false;
