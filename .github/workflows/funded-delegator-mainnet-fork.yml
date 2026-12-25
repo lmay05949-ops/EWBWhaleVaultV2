@@ -1,0 +1,104 @@
+name: Funded delegator Mainnet fork certification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  funded-fork:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+      FORK_BLOCK_NUMBER: "26706000"
+      EWB_ATOMIC_SOURCE_MATCH: "not-checked"
+      LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
+      LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Verify original payload and compare its creation code to Atomic delegatee source
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected=6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df
+          actual=$(sha256sum unsigned-review.json | awk '{print $1}')
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Original unsigned deployment payload hash changed."
+            exit 1
+          fi
+          compiled=$(forge inspect contracts/EWBAtomicDrawdownDelegatee.sol:EWBAtomicDrawdownDelegatee bytecode --use 0.8.26)
+          args=$(cast abi-encode "constructor(address,address)" 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)
+          source_initcode="${compiled}${args#0x}"
+          payload_initcode=$(jq -r '.data' unsigned-review.json)
+          if [[ "${source_initcode,,}" == "${payload_initcode,,}" ]]; then
+            match=true
+            echo "Pinned payload matches the compiled EWBAtomicDrawdownDelegatee source and constructor arguments."
+          else
+            match=false
+            echo "::warning::Pinned payload does not match the currently compiled EWBAtomicDrawdownDelegatee source. Payload remains unchanged; fork test exercises the checked-in source only."
+          fi
+          echo "EWB_ATOMIC_SOURCE_MATCH=$match" >> "$GITHUB_ENV"
+      - name: Require authenticated archive RPC without printing it
+        shell: bash
+        run: |
+          if [[ -z "$MAINNET_RPC_URL" ]]; then
+            echo "::error::Configure the repository Actions secret MAINNET_RPC_URL with archive access to Mainnet block 26706000."
+            echo "Funded Mainnet fork was not executed: MAINNET_RPC_URL is unavailable." | tee funded-fork-execution.log
+            echo "Live Mainnet readiness was not executed: MAINNET_RPC_URL is unavailable." | tee live-readiness-execution.log
+            cat > live-readiness-result.json <<'JSON'
+          {
+            "readOnlyFork": true,
+            "realFundingVerified": false,
+            "financialHold": true,
+            "readinessStatus": "BLOCKED",
+            "testStatus": "NOT_RUN",
+            "blocker": "MAINNET_RPC_URL is unavailable; no live state was queried.",
+            "transactionPrepared": "false"
+          }
+          JSON
+            node scripts/finalize-funded-fork-result.mjs 1
+            exit 1
+          fi
+          echo "Authenticated archive RPC secret is present."
+      - name: Run funded Mainnet fork lifecycle and negative cases
+        shell: bash
+        run: |
+          set +e
+          forge test \
+            --match-contract EWBFundedDelegatorMainnetFork \
+            --fork-url "$MAINNET_RPC_URL" \
+            --fork-block-number "$FORK_BLOCK_NUMBER" \
+            --use 0.8.26 \
+            -vvvv 2>&1 | tee funded-fork-execution.log
+          test_status=${PIPESTATUS[0]}
+          set -e
+          node scripts/finalize-funded-fork-result.mjs "$test_status"
+          exit "$test_status"
+      - name: Run separate read-only Mainnet readiness check
+        if: always() && env.MAINNET_RPC_URL != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          forge test \
+            --match-contract EWBLiveDrawdownReadinessMainnetFork \
+            --fork-url "$MAINNET_RPC_URL" \
+            --fork-block-number "$FORK_BLOCK_NUMBER" \
+            --use 0.8.26 \
+            -vvvv 2>&1 | tee live-readiness-execution.log
+      - name: Package original payload, fork results, and execution logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: funded-delegator-mainnet-fork-${{ github.run_id }}
+          path: |
+            unsigned-review.json
+            funded-fork-result.json
+            funded-fork-execution.log
+            live-readiness-result.json
+            live-readiness-execution.log
+          if-no-files-found: warn
