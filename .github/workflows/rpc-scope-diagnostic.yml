@@ -1,0 +1,29 @@
+name: RPC scope diagnostic
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/rpc-scope-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  repository-scope:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check credential presence without revealing values
+        env:
+          RPC_PRESENT: ${{ secrets.RPC != '' }}
+          MAINNET_PRESENT: ${{ secrets.MAINNET_RPC_URL != '' }}
+          ETH_PRESENT: ${{ secrets.ETH_RPC_URL != '' }}
+          FORK_PRESENT: ${{ secrets.FORK_RPC_URL != '' }}
+          ARCHIVE_PRESENT: ${{ secrets.ARCHIVE_RPC_URL != '' }}
+          ALCHEMY_PRESENT: ${{ secrets.ALCHEMY_RPC_URL != '' }}
+        run: |
+          for name in RPC MAINNET ETH FORK ARCHIVE ALCHEMY; do
+            key="${name}_PRESENT"
+            printf '%s present: %s\n' "$name" "${!key}"
+          done
+          if [[ "$RPC_PRESENT$MAINNET_PRESENT$ETH_PRESENT$FORK_PRESENT$ARCHIVE_PRESENT$ALCHEMY_PRESENT" != *true* ]]; then
+            echo "::error::No supported secret is accessible to this repository-scope job"
+            exit 1
+          fi
