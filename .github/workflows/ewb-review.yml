@@ -6,18 +6,13 @@ on:
       - feature/ballet-walletconnect-deployment
   pull_request:
   workflow_dispatch:
-    inputs:
-      live_url:
-        description: Deployed sign.html to test (empty tests a local build)
-        required: false
-        default: ''
 permissions:
   contents: read
   actions: read
 jobs:
   browser:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -33,19 +28,17 @@ jobs:
       - name: Test iPhone WebKit against the real WalletConnect relay
         env:
           HARNESS_DIR: ${{ runner.temp }}/harness
-          LIVE_URL: ${{ inputs.live_url }}
         run: |
-          if [ -z "$LIVE_URL" ]; then
-            npm ci
-            npm run build
-            npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
-            sleep 5
-          fi
-          export TARGET_URL="${LIVE_URL:-http://127.0.0.1:4173/sign.html}"
+          npm ci
+          npm run build
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          sleep 5
           result=0
-          for method in eth_signTransaction eth_sendTransaction; do
-            echo "=== $method ==="
-            WALLET_METHOD=$method node scripts/live-wallet-check.mjs || result=1
+          for TARGET_URL in http://127.0.0.1:4173/sign.html https://lmay05949-ops.github.io/EWBWhaleVaultV2/sign.html; do
+            for WALLET_METHOD in eth_signTransaction eth_sendTransaction; do
+              echo "=== $WALLET_METHOD $TARGET_URL ==="
+              TARGET_URL=$TARGET_URL WALLET_METHOD=$WALLET_METHOD node scripts/live-wallet-check.mjs || result=1
+            done
           done
           exit $result
       - uses: actions/upload-artifact@v4
