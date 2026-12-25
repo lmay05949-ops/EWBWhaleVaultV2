@@ -6,10 +6,54 @@ on:
       - feature/ballet-walletconnect-deployment
   pull_request:
   workflow_dispatch:
+    inputs:
+      live_url:
+        description: Deployed sign.html to test (empty tests a local build)
+        required: false
+        default: ''
 permissions:
   contents: read
   actions: read
 jobs:
+  browser:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install browser harness
+        run: |
+          npm install --prefix "$RUNNER_TEMP/harness" --no-audit --no-fund playwright@1.55.0 @walletconnect/sign-client@2.21.0
+          "$RUNNER_TEMP/harness/node_modules/.bin/playwright" install --with-deps webkit
+      - name: Test iPhone WebKit against the real WalletConnect relay
+        env:
+          HARNESS_DIR: ${{ runner.temp }}/harness
+          LIVE_URL: ${{ inputs.live_url }}
+        run: |
+          if [ -z "$LIVE_URL" ]; then
+            npm ci
+            npm run build
+            npx vite preview --host 127.0.0.1 --port 4173 --strictPort &
+            sleep 5
+          fi
+          export TARGET_URL="${LIVE_URL:-http://127.0.0.1:4173/sign.html}"
+          result=0
+          for method in eth_signTransaction eth_sendTransaction; do
+            echo "=== $method ==="
+            WALLET_METHOD=$method node scripts/live-wallet-check.mjs || result=1
+          done
+          exit $result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-check
+          path: live-check
+          if-no-files-found: ignore
   review:
     runs-on: ubuntu-latest
     steps:
