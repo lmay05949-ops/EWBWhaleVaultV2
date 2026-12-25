@@ -10,6 +10,7 @@ import {
   SIGN_METHOD,
   approvedSessionMethods,
   ensureFreshSimulation,
+  prepareWalletApproval,
   requestSignOnly,
   requestBroadcast,
   reviewDeployment,
@@ -215,6 +216,122 @@ test('session recovery invalidates stale snapshots by age and block distance', a
   assert.equal(await ensureFreshSimulation(undefined, async () => '0x10'), false);
 });
 
+test('passes the verified simulated deployment payload to the approved wallet method', async () => {
+  const artifact = await verifyArtifact(
+    await readFile(new URL('../unsigned-review.json', import.meta.url)), webcrypto
+  );
+  const rpc = async method => ({
+    eth_chainId: '0x1',
+    eth_blockNumber: '0x100',
+    eth_call: '0x6000',
+    eth_estimateGas: '0x5208',
+    eth_gasPrice: '0x2',
+    eth_getBalance: '0xffff',
+    eth_getTransactionCount: '0x3'
+  })[method];
+  const calls = [];
+  const provider = {
+    session: {namespaces: {eip155: {methods: [SIGN_METHOD]}}},
+    request: async request => {
+      calls.push(request);
+      if (request.method === 'eth_chainId') return '0x1';
+      if (request.method === 'eth_accounts') return [artifact.fromAddress];
+      if (request.method === SIGN_METHOD) return '0x00';
+      throw new Error('Unexpected wallet request');
+    }
+  };
+  const simulation = await reviewDeployment(artifact, rpc);
+  const transaction = await prepareWalletApproval(provider, artifact.fromAddress.toLowerCase(), simulation, rpc);
+  await assert.rejects(requestSignOnly(provider, transaction), /unparsable signed transaction/);
+  const signRequest = calls.find(call => call.method === SIGN_METHOD);
+  assert.equal(signRequest.params[0].data, artifact.data);
+  assert.equal(signRequest.params[0].to, undefined);
+  assert.equal(signRequest.params[0].chainId, '0x1');
+  assert.equal(calls.some(call => call.method === BROADCAST_METHOD), false);
+
+  const stale = await prepareWalletApproval(provider, artifact.fromAddress.toLowerCase(), simulation, async () => '0x103');
+  assert.equal(stale, null);
+  await assert.rejects(
+    prepareWalletApproval(provider, '0xwrong', simulation, rpc),
+    /Wallet account changed/
+  );
+});
+
+test('connect and approval controls pass the verified creation transaction to the wallet', async () => {
+  const artifactBytes = await readFile(new URL('../unsigned-review.json', import.meta.url));
+  const artifact = await verifyArtifact(artifactBytes, webcrypto);
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      textContent: '', disabled: false, hidden: false,
+      handlers: {},
+      addEventListener(type, handler) { this.handlers[type] = handler; },
+      click() { if (!this.disabled) return this.handlers.click?.(); }
+    });
+    return elements.get(id);
+  };
+  const calls = [];
+  const provider = {
+    connected: false,
+    session: {namespaces: {eip155: {methods: [SIGN_METHOD]}}},
+    on() {},
+    async connect() { this.connected = true; },
+    async request(request) {
+      calls.push(request);
+      if (request.method === 'eth_chainId') return '0x1';
+      if (request.method === 'eth_accounts') return [artifact.fromAddress];
+      if (request.method === SIGN_METHOD) return '0x00';
+      throw new Error('Unexpected wallet request');
+    }
+  };
+  const results = {
+    eth_chainId: '0x1', eth_blockNumber: '0x100', eth_call: '0x6000',
+    eth_estimateGas: '0x5208', eth_gasPrice: '0x2',
+    eth_getBalance: '0xffff', eth_getTransactionCount: '0x3'
+  };
+  const previous = {
+    document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch,
+    testProvider: globalThis.__ewbTestProvider
+  };
+  try {
+    globalThis.document = {getElementById: element};
+    globalThis.window = {location: {origin: 'http://localhost'}, confirm: () => false};
+    globalThis.__ewbTestProvider = {init: async () => provider};
+    globalThis.fetch = async (url, options) => {
+      if (url === './unsigned-review.json') {
+        return {ok: true, arrayBuffer: async () => artifactBytes};
+      }
+      const {method} = JSON.parse(options.body);
+      return {ok: true, json: async () => ({jsonrpc: '2.0', id: 1, result: results[method]})};
+    };
+    const source = (await readFile(new URL('../ewb-review.mjs', import.meta.url), 'utf8'))
+      .replace("from 'ethers'", `from '${import.meta.resolve('ethers')}'`)
+      .replace("const {default: EthereumProvider} = await import('@walletconnect/ethereum-provider');",
+        'const EthereumProvider = globalThis.__ewbTestProvider;');
+    await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+    for (let i = 0; i < 100 && element('connect-wallet').disabled; i++) {
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+    assert.equal(element('connect-wallet').disabled, false);
+    await element('connect-wallet').click();
+    assert.match(element('rpc-status').textContent, /deployment simulated/);
+    assert.equal(element('sign-deployment').disabled, false);
+    await element('sign-deployment').click();
+    const request = calls.find(call => call.method === SIGN_METHOD);
+    assert.deepEqual(request.params[0], {
+      from: artifact.fromAddress, data: artifact.data, value: '0x0',
+      gas: '0x5208', gasPrice: '0x2', nonce: '0x3', chainId: '0x1'
+    });
+    assert.match(element('rpc-status').textContent, /unparsable signed transaction/);
+    assert.equal(calls.some(call => call.method === BROADCAST_METHOD), false);
+  } finally {
+    globalThis.document = previous.document;
+    globalThis.window = previous.window;
+    globalThis.fetch = previous.fetch;
+    globalThis.__ewbTestProvider = previous.testProvider;
+  }
+});
+
 test('sends JSON-RPC directly to the configured public endpoint and surfaces RPC errors', async () => {
   let request;
   await assert.rejects(rpcRequest('eth_chainId', [], async (url, options) => {
@@ -227,4 +344,8 @@ test('sends JSON-RPC directly to the configured public endpoint and surfaces RPC
   assert.equal(request.url, RPC_URL);
   assert.equal(request.options.method, 'POST');
   assert.equal(JSON.parse(request.options.body).method, 'eth_chainId');
+  await assert.rejects(
+    rpcRequest('eth_call', [], async () => { throw new Error('network unavailable'); }),
+    /Ethereum Mainnet RPC eth_call could not be reached: network unavailable/
+  );
 });
