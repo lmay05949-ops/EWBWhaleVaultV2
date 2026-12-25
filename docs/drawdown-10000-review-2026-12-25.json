@@ -100,5 +100,25 @@
     "transaction": null,
     "source": "EWB-Lock-Adapter/docs/WETH-DELEGATEE-RINGFENCE.md",
     "signOnly": true
+  },
+  "layer3Pledge": {
+    "status": "PROPOSED_UNSIGNED",
+    "chainId": 1,
+    "token": "0x779fbf05fe5Cdef3F8E8edcA320d218B17e08c3d",
+    "proposedUnits": "9999.95",
+    "proposedPledgor": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "proposedDelegatee": "0x44839adEFd73eAB2c0929267D996762107f7E452",
+    "requestedDrawdownUsdc": "10000",
+    "signOnly": true,
+    "tokenTransferAuthorized": false,
+    "tokenApprovalAuthorized": false,
+    "transaction": null,
+    "requiredVerification": [
+      "Current pledgor token balance and decimals",
+      "Delegatee pledge acceptance and enforceable lien mechanism",
+      "Token recovery and release terms",
+      "Counterparty acceptance and actual WETH funding"
+    ],
+    "createsAaveCollateral": false
   }
 }
