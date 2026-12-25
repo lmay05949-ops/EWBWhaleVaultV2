@@ -11,6 +11,7 @@ const totals = suiteSummaries.reduce((sum, match) => ({
   failed: sum.failed + Number(match[2]),
   skipped: sum.skipped + Number(match[3])
 }), {passed: 0, failed: 0, skipped: 0});
+const executionBlocked = log.includes('Funded Mainnet fork was not executed: MAINNET_RPC_URL is unavailable.');
 
 const result = existsSync(resultPath)
   ? JSON.parse(readFileSync(resultPath, 'utf8'))
@@ -24,9 +25,11 @@ const result = existsSync(resultPath)
       originalPayloadSha256: '6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df'
     };
 
-result.testStatus = exitCode === 0 && totals.passed > 0 && totals.failed === 0
-  ? 'PASS'
-  : 'FAIL';
+result.testStatus = executionBlocked
+  ? 'BLOCKED'
+  : exitCode === 0 && totals.passed > 0 && totals.failed === 0
+    ? 'PASS'
+    : 'FAIL';
 result.gitCommit = process.env.GITHUB_SHA || result.gitCommit || 'local';
 result.githubActionsRunId = process.env.GITHUB_RUN_ID || result.githubActionsRunId || 'local';
 result.sourceCompilationMatch = process.env.EWB_ATOMIC_SOURCE_MATCH || 'not-checked';
