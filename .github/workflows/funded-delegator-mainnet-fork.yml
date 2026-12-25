@@ -2,6 +2,9 @@ name: Funded delegator Mainnet fork certification
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/funded-delegator-mainnet-fork.yml"
 
 permissions:
   contents: read
@@ -43,11 +46,26 @@ jobs:
             echo "::warning::Pinned payload does not match the currently compiled EWBAtomicDrawdownDelegatee source. Payload remains unchanged; fork test exercises the checked-in source only."
           fi
           echo "EWB_ATOMIC_SOURCE_MATCH=$match" >> "$GITHUB_ENV"
-      - name: Require authenticated archive RPC without printing it
+      - name: Select a Mainnet archive RPC without printing the secret
         shell: bash
         run: |
-          if [[ -z "$MAINNET_RPC_URL" ]]; then
-            echo "::error::Configure one of MAINNET_RPC_URL, ETH_RPC_URL, FORK_RPC_URL, ARCHIVE_RPC_URL or ALCHEMY_RPC_URL with archive access to Mainnet block 26706000."
+          set -euo pipefail
+          rpc="${MAINNET_RPC_URL:-}"
+          source="repository secret"
+          if [[ -z "$rpc" ]]; then
+            for candidate in \
+              "https://eth-mainnet.public.blastapi.io" \
+              "https://api.zan.top/eth-mainnet" \
+              "https://eth.drpc.org"; do
+              if cast block "$FORK_BLOCK_NUMBER" --rpc-url "$candidate" >/dev/null 2>&1; then
+                rpc="$candidate"
+                source="public archive endpoint ($candidate)"
+                break
+              fi
+            done
+          fi
+          if [[ -z "$rpc" ]]; then
+            echo "::error::No archive RPC answered for block $FORK_BLOCK_NUMBER. Configure one of MAINNET_RPC_URL, ETH_RPC_URL, FORK_RPC_URL, ARCHIVE_RPC_URL or ALCHEMY_RPC_URL."
             echo "Funded Mainnet fork was not executed: MAINNET_RPC_URL is unavailable." | tee funded-fork-execution.log
             echo "Live Mainnet readiness was not executed: MAINNET_RPC_URL is unavailable." | tee live-readiness-execution.log
             cat > live-readiness-result.json <<'JSON'
@@ -64,7 +82,9 @@ jobs:
             node scripts/finalize-funded-fork-result.mjs 1
             exit 1
           fi
-          echo "Authenticated archive RPC secret is present."
+          echo "Mainnet archive RPC source: $source"
+          echo "MAINNET_RPC_URL=$rpc" >> "$GITHUB_ENV"
+          echo "EWB_RPC_READY=1" >> "$GITHUB_ENV"
       - name: Run funded Mainnet fork lifecycle and negative cases
         shell: bash
         run: |
@@ -80,7 +100,7 @@ jobs:
           node scripts/finalize-funded-fork-result.mjs "$test_status"
           exit "$test_status"
       - name: Run separate read-only Mainnet readiness check
-        if: always() && env.MAINNET_RPC_URL != ''
+        if: always() && env.EWB_RPC_READY == '1'
         shell: bash
         run: |
           set -euo pipefail
