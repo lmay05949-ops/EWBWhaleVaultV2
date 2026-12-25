@@ -368,20 +368,28 @@ if (typeof document !== 'undefined') {
       updateControls();
       setStatus('Wallet disconnected.');
     });
+    provider.on('display_uri', () => {
+      if (walletProvider === provider) {
+        setStatus('WalletConnect pairing is ready. Select Ballet in the wallet dialog.');
+      }
+    });
   }
 
   connectButton.addEventListener('click', () => run(async () => {
-    setStatus('Connecting to WalletConnect. If Ballet does not appear, check your network connection or close the wallet dialog and retry.');
-    const provider = await createWalletProvider();
+    setStatus('Opening Ballet wallet selection…');
+    const provider = walletProvider || await createWalletProvider();
+    attachWallet(provider);
     if (!provider.connected) {
       try {
-        await withTimeout(provider.connect(), 120_000, 'WalletConnect connection timed out; retry connecting Ballet');
+        await withTimeout(provider.connect(), 25_000,
+          `WalletConnect pairing failed. Add ${window.location.origin} to the Reown project allowed origins, then retry.`);
       } catch (error) {
         provider.modal?.close?.();
+        await provider.disconnect().catch(() => {});
+        if (walletProvider === provider) walletProvider = undefined;
         throw error;
       }
     }
-    attachWallet(provider);
     await validateAndSimulate();
   }));
 
@@ -453,8 +461,8 @@ if (typeof document !== 'undefined') {
     try {
       setStatus('Payload verified. Initializing WalletConnect…');
       const provider = await createWalletProvider();
+      attachWallet(provider);
       if (provider.connected) {
-        attachWallet(provider);
         await validateAndSimulate();
       } else {
         setStatus('Payload verified. Connect Ballet to validate and simulate.');

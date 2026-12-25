@@ -271,11 +271,13 @@ test('connect and approval controls pass the verified creation transaction to th
     return elements.get(id);
   };
   const calls = [];
+  let providerInitializations = 0;
   const provider = {
     connected: false,
     session: {namespaces: {eip155: {methods: [SIGN_METHOD]}}},
     on() {},
     async connect() { this.connected = true; },
+    async disconnect() { this.connected = false; },
     async request(request) {
       calls.push(request);
       if (request.method === 'eth_chainId') return '0x1';
@@ -296,7 +298,10 @@ test('connect and approval controls pass the verified creation transaction to th
   try {
     globalThis.document = {getElementById: element};
     globalThis.window = {location: {origin: 'http://localhost'}, confirm: () => false};
-    globalThis.__ewbTestProvider = {init: async () => provider};
+    globalThis.__ewbTestProvider = {init: async () => {
+      providerInitializations++;
+      return provider;
+    }};
     globalThis.fetch = async (url, options) => {
       if (url === './unsigned-review.json') {
         return {ok: true, arrayBuffer: async () => artifactBytes};
@@ -314,6 +319,7 @@ test('connect and approval controls pass the verified creation transaction to th
     }
     assert.equal(element('connect-wallet').disabled, false);
     await element('connect-wallet').click();
+    assert.equal(providerInitializations, 1, 'connect reuses the initialized WalletConnect provider');
     assert.match(element('rpc-status').textContent, /deployment simulated/);
     assert.equal(element('sign-deployment').disabled, false);
     await element('sign-deployment').click();

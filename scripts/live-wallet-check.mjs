@@ -57,7 +57,14 @@ try {
   await page.tap('#connect-wallet');
   await page.waitForTimeout(5000);
   await page.screenshot({path: `${out}/after-connect-${method}.png`});
-  const uri = await until(findUri, 'pairing URI presented to the user');
+  const uri = await until(async () => {
+    const pairing = await findUri();
+    if (pairing) return pairing;
+    return /HOLD:/.test(await status()) ? 'error' : null;
+  }, 'pairing URI or visible connection error', 35_000);
+  if (uri === 'error') {
+    throw new Error(`Wallet selection did not open: ${await status()}`);
+  }
   log('[pairing] URI presented');
 
   const wallet = await SignClient.init({

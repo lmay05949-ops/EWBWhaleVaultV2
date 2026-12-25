@@ -24,6 +24,13 @@ unavailable, the separate `eth_sendTransaction` path clearly warns that wallet
 approval broadcasts the deployment. There is no automatic fallback, signing,
 or broadcast. Wallet or RPC errors fail closed.
 
+The Reown Cloud project must allow the exact published origin
+`https://lmay05949-ops.github.io`. A relay WebSocket close with code 3000
+(`Unauthorized: origin not allowed`) occurs before the wallet picker or pairing
+URI can be shown; this is a project allowlist setting and cannot be bypassed by
+frontend code. The app reuses its single initialized provider and times out
+failed pairing attempts with the required origin shown in the status message.
+
 Deployment and the requested 10,000 USDC drawdown are separate. This page does
 not build or request a drawdown transaction. The adapter's deployment, live
 collateral, delegation allowance, borrowing capacity, health factor, and
