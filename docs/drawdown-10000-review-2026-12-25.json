@@ -87,5 +87,18 @@
     "minimumPostBorrowHealthFactor": "2.0",
     "status": "UNVERIFIED_CANDIDATE",
     "note": "L3T is not WETH. No collateral transfer, redemption, or borrowing authorization is encoded."
+  },
+  "existingGatewayRoute": {
+    "gateway": "0x44839adEFd73eAB2c0929267D996762107f7E452",
+    "recordedConfiguredCaller": "0x0795B1EC50383C768F2e9B8A1e6CF87B83C9a5A0",
+    "recordedDebtAccount": "0x6EF4276FC86d0Bf3DCC0321eeA18fbe6400e9D41",
+    "variableDebtToken": "0x72E95b8931767C79bA4EeE721354d6E99a61D004",
+    "amountBaseUnits": "10000000000",
+    "beneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "status": "BLOCKED_UNVERIFIED",
+    "requiredAllowances": "Both recorded caller and actual debt account to gateway must be checked against deployed code",
+    "transaction": null,
+    "source": "EWB-Lock-Adapter/docs/WETH-DELEGATEE-RINGFENCE.md",
+    "signOnly": true
   }
 }
