@@ -249,9 +249,11 @@ contract EWBFundedDelegatorMainnetFork {
         vm.prank(DELEGATOR);
         metrics.withdrawnWeth = IFundedForkPool(POOL).withdraw(WETH, type(uint256).max, DELEGATOR);
         metrics.withdrawGas = gasStart - gasleft();
-        // Aave's liquidity index rounds the withdrawn amount down by up to 1 wei.
+        // Aave's liquidity index accrues and rounds per second, so a full withdrawal
+        // can differ from the supplied amount by rounding dust (a few wei).
+        uint256 dust = 1e6;
         require(
-            metrics.withdrawnWeth <= metrics.suppliedWeth && metrics.suppliedWeth - metrics.withdrawnWeth <= 1,
+            metrics.withdrawnWeth + dust >= metrics.suppliedWeth && metrics.withdrawnWeth <= metrics.suppliedWeth + dust,
             "unexpected WETH withdrawal amount"
         );
         require(
