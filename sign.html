@@ -9,14 +9,29 @@
     main{max-width:820px;margin:24px auto;padding:0 12px}section,header{border:1px solid #21515a;background:#081117;padding:16px;margin-bottom:12px}
     h1,h2{color:#71e8ff}h2{font-size:16px}.hold{border-left:4px solid #ffc66d;padding:10px;background:#1b1710;color:#ffe2a6}
     dt{color:#81adb4;margin-top:8px}dd,pre{overflow-wrap:anywhere;white-space:pre-wrap;font-family:ui-monospace,monospace}
-    button{padding:10px;width:100%;margin-top:8px}button:disabled{opacity:.5}
+    button{position:relative;padding:12px 16px 12px 32px;width:100%;margin-top:8px;border:1px solid #38ddf5;border-radius:8px;background:linear-gradient(135deg,#0b2029,#102b35 55%,#0b1720);color:#d9fbff;font:600 13px/1.2 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;text-align:left;box-shadow:inset 0 0 14px #28c8e61c,0 0 10px #20c9e833;transition:box-shadow .18s ease,border-color .18s ease,transform .18s ease}
+    button::before{content:"";position:absolute;left:13px;top:50%;width:7px;height:7px;border-radius:50%;background:#4bf2ff;box-shadow:0 0 6px 2px #28dfffb0;transform:translateY(-50%)}
+    button:hover:not(:disabled){border-color:#a2f8ff;box-shadow:inset 0 0 18px #28c8e633,0 0 18px #20c9e880;transform:translateY(-1px)}
+    button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+    button:disabled{opacity:.48;box-shadow:none}
+    #broadcast-deployment{border-color:#ff987b;background:linear-gradient(135deg,#2a1717,#321d1b 55%,#1b1215);box-shadow:inset 0 0 14px #ff69451c,0 0 10px #ff694533}
+    #broadcast-deployment::before{background:#ff826b;box-shadow:0 0 6px 2px #ff664ab0}
+    #disconnect-wallet{border-color:#46616a;color:#a8c3c8}
+    #disconnect-wallet::before{background:#8ba4aa;box-shadow:0 0 5px #70878d}
+    #floating-sign{position:fixed;z-index:20;right:20px;bottom:20px;width:auto;min-width:240px;overflow:hidden;border-radius:999px;background:linear-gradient(135deg,#12404a,#0b242c);box-shadow:0 0 22px #28e6ff99,0 0 48px #28e6ff55}
+    #floating-sign::after{content:"";position:absolute;inset:-20% auto -20% -45%;width:32%;background:linear-gradient(90deg,transparent,#a8faffaa,transparent);transform:skewX(-20deg);animation:beam-sweep 2.8s ease-in-out infinite;pointer-events:none}
+    #floating-sign[hidden]{display:none}
+    @keyframes beam-sweep{to{left:125%}}
+    @media(prefers-reduced-motion:reduce){button{transition:none}button:hover:not(:disabled){transform:none}#floating-sign::after{animation:none}}
+    .warning{border-left:4px solid #ff8c73;padding:10px;background:#211411;color:#ffd0c5}
+    button[hidden],section[hidden]{display:none}
   </style>
 </head>
 <body>
 <main>
   <header>
     <h1>EWB // DEPLOYMENT REVIEW</h1>
-    <div class="hold"><strong>FINANCIAL HOLD.</strong> No funding, approval, signing, broadcast, deployment or payment is enabled.</div>
+    <div class="hold"><strong>FINANCIAL HOLD.</strong> This page handles deployment only. The 10,000 USDC drawdown is a separate disabled workflow.</div>
   </header>
   <section>
     <h2>Compiled deployment artifact</h2>
@@ -27,20 +42,38 @@
       <dt>SHA-256</dt><dd id="digest">Pending</dd>
       <dt>Owner and beneficiary</dt><dd>0xc82A59594560A3010F336ebe2e9CC4794DCD46cf</dd>
       <dt>Network</dt><dd>Ethereum Mainnet · chain 1</dd>
-      <dt>Requested drawdown</dt><dd>10,000 USDC · HOLD</dd>
+      <dt>Drawdown</dt><dd>10,000 USDC · separate and disabled</dd>
     </dl>
   </section>
   <section>
-    <h2>Simulation and signing</h2>
-    <p>This page uses public Ethereum JSON-RPC directly for read-only deployment checks. No backend, API key, wallet connection or transaction submission is used.</p>
-    <p id="rpc-status" role="status" aria-live="polite">Waiting for the pinned artifact.</p>
+    <h2>Connect, validate, simulate, approve deployment</h2>
+    <p>WalletConnect opens Ballet’s wallet approval flow. No private keys or wallet credentials are requested. Simulation uses direct public Ethereum JSON-RPC.</p>
+    <p id="rpc-status" role="status" aria-live="polite">Loading the pinned artifact.</p>
+    <button id="connect-wallet">Connect Ballet</button>
+    <button id="validate-wallet">Validate wallet</button>
+    <button id="simulate-deployment">Simulate deployment</button>
+    <button id="sign-deployment" hidden>Request sign-only approval (not broadcast)</button>
+    <button id="floating-sign" hidden>Review &amp; sign deployment</button>
+    <p class="warning" id="broadcast-warning">Fallback only if sign-only is unavailable: approving eth_sendTransaction in Ballet will broadcast the deployment immediately.</p>
+    <button id="broadcast-deployment" hidden>Approve and broadcast deployment</button>
+    <button id="disconnect-wallet">Disconnect wallet</button>
     <dl>
+      <dt>Connected account</dt><dd id="wallet-account">Not connected</dd>
+      <dt>Wallet network</dt><dd id="wallet-network">Not checked</dd>
+      <dt>WalletConnect-approved methods</dt><dd id="wallet-methods">Not checked</dd>
+      <dt>eth_signTransaction</dt><dd id="sign-method-status">Not checked</dd>
       <dt>RPC network</dt><dd id="chain-id">Not checked</dd>
       <dt>Deployment eth_call</dt><dd id="call-result">Not checked</dd>
       <dt>Deployment eth_estimateGas</dt><dd id="gas-estimate">Not checked</dd>
+      <dt>Simulation block</dt><dd id="simulation-block">Not checked</dd>
+      <dt>Estimated gas cost</dt><dd id="estimated-cost">Not checked</dd>
     </dl>
-    <p>A Ballet-supported sign-only contract-creation flow has not been established. Funding, delegation allowance, health factor and live credit remain unverified.</p>
-    <button disabled>Ballet signing unavailable</button>
+    <p>Sign-only is offered only when the WalletConnect session grants eth_signTransaction, and the returned signed transaction is verified against the reviewed payload. It is never broadcast automatically. If Ballet only grants eth_sendTransaction, its approval prompt broadcasts the deployment.</p>
+    <div id="signed-result" hidden>
+      <p>Signed deployment transaction verified; not broadcast. Anyone holding it may broadcast it.</p>
+      <code id="signed-hash"></code>
+    </div>
+    <p>Deployment does not borrow USDC. The 10,000 USDC drawdown remains disabled until adapter deployment, funded collateral, delegation allowance, health factor, and borrowing capacity are independently verified.</p>
   </section>
 </main>
 <script type="module" src="./ewb-review.mjs"></script>
