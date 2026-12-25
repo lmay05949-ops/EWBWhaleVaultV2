@@ -36,12 +36,17 @@ export async function verifyArtifact(bytes, cryptoApi = globalThis.crypto) {
 }
 
 export async function rpcRequest(method, params, fetchImpl = globalThis.fetch) {
-  const response = await fetchImpl(RPC_URL, {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({jsonrpc: '2.0', id: 1, method, params}),
-    signal: AbortSignal.timeout(20_000)
-  });
+  let response;
+  try {
+    response = await fetchImpl(RPC_URL, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({jsonrpc: '2.0', id: 1, method, params}),
+      signal: AbortSignal.timeout(20_000)
+    });
+  } catch (error) {
+    throw new Error(`Ethereum Mainnet RPC ${method} could not be reached: ${error.message}`, {cause: error});
+  }
   if (!response.ok) throw new Error(`Ethereum RPC HTTP ${response.status}`);
   const payload = await response.json();
   if (payload.jsonrpc !== '2.0' || payload.id !== 1) throw new Error('Invalid Ethereum RPC response');
@@ -142,6 +147,14 @@ export async function ensureFreshSimulation(simulation, rpc = rpcRequest) {
   return currentBlock <= snapshotBlock + MAX_STALE_BLOCKS;
 }
 
+export async function prepareWalletApproval(provider, validatedAccount, simulation, rpc = rpcRequest) {
+  const account = await validateWallet(provider);
+  if (account.toLowerCase() !== validatedAccount) {
+    throw new Error('Wallet account changed; validate and simulate again');
+  }
+  return await ensureFreshSimulation(simulation, rpc) ? simulation.transaction : null;
+}
+
 export function verifySignedTransaction(raw, expected, transactionParser = Transaction.from) {
   if (typeof raw !== 'string' || !/^0x(?:[0-9a-f]{2})+$/i.test(raw)) {
     throw new Error('Wallet returned malformed signed transaction data');
@@ -180,11 +193,23 @@ export async function requestBroadcast(provider, transaction) {
   return provider.request({method: BROADCAST_METHOD, params: [transaction]});
 }
 
+async function withTimeout(promise, milliseconds, message) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), milliseconds); })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function createWalletProvider() {
   const configuredId = window.EWB_WALLETCONNECT_PROJECT_ID || REOWN_PROJECT_ID;
   const projectId = validateProjectId(configuredId);
   const {default: EthereumProvider} = await import('@walletconnect/ethereum-provider');
-  return EthereumProvider.init({
+  return withTimeout(EthereumProvider.init({
     projectId,
     chains: [1],
     showQrModal: true,
@@ -197,7 +222,7 @@ async function createWalletProvider() {
       url: window.location.origin,
       icons: []
     }
-  });
+  }), 20_000, 'WalletConnect initialization timed out; check your network connection and retry');
 }
 
 if (typeof document !== 'undefined') {
@@ -216,7 +241,8 @@ if (typeof document !== 'undefined') {
   let validatedAccount = '';
   let simulation;
   let signUnsupported = false;
-  let busy = false;
+  let busy = true;
+  let walletVersion = 0;
 
   function setStatus(message) {
     status.textContent = message;
@@ -254,87 +280,129 @@ if (typeof document !== 'undefined') {
   }
 
   async function validateAndSimulate() {
-    const account = await validateWallet(walletProvider);
-    validatedAccount = account.toLowerCase();
+    const provider = walletProvider;
+    const version = walletVersion;
+    validatedAccount = '';
     simulation = undefined;
-    signUnsupported = !approvedSessionMethods(walletProvider).includes(SIGN_METHOD);
     el('signed-result').hidden = true;
+    setStatus('Validating wallet and simulating deployment…');
+    const account = await validateWallet(provider);
+    if (provider !== walletProvider || version !== walletVersion) {
+      throw new Error('Wallet changed; validate and simulate again');
+    }
+    validatedAccount = account.toLowerCase();
+    signUnsupported = !approvedSessionMethods(provider).includes(SIGN_METHOD);
     el('wallet-account').textContent = account;
     el('wallet-network').textContent = 'Ethereum Mainnet (chain ID 1)';
     el('wallet-methods').textContent = approvedSessionMethods(walletProvider).join(', ');
     el('simulation-block').textContent = 'Simulating…';
     updateControls();
-    simulation = await reviewDeployment(artifact, rpcRequest, (step, value) => {
+    const result = await reviewDeployment(artifact, rpcRequest, (step, value) => {
       if (step === 'chainId') el('chain-id').textContent = `${value} (Ethereum Mainnet)`;
       if (step === 'call') el('call-result').textContent = `${(value.length - 2) / 2} bytes of runtime bytecode returned`;
       if (step === 'gas') el('gas-estimate').textContent = `${BigInt(value).toLocaleString()} gas`;
     });
+    if (provider !== walletProvider || version !== walletVersion) {
+      validatedAccount = '';
+      throw new Error('Wallet changed during simulation; validate and simulate again');
+    }
+    simulation = result;
     el('simulation-block').textContent = simulation.blockNumber;
     el('estimated-cost').textContent = `${simulation.estimatedCostWei} wei`;
     el('sign-method-status').textContent = signUnsupported
       ? 'Not approved by this Ballet session; sign-only is unavailable.'
       : 'Approved by this Ballet session.';
-    setStatus('Wallet validated and deployment simulated. Choose a wallet approval path.');
+    const methods = approvedSessionMethods(provider);
+    setStatus(methods.includes(SIGN_METHOD) || methods.includes(BROADCAST_METHOD)
+      ? 'Wallet validated and deployment simulated. Choose a wallet approval path.'
+      : 'HOLD: This wallet session approved no supported transaction method. Reconnect Ballet.');
   }
 
   async function refreshBeforeApproval() {
-    const account = await validateWallet(walletProvider);
-    if (account.toLowerCase() !== validatedAccount) {
+    const provider = walletProvider;
+    const version = walletVersion;
+    let transaction;
+    try {
+      transaction = await prepareWalletApproval(provider, validatedAccount, simulation);
+    } catch (error) {
       simulation = undefined;
-      throw new Error('Wallet account changed; connect and validate again');
+      throw error;
     }
-    if (!await ensureFreshSimulation(simulation, artifact)) {
+    if (provider !== walletProvider || version !== walletVersion) {
+      simulation = undefined;
+      throw new Error('Wallet changed; validate and simulate again');
+    }
+    if (!transaction) {
       await validateAndSimulate();
       throw new Error('Simulation refreshed. Review the updated details and approve again.');
     }
+    return transaction;
   }
 
-  connectButton.addEventListener('click', () => run(async () => {
-    walletProvider = await createWalletProvider();
-    if (!walletProvider.connected) await walletProvider.connect();
-    walletProvider.on('accountsChanged', () => {
+  function attachWallet(provider) {
+    walletProvider = provider;
+    provider.on('accountsChanged', () => {
+      if (walletProvider !== provider) return;
+      walletVersion++;
       validatedAccount = '';
       simulation = undefined;
       el('signed-result').hidden = true;
       updateControls();
       setStatus('Wallet account changed. Validate and simulate again.');
     });
-    walletProvider.on('chainChanged', () => {
+    provider.on('chainChanged', () => {
+      if (walletProvider !== provider) return;
+      walletVersion++;
       validatedAccount = '';
       simulation = undefined;
       el('signed-result').hidden = true;
       updateControls();
       setStatus('Wallet network changed. Validate and simulate again.');
     });
-    walletProvider.on('disconnect', () => {
+    provider.on('disconnect', () => {
+      if (walletProvider !== provider) return;
+      walletVersion++;
       validatedAccount = '';
       simulation = undefined;
       walletProvider = undefined;
       updateControls();
       setStatus('Wallet disconnected.');
     });
+  }
+
+  connectButton.addEventListener('click', () => run(async () => {
+    setStatus('Connecting to WalletConnect. If Ballet does not appear, check your network connection or close the wallet dialog and retry.');
+    const provider = await createWalletProvider();
+    if (!provider.connected) {
+      try {
+        await withTimeout(provider.connect(), 120_000, 'WalletConnect connection timed out; retry connecting Ballet');
+      } catch (error) {
+        provider.modal?.close?.();
+        throw error;
+      }
+    }
+    attachWallet(provider);
     await validateAndSimulate();
   }));
 
-  validateButton.addEventListener('click', () => run(async () => {
-    validatedAccount = await validateWallet(walletProvider).then(address => address.toLowerCase());
-    simulation = undefined;
-    await validateAndSimulate();
-  }));
+  validateButton.addEventListener('click', () => run(validateAndSimulate));
 
   simulateButton.addEventListener('click', () => run(validateAndSimulate));
+  disconnectButton.addEventListener('click', () => run(async () => {
+    await walletProvider.disconnect();
+  }));
 
   signButton.addEventListener('click', () => run(async () => {
-    await refreshBeforeApproval();
+    const transaction = await refreshBeforeApproval();
     let result;
     try {
-      result = await requestSignOnly(walletProvider, simulation.transaction);
+      result = await requestSignOnly(walletProvider, transaction);
     } catch (error) {
       if (error?.code === -32601 || error?.code === 4200 ||
           /unsupported method|method not found/i.test(error?.message || '')) {
         signUnsupported = true;
         updateControls();
-        setStatus('Ballet does not support sign-only in this session. No fallback was attempted; the separate broadcast option is available.');
+        throw new Error('Ballet does not support sign-only in this session. No fallback was attempted; use the separate broadcast option only if you intend to broadcast.');
       }
       throw error;
     }
@@ -351,8 +419,8 @@ if (typeof document !== 'undefined') {
       setStatus('Broadcast-capable wallet prompt cancelled.');
       return;
     }
-    await refreshBeforeApproval();
-    const hash = await requestBroadcast(walletProvider, simulation.transaction);
+    const transaction = await refreshBeforeApproval();
+    const hash = await requestBroadcast(walletProvider, transaction);
     if (typeof hash !== 'string' || !/^0x[0-9a-f]{64}$/i.test(hash)) {
       throw new Error('Wallet returned an invalid broadcast transaction hash');
     }
@@ -377,14 +445,16 @@ if (typeof document !== 'undefined') {
       el('digest').textContent = ARTIFACT_SHA256;
     } catch (error) {
       el('artifact-status').textContent = `HOLD: ${error.message}`;
-      connectButton.disabled = true;
-      setStatus('Artifact verification failed; wallet actions are disabled.');
+      setStatus(`HOLD: Artifact verification failed: ${error.message}`);
+      busy = false;
+      updateControls();
       return;
     }
     try {
+      setStatus('Payload verified. Initializing WalletConnect…');
       const provider = await createWalletProvider();
       if (provider.connected) {
-        walletProvider = provider;
+        attachWallet(provider);
         await validateAndSimulate();
       } else {
         setStatus('Payload verified. Connect Ballet to validate and simulate.');
@@ -392,6 +462,7 @@ if (typeof document !== 'undefined') {
     } catch (error) {
       setStatus(`Wallet recovery or Mainnet simulation incomplete: ${error.message}`);
     } finally {
+      busy = false;
       updateControls();
     }
   })();
