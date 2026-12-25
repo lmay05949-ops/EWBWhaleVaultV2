@@ -1,19 +1,24 @@
-# EWB deployment review — financial HOLD
+# EWB deployment review — frontend-only, financial HOLD
 
-`sign.html` automatically loads the exact unsigned JSON from Actions run
-51715834525, artifact `unsigned-review-only` (17821222594). It checks the
-SHA-256 of the entire file against the pinned digest and verifies its commit
-and transaction metadata. This is a deployment payload, not a payment, and
-the digest is a repository trust anchor, not an independent attestation.
-The original compiled artifact is reused; no contract is compiled here.
+`sign.html` loads the exact unsigned JSON from Actions run 51715834525,
+artifact `unsigned-review-only` (17821222594). It checks the SHA-256 of the
+entire file against the pinned digest, verifies its commit and transaction
+metadata, and checks that both constructor addresses match the pinned wallet.
+This is a deployment payload, not a payment, and the digest is a repository
+trust anchor, not an independent attestation. The original compiled artifact
+is reused; no contract is compiled here.
 
-The simulation endpoint is deliberately disabled: GitHub Pages cannot execute
-the Cloudflare Pages function, and an authenticated, abuse-resistant Tenderly
-backend has not been configured. Never put Tenderly credentials in this site.
-Ballet advertises WalletConnect support, but support for the required sign-only
-contract-creation transaction has not been established. Signing, deployment,
-broadcast and drawdown remain disabled; no substitute signature is used.
+The static page talks directly to a public Ethereum JSON-RPC endpoint. It
+checks `eth_chainId`, simulates the contract-creation payload with `eth_call`,
+and requests `eth_estimateGas`; it has no backend, API secret, wallet
+connection, or transaction-submission path. These read-only checks do not
+deploy a contract. A Ballet-supported sign-only contract-creation flow has not
+been established, so signing, deployment, broadcast, and drawdown remain
+disabled. No substitute signature is used.
 
-Before any financial action, independently verify live funding, the delegator
-and allowance, health factor, transaction-specific simulation, wallet support,
-and explicit authorization. This review does not lift financial HOLD.
+RPC or CORS errors are surfaced as a HOLD; an unsupported network or failed
+simulation never enables signing. Before any financial action, independently
+verify the deployed delegatee, live funding, the delegator and allowance,
+health factor, transaction-specific simulation, wallet support, and explicit
+authorization. Credit funding remains unverified; this review does not lift
+financial HOLD.

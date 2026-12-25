@@ -32,9 +32,14 @@
   </section>
   <section>
     <h2>Simulation and signing</h2>
-    <p>GitHub Pages does not host the Tenderly backend. Authentication and a supported Ballet sign-only transaction flow have not been verified. Deployment is not payment.</p>
-    <p>Funding, delegation allowance, health factor and live execution remain unverified.</p>
-    <button disabled>Simulation unavailable</button>
+    <p>This page uses public Ethereum JSON-RPC directly for read-only deployment checks. No backend, API key, wallet connection or transaction submission is used.</p>
+    <p id="rpc-status" role="status" aria-live="polite">Waiting for the pinned artifact.</p>
+    <dl>
+      <dt>RPC network</dt><dd id="chain-id">Not checked</dd>
+      <dt>Deployment eth_call</dt><dd id="call-result">Not checked</dd>
+      <dt>Deployment eth_estimateGas</dt><dd id="gas-estimate">Not checked</dd>
+    </dl>
+    <p>A Ballet-supported sign-only contract-creation flow has not been established. Funding, delegation allowance, health factor and live credit remain unverified.</p>
     <button disabled>Ballet signing unavailable</button>
   </section>
 </main>
