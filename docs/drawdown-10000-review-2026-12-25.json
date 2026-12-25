@@ -1,0 +1,26 @@
+{
+  "status": "BLOCKED",
+  "financialHold": true,
+  "chainId": 1,
+  "amountUSDC": "10000",
+  "amountBaseUnits": "10000000000",
+  "beneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "source": "contracts/EWBAtomicDrawdownDelegatee.sol",
+  "function": "borrowAndForward(address,uint256)",
+  "delegator": null,
+  "delegatee": null,
+  "calldata": null,
+  "transaction": null,
+  "requiredPostBorrowHealthFactor": "2.0",
+  "sourceEnforcedHealthFactor": "1.5",
+  "blockers": [
+    "No verified deployed atomic delegatee",
+    "No verified funded delegator or allowance",
+    "Existing source enforces 1.5 rather than required 2.0 and does not check exact beneficiary balance delta",
+    "No fresh fork or live simulation performed",
+    "Ballet signing compatibility unverified"
+  ],
+  "originalPayloadSHA256Expected": "6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df",
+  "originalPayloadModified": false,
+  "issue": 28
+}
