@@ -1,0 +1,63 @@
+name: Origination routes Mainnet fork simulation
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/origination-routes-fork.yml"
+      - "foundry.toml"
+      - "test/EWBOriginationRoutesFork.t.sol"
+
+permissions:
+  contents: read
+
+env:
+  MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL }}
+
+jobs:
+  origination-routes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FORK_BLOCK_NUMBER: "26706000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Require an RPC endpoint without printing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          reason=""
+          if [[ -z "${MAINNET_RPC_URL:-}" ]]; then
+            reason="Authenticated RPC secret unavailable"
+          elif ! chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null) || [[ "$chain" != "1" ]]; then
+            reason="Ethereum chain ID validation failed"
+          elif ! cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1; then
+            reason="Pinned archive state validation failed"
+          fi
+          if [[ -n "$reason" ]]; then
+            echo "::error::$reason"
+            echo "Origination routes fork simulation not executed: $reason" | tee origination-routes-execution.log
+            exit 1
+          fi
+          echo "Authenticated RPC present; chain ID 1 and pinned block verified."
+      - name: Simulate Route A (owner-funded direct borrow) and Route B (delegated borrow)
+        shell: bash
+        run: |
+          set +e
+          forge test \
+            --match-contract EWBOriginationRoutesFork \
+            --use 0.8.26 \
+            -vvvv 2>&1 | tee origination-routes-execution.log
+          status=${PIPESTATUS[0]}
+          set -e
+          exit "$status"
+      - name: Upload the execution log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: origination-routes-fork-${{ github.run_id }}
+          path: origination-routes-execution.log
+          if-no-files-found: warn
