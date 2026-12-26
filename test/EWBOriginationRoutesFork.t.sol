@@ -54,13 +54,13 @@ interface IOrigDebtToken {
 /// repay and withdraw. Nothing in these tests touches the EWB vault contracts or
 /// moves real funds: the fork is read-only outside its own snapshot.
 contract EWBOriginationRoutesFork {
-    VmOriginationFork private constant vm = VmOriginationFork(0x7109709ECfa91a80626f3989D68f67F5b1DD12D);
+    VmOriginationFork private constant vm = VmOriginationFork(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
 
     address constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
     address constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     address constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
-    address constant DEBT_USDC = 0x72E95b8931767C79bA4eE721354d6E99a61D004;
-    address constant AWETH = 0x4d5F47FA6A74757f35C14fD3a6F8E3C9BC514E8;
+    address constant DEBT_USDC = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
+    address constant AWETH = 0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8;
     address constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
 
     uint256 constant USDC_AMOUNT = 10_000e6;

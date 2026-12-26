@@ -78,6 +78,7 @@ contract EWBCreditLineStressTest {
             total += MAX_PRINCIPAL;
         }
         require(total == 945_000 * ONE_USDC, "exposure arithmetic");
+        require(bridge.totalOutstandingUsdc() == total, "aggregate outstanding mismatch");
         require(usdc.balanceOf(FUNDING) == FACILITY - total, "facility not drawn down");
     }
 
@@ -98,6 +99,7 @@ contract EWBCreditLineStressTest {
             bridge.repay(loanId, step);
             uint256 remaining = bridge.outstandingDebt(1);
             require(remaining < previous, "debt did not fall");
+            require(!bridge.canUnlock(1), "unlock allowed during repayment");
             previous = remaining;
         }
         require(previous <= MAX_PRINCIPAL - 5 * step, "repayments not applied");
@@ -121,7 +123,7 @@ contract EWBCreditLineStressTest {
     function testStress_DoubleFinancingIsRefused() public {
         _lock(30, 730);
         bridge.finance(30, BORROWER, MAX_PRINCIPAL);
-        vm.expectRevert();
+        vm.expectPartialRevert(EWBCreditBridge.LockAlreadyFinanced.selector);
         bridge.finance(30, BORROWER, 1_000 * ONE_USDC);
     }
 }
