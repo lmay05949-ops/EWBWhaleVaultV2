@@ -55,10 +55,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          reason=""
           if [[ -z "${MAINNET_RPC_URL:-}" ]]; then
             reason="Authenticated RPC secret unavailable"
-          elif ! chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null) || [[ "$chain" != "1" ]]; then
+            echo "::warning::$reason; skipping fork execution (set MAINNET_RPC_URL to enable)."
+            echo "Funded Mainnet fork not executed: $reason" | tee funded-fork-execution.log
+            echo "Live Mainnet readiness not executed: $reason" | tee live-readiness-execution.log
+            jq -n --arg reason "$reason" '{readOnlyFork:true,realFundingVerified:false,financialHold:true,readinessStatus:"BLOCKED",testStatus:"NOT_RUN",blocker:$reason,transactionPrepared:"false",skipped:true}' > live-readiness-result.json
+            node scripts/finalize-funded-fork-result.mjs 0
+            exit 0
+          fi
+          reason=""
+          if ! chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null) || [[ "$chain" != "1" ]]; then
             reason="Ethereum chain ID validation failed"
           elif ! cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1 || ! cast call 0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529 "lockCount()(uint256)" --block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1; then
             reason="Pinned archive state validation failed"
@@ -74,6 +81,7 @@ jobs:
           echo "Authenticated RPC present; chain ID 1 and pinned historical contract state verified."
           echo "EWB_RPC_READY=1" >> "$GITHUB_ENV"
       - name: Run funded Mainnet fork lifecycle and negative cases
+        if: env.EWB_RPC_READY == '1'
         shell: bash
         run: |
           set +e
@@ -128,15 +136,23 @@ jobs:
           set -euo pipefail
           jq -n '{financialHold:true,realFundingVerified:false,readinessStatus:"BLOCKED",settlementVerified:false,blocker:"Fresh certification incomplete"}' > fresh-readiness-result.json
           echo "6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df  unsigned-review.json" | sha256sum -c -
-          [[ -n "${MAINNET_RPC_URL:-}" ]] || { echo "::error::Authenticated RPC unavailable"; exit 1; }
+          if [[ -z "${MAINNET_RPC_URL:-}" ]]; then
+            reason="Authenticated RPC secret unavailable"
+            echo "::warning::$reason; skipping fresh certification (set MAINNET_RPC_URL to enable)."
+            jq -n --arg reason "$reason" '{readOnlyFork:true,financialHold:true,realFundingVerified:false,readinessStatus:"BLOCKED",settlementVerified:false,settlementStatus:"NOT_EXECUTED",blocker:$reason,testStatus:"NOT_RUN",skipped:true,transactionPrepared:"false"}' > fresh-readiness-result.json
+            echo "Fresh certification not executed: $reason" | tee fresh-readiness-execution.log
+            exit 0
+          fi
           chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null)
           [[ "$chain" == 1 ]]
           block=$(cast block-number --rpc-url "$MAINNET_RPC_URL" 2>/dev/null)
           [[ "$block" =~ ^[0-9]+$ ]] && (( block > 26706000 ))
           cast block "$block" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1
           echo "LIVE_READINESS_BLOCK=$block" >> "$GITHUB_ENV"
+          echo "EWB_FRESH_RPC_READY=1" >> "$GITHUB_ENV"
           echo "Fresh Mainnet snapshot: $block"
       - name: Read actual collateral, delegation, liquidity and projected health factor
+        if: env.EWB_FRESH_RPC_READY == '1'
         shell: bash
         run: |
           set -euo pipefail

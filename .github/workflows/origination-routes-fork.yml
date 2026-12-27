@@ -29,10 +29,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          reason=""
           if [[ -z "${MAINNET_RPC_URL:-}" ]]; then
             reason="Authenticated RPC secret unavailable"
-          elif ! chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null) || [[ "$chain" != "1" ]]; then
+            echo "::warning::$reason; skipping fork simulation (set MAINNET_RPC_URL to enable)."
+            echo "Origination routes fork simulation not executed: $reason" | tee origination-routes-execution.log
+            exit 0
+          fi
+          reason=""
+          if ! chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null) || [[ "$chain" != "1" ]]; then
             reason="Ethereum chain ID validation failed"
           elif ! cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1; then
             reason="Pinned archive state validation failed"
@@ -43,7 +47,9 @@ jobs:
             exit 1
           fi
           echo "Authenticated RPC present; chain ID 1 and pinned block verified."
+          echo "EWB_RPC_READY=1" >> "$GITHUB_ENV"
       - name: Simulate Route A (owner-funded direct borrow) and Route B (delegated borrow)
+        if: env.EWB_RPC_READY == '1'
         shell: bash
         run: |
           set +e

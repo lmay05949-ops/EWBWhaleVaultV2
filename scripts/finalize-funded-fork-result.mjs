@@ -11,7 +11,8 @@ const totals = suiteSummaries.reduce((sum, match) => ({
   failed: sum.failed + Number(match[2]),
   skipped: sum.skipped + Number(match[3])
 }), {passed: 0, failed: 0, skipped: 0});
-const executionBlocked = log.includes('Funded Mainnet fork was not executed: MAINNET_RPC_URL is unavailable.');
+const executionBlocked = log.includes('Funded Mainnet fork was not executed: MAINNET_RPC_URL is unavailable.')
+  || log.includes('Funded Mainnet fork not executed:');
 
 const result = existsSync(resultPath)
   ? JSON.parse(readFileSync(resultPath, 'utf8'))
