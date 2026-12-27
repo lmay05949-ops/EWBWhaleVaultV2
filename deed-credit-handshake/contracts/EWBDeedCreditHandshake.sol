@@ -19,6 +19,10 @@ interface IHandshakeToken {
     function balanceOf(address account) external view returns (uint256);
     function transfer(address recipient, uint256 amount) external returns (bool);
 }
+interface IHandshakeOracle {
+    function getFloorPriceETH() external view returns (uint256);
+    function getETHUSDPrice() external view returns (uint256);
+}
 
 /// @notice Undeployed non-revolving Route B facility prototype. Checks a specific existing lock and
 /// accepted documentary evidence, then an eligible Aave
@@ -31,6 +35,7 @@ contract EWBDeedCreditHandshake {
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
     address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address public constant DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
+    address public constant ORACLE = 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe;
     uint256 public constant RIGHT_A = 761;
     uint256 public constant RIGHT_B = 871;
     uint256 public constant FACE = 630 ether;
@@ -80,6 +85,7 @@ contract EWBDeedCreditHandshake {
     error InvalidSettlement();
     error InvalidTranche();
     error InvalidSignature();
+    error OracleUnavailable();
 
     event DeedBound(bytes32 indexed commitment, uint256 indexed lockId, uint256 expiresAt);
     event CreditAccepted(bytes32 indexed commitment, address indexed provider);
@@ -96,7 +102,7 @@ contract EWBDeedCreditHandshake {
     }
 
     function _configuration() private view {
-        if (block.chainid != 1 || WHALE.code.length == 0 || NFT.code.length == 0 ||
+        if (block.chainid != 1 || ORACLE.code.length == 0 || WHALE.code.length == 0 || NFT.code.length == 0 ||
             WHALE.codehash != whaleCodeHash || NFT.codehash != nftCodeHash ||
             POOL.code.length == 0 || USDC.code.length == 0 || DEBT.code.length == 0 ||
             IDeedWhaleVault(WHALE).owner() != BALLET || IDeedWhaleVault(WHALE).paused() ||
@@ -113,8 +119,18 @@ contract EWBDeedCreditHandshake {
             IDeedWhaleVault(WHALE).tokenIdToLockId(id) != idOfLock) revert InvalidSecurity();
     }
 
+    /// @notice The draw is oracle-backed: the EWB oracle must answer a fresh floor
+    /// (it reverts when its manual floor or Chainlink feed is stale) and a positive
+    /// ETH/USD price, and the floor per right must not exceed its 315 ETH face.
+    function _oracle() private view {
+        uint256 floorEth = IHandshakeOracle(ORACLE).getFloorPriceETH();
+        uint256 ethUsd = IHandshakeOracle(ORACLE).getETHUSDPrice();
+        if (floorEth == 0 || ethUsd == 0 || floorEth > FACE / 2) revert OracleUnavailable();
+    }
+
     function _security(uint256 idOfLock, uint256 expiry) private view {
         _configuration();
+        _oracle();
         if (idOfLock == 0 || expiry <= block.timestamp) revert InvalidSecurity();
         _right(RIGHT_A, idOfLock);
         _right(RIGHT_B, idOfLock);

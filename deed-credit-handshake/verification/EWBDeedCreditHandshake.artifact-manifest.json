@@ -1,5 +1,6 @@
 {
   "status": "COMPILED_SOURCE_ONLY_NOT_SIGNABLE",
+  "sourceChangedAfterCompile": "OracleUnavailable requirement (EWBGorillaOracle floor/ETH-USD) added to EWBDeedCreditHandshake.sol after this package was compiled; recompile and refresh ABI, creation, runtime template and Standard-Json input before deployment or Etherscan verification.",
   "contract": "contracts/EWBDeedCreditHandshake.sol:EWBDeedCreditHandshake",
   "chainId": 1,
   "compiler": "v0.8.19+commit.7dd6d404",

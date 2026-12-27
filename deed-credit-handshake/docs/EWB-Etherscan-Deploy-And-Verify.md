@@ -56,6 +56,15 @@ the 96 bytes above (without the leading `0x` of the second part).
   `expiresAt ≥ now + 730 days` and face 630 ETH. At block 26,721,306: `lockCount`
   0, both tokens untiered, unlocked, `tokenIdToLockId` 0 — every draw reverts
   `InvalidSecurity` until this exists.
+- EWB oracle fresh: `EWBGorillaOracle 0x5A82…1bEe` must answer `getFloorPriceETH()`
+  with a positive floor ≤ 315 ETH and `getETHUSDPrice()` positive; the wrapper
+  reverts `OracleUnavailable()` or the oracle's stale revert otherwise. At block
+  26,721,365 the manual floor (4.29 ETH, set 1796540843) is older than
+  `manualFloorMaxAge` (604,800 s), so `getFloorPriceETH()` reverts and the owner
+  must call `setManualFloor(<floor in ETH>)` first.
+- The verification files were compiled before the oracle check was added; recompile
+  `EWBDeedCreditHandshake.sol` (0.8.19, paris, optimizer 200, viaIR) and refresh
+  the creation/runtime/ABI/Standard-Json/manifest before deploying.
 - `approveDelegation(deployedWrapper, 10000000000)` on the USDC variable debt
   token `0x72E95b8931767C79bA4EeE721354d6E99a61D004`, signed by Ballet. The wrapper
   requires the allowance to equal the tranche exactly in Ballet mode, and the

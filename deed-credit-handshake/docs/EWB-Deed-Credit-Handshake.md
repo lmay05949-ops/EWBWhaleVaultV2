@@ -263,3 +263,33 @@ non-revolving ceiling: after the first 10,000 draw, `remainingFacility` is 490,0
    borrows and forwards the USDC to Ballet atomically.
 
 Wrapper undeployed, deed unsigned, nothing signed or sent. HOLD stands.
+
+
+## Oracle requirement added (27 Dec 2026)
+
+The wrapper is now oracle-backed: `_security()` calls `_oracle()` on every bind,
+accept, readiness check and draw (commit after `f882e80`).
+
+- Oracle: `EWBGorillaOracle 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe` (verified
+  Sourcify 43136215; owner is Ballet; `ETH_USD_FEED` is Chainlink ETH/USD
+  `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`; `chainlinkMaxAge` 3,600 s;
+  `manualFloorMaxAge` 604,800 s; `MAX_MANUAL_FLOOR_NO_TWAP` 50 ETH; deviation
+  500 bps; `ewbPool` currently zero so the TWAP path reverts "Pool not set").
+- `_oracle()` requires `getFloorPriceETH() > 0`, `getETHUSDPrice() > 0`, and
+  `floorEth <= 315 ether` (the floor per right must not exceed the declared
+  315 ETH face of each right in the 630 ETH lock). It reverts `OracleUnavailable()`
+  when a value is zero or the floor exceeds the face; when the oracle's own
+  freshness check fails, its revert bubbles up ("Manual floor price is stale —
+  owner must update").
+- Live state at block 26,721,365: `getFloorPriceETH()` reverts because
+  `manualFloorETH` = 4.29 ETH was set at `manualFloorSetAt` = 1796540843, older
+  than `manualFloorMaxAge` (604,800 s); `getETHUSDPrice()` answers positive.
+  Until the owner calls `setManualFloor(<fresh floor in ETH>)` on the oracle, the
+  wrapper's bind and draw revert. `ewbPool` is zero while `pendingPool`
+  `0x86cafd03d427681ce9b6854392bdb13d7290897f` is queued.
+- Fork test: `EWBWhaleVaultV2/test/EWBDeedWrapperOracleRequirementsFork.t.sol`
+  checks the wiring, freshness/price behaviour and Aave oracle/threshold
+  preconditions against live Mainnet state; it skips without an RPC.
+- The verification package (creation bytecode, runtime template, ABI, Standard
+  JSON, manifest) was compiled before this oracle change and must be regenerated
+  before deployment or Etherscan verification.
