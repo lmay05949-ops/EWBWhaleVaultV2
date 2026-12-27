@@ -1,0 +1,59 @@
+name: Foundry build and isolated tests (financial HOLD)
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "ci/foundry-safe-build-*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-foundry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FOUNDRY_PROFILE: default
+    steps:
+      - name: Checkout (read only)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Foundry versions
+        run: |
+          forge --version
+          cast --version
+      - name: Build all Solidity contracts
+        run: forge build --sizes
+      - name: Check formatting (non-mutating)
+        run: forge fmt --check
+      - name: Run unit tests without a Mainnet RPC
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fork suites are certified separately by funded-delegator-mainnet-fork.yml.
+          # Explicitly match local tests rather than silently using a public RPC.
+          mapfile -t tests < <(find test -type f -name '*.t.sol' \
+            ! -name '*Fork*.t.sol' ! -name '*Mainnet*.t.sol' \
+            ! -name '*Live*.t.sol' | sort)
+          if (( ${#tests[@]} == 0 )); then
+            echo "::notice::No independently isolated tests matched. Build still ran; no test pass claimed."
+            exit 0
+          fi
+          for test_file in "${tests[@]}"; do
+            echo "::group::${test_file}"
+            forge test --match-path "${test_file}" -vv
+            echo "::endgroup::"
+          done
+      - name: Preserve financial HOLD
+        if: always()
+        run: |
+          echo "Build/test evidence only; no signing, deployment, broadcasting or funding certification." >> "$GITHUB_STEP_SUMMARY"
+          echo "FINANCIAL HOLD: no live drawdown authorized." >> "$GITHUB_STEP_SUMMARY"
