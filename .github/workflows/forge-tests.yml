@@ -4,11 +4,24 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+env:
+  # These three suites require an authenticated archive endpoint. The baseline
+  # and authenticated jobs use complementary filters: neither silently skips a
+  # required test when credentials are missing.
+  AUTHENTICATED_FORK_CONTRACTS: '^(EWBFundedDelegatorMainnetFork|EWBLiveDrawdownReadinessMainnetFork|EWBOriginationRoutesFork)$'
+
 jobs:
-  forge:
+  baseline:
+    name: Baseline regression (not release certification)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
@@ -20,12 +33,90 @@ jobs:
             echo -n "$c "
             forge inspect "$c" bytecode | tr -d '\n' | sha256sum | awk '{print $1}'
           done
-      - name: Resolve fork block
-        run: |
-          BN=$(cast block-number --rpc-url https://ethereum-rpc.publicnode.com)
-          echo "FORK_BLOCK_NUMBER=$((BN - 10))" >> "$GITHUB_ENV"
-      - name: Test
-        run: forge test -vvv
+      - name: Resolve public regression fork block
         env:
           FORK_RPC_URL: https://ethereum-rpc.publicnode.com
-          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(cast chain-id --rpc-url "$FORK_RPC_URL")" == 1 ]]
+          BN=$(cast block-number --rpc-url "$FORK_RPC_URL")
+          [[ "$BN" =~ ^[0-9]+$ ]] && (( BN > 10 ))
+          echo "FORK_BLOCK_NUMBER=$((BN - 10))" >> "$GITHUB_ENV"
+      - name: Run baseline regression tests
+        run: forge test --no-match-contract "$AUTHENTICATED_FORK_CONTRACTS" -vvv
+        env:
+          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
+      - name: Report baseline scope
+        if: always()
+        run: |
+          echo "Baseline regression only; public RPC is not authenticated release evidence. The three authenticated suites are required in the separate authenticated-forks job. Financial HOLD remains." >> "$GITHUB_STEP_SUMMARY"
+
+  authenticated-forks:
+    name: Authenticated Mainnet fork tests (HOLD if blocked)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC }}
+      FORK_BLOCK_NUMBER: "26706000"
+      LIVE_READINESS_BLOCK: "26706000"
+      LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR || '0x0000000000000000000000000000000000000000' }}
+      LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE || '0x0000000000000000000000000000000000000000' }}
+    steps:
+      - name: Require repository-scoped authenticated RPC
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${MAINNET_RPC_URL:-}" ]]; then
+            echo "::error::BLOCKED: configure MAINNET_RPC_URL (authenticated Ethereum Mainnet archive HTTPS URL) in repository Actions secrets, then rerun. No public RPC fallback."
+            echo "Authenticated fork tests: NOT RUN — credential unavailable. Financial HOLD remains." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Validate chain ID and pinned archive state without printing the credential
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null) || [[ "$chain" != 1 ]]; then
+            echo "::error::BLOCKED: authenticated RPC must serve Ethereum chain ID 1."
+            echo "Authenticated fork tests: NOT RUN — chain validation failed." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if ! cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1 || ! cast call 0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529 'lockCount()(uint256)' --block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1; then
+            echo "::error::BLOCKED: authenticated RPC cannot serve the pinned historical contract state."
+            echo "Authenticated fork tests: NOT RUN — archive validation failed." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Chain ID 1 and archive state at block $FORK_BLOCK_NUMBER verified."
+      - name: Run all three authenticated fork suites
+        run: forge test --match-contract "$AUTHENTICATED_FORK_CONTRACTS" --use 0.8.26 -vvv
+      - name: Preserve release HOLD
+        if: always()
+        run: |
+          echo "Historical fork tests only; no deployment, live funding certification, signing, or broadcast. Fresh-readiness and the dedicated release gates remain required. Financial HOLD remains regardless of this result." >> "$GITHUB_STEP_SUMMARY"
+
+  # Preserve the original "forge" required-check identity. A green baseline
+  # alone cannot satisfy the existing aggregate check.
+  forge:
+    needs: [baseline, authenticated-forks]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require both test jobs to pass
+        shell: bash
+        env:
+          BASELINE_RESULT: ${{ needs.baseline.result }}
+          AUTHENTICATED_RESULT: ${{ needs['authenticated-forks'].result }}
+        run: |
+          set -euo pipefail
+          printf 'Baseline: %s\nAuthenticated forks: %s\nFinancial HOLD remains.\n' "$BASELINE_RESULT" "$AUTHENTICATED_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$BASELINE_RESULT" != success || "$AUTHENTICATED_RESULT" != success ]]; then
+            echo "::error::Forge gate blocked: both regression and authenticated fork jobs must pass."
+            exit 1
+          fi
