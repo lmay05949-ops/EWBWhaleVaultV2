@@ -87,8 +87,13 @@ Record the receipt's `contractAddress` as `W`.
 ## 6. Provider wallet — WETH approval and funding consent
 
 6a. `to WETH 0xC02a…6Cc2`, `approve(address,uint256)` selector `0x095ea7b3`,
-spender `W`, amount about `15e18` (15 WETH; the HF ≥ 2.0 check is exact, so use
-more than the 14.97 minimum). Example data layout:
+spender `W`, **over-collateralised amount: 20 WETH (`20e18`)** — not the bare
+minimum. At the block 26,723,411 Aave prices (WETH $1,604.67, USDC $0.99976,
+liquidation threshold 84%) the 10,000 USDC draw needs 14.8341 WETH for exactly
+HF 2.0; 15 WETH gives only HF 2.022, 16 → 2.157, 18 → 2.427, **20 → 2.697**.
+With 20 WETH the ETH price can fall about 26% before the wrapper's HF ≥ 2.0
+check at draw would fail (Aave liquidation is at HF 1.0). Recompute live on the
+day: `WETH = HF × 10,000 × USDC price / 0.84 / WETH price`. Example data layout:
 `0x095ea7b3` + 32-byte `W` + 32-byte amount.
 
 6b. Compute the EIP-712 digest (read-only):
@@ -97,8 +102,9 @@ where `expiry` ≤ lock expiry and `expiry ≥ bindTime + 730 days`, and
 `deadline` is between now and `expiry`.
 
 6c. `to W`, `authorizeFunding(bytes32 digest, uint256 amount)` selector
-`0x04e70660`: `digest` (32 bytes) followed by `amount` (15e18). Caller must be
-`wethProvider`. This is the lender's on-chain consent.
+`0x04e70660`: `digest` (32 bytes) followed by `amount` (20e18). Caller must be
+`wethProvider`. This is the lender's on-chain consent; `amount` is the exact
+WETH the wrapper pulls and supplies in step 8.
 
 ## 7. USDC delegation — Ballet
 
@@ -116,13 +122,14 @@ delegatee = `W`, amount = `10000000000` (exactly 10,000 USDC):
 bytes32 termsHash, uint256 lockId, uint256 expiry, uint256 deadline))`,
 selector `0xc0f7bc13`, data = selector + six 32-byte words in that order, with
 `lockId = 1` and the exact same `expiry`/`deadline`/hashes used in step 6.
-Effect atomically: binds the deed, pulls 15 WETH from the provider, approves the
+Effect atomically: binds the deed, pulls 20 WETH from the provider, approves the
 Pool, `supply(WETH, amount, Ballet, 0)`, checks oracle + lock + delegation +
 HF ≥ 2.0, `borrow(USDC, 10000000000, 2, 0, Ballet)`, transfers 10,000 USDC to
 Ballet. Any failure reverts the whole transaction.
 
 After it mines: Ballet holds 10,000 USDC; its Aave account carries 10,000 USDC
-variable debt and ~15 aWETH; `cumulativeDrawn` = 10,000, `remainingFacility` = 0.
+variable debt and ~20 aWETH (HF ≈ 2.70 at the prices above); `cumulativeDrawn` =
+10,000, `remainingFacility` = 0.
 
 ## 9. Repay (later, Ballet)
 
