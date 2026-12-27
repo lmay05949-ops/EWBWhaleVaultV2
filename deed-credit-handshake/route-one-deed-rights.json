@@ -1,0 +1,31 @@
+{
+  "status": "PROPOSED — not deployed, not locked, not signed",
+  "vault": {
+    "address": null,
+    "source": "exact verified EWBWhaleVault of 0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529 (Sourcify 51382923)",
+    "note": "The vault bytecode does not contain the deed; the deed rights are connected on-chain after deployment by lockMintingRights (below) and by the wrapper's deed hashes."
+  },
+  "lock": {
+    "function": "lockMintingRights(uint256[],string,uint256)",
+    "tokenIds": [761, 871],
+    "tiers": [0, 0],
+    "tierFunction": "setTokenTiers(uint256[],uint8[])",
+    "faceETH": "630",
+    "termDays": 730,
+    "purpose": "EWB Deed Security Pledge",
+    "expiresAt": null,
+    "lockId": null
+  },
+  "wrapper": {
+    "contract": "EWBRouteOneFundingWrapper",
+    "address": null,
+    "deedHash": null,
+    "evidenceHash": null,
+    "termsHash": null,
+    "note": "Deed hashes are recorded only when provider authorizeFunding(digest, amount) and Ballet bindAndDrawAsBallet(...) run on the deployed wrapper."
+  },
+  "rights": [
+    { "tokenId": 761, "minted": false },
+    { "tokenId": 871, "minted": false }
+  ]
+}

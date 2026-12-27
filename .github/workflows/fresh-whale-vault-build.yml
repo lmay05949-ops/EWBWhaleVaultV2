@@ -64,6 +64,11 @@ jobs:
           echo "runtime keccak: $codehash"
           echo "V1 runtime keccak: 0x707a799d742699c8cc9de97dbeef46d02638919c3407b73f2a880c961fbf0e27"
           echo "0x0000000000000000000000005a82a37899219f58cbd21d7f1873554eb5a21bee" > constructor-args.hex
+          mkdir -p deed-rights
+          cp deed-credit-handshake/contracts/EWBRouteOneFundingWrapper.sol deed-rights/
+          cp deed-credit-handshake/contracts/EWBDeedCreditHandshake.sol deed-rights/
+          cp deed-credit-handshake/contracts/EWBTwoRightDeedBinding.sol deed-rights/
+          cp deed-credit-handshake/route-one-deed-rights.json deed-rights/
           ls -l
       - uses: actions/upload-artifact@v4
         with:
@@ -74,4 +79,8 @@ jobs:
             ${{ runner.temp }}/whale-vault/constructor-args.hex
             ${{ runner.temp }}/whale-vault/standard-json-input.json
             ${{ runner.temp }}/whale-vault/sha256.txt
+            ${{ runner.temp }}/whale-vault/deed-rights/EWBRouteOneFundingWrapper.sol
+            ${{ runner.temp }}/whale-vault/deed-rights/EWBDeedCreditHandshake.sol
+            ${{ runner.temp }}/whale-vault/deed-rights/EWBTwoRightDeedBinding.sol
+            ${{ runner.temp }}/whale-vault/deed-rights/route-one-deed-rights.json
           if-no-files-found: error
