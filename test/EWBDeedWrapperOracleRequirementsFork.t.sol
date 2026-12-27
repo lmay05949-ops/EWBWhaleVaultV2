@@ -45,7 +45,7 @@ interface IAaveAddressesProviderFork {
 contract EWBDeedWrapperOracleRequirementsFork {
     VmOracleFork private constant vm = VmOracleFork(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
 
-    address constant ORACLE = 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe;
+    address constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
     address constant CHAINLINK_ETH_USD = 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419;
     address constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;

@@ -270,7 +270,7 @@ Wrapper undeployed, deed unsigned, nothing signed or sent. HOLD stands.
 The wrapper is now oracle-backed: `_security()` calls `_oracle()` on every bind,
 accept, readiness check and draw (commit after `f882e80`).
 
-- Oracle: `EWBGorillaOracle 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe` (verified
+- Oracle: `EWBGorillaOracle 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe` (verified
   Sourcify 43136215; owner is Ballet; `ETH_USD_FEED` is Chainlink ETH/USD
   `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`; `chainlinkMaxAge` 3,600 s;
   `manualFloorMaxAge` 604,800 s; `MAX_MANUAL_FLOOR_NO_TWAP` 50 ETH; deviation
