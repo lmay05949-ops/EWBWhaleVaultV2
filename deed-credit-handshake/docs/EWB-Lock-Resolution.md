@@ -112,3 +112,41 @@ Without using the clone, only two routes remain:
 
 Deploying the verified source (route 1) is the only route that keeps an on-chain
 lock over 761/871 on a verified, non-clone vault. Nothing signed or sent; HOLD.
+
+## Oracle restriction checked against the verified source (block 26,721,727)
+
+The concern that a 50 ETH manual-floor cap would make `setManualFloor(315e18)`
+revert is not the current behaviour. Verified EWBGorillaOracle source
+(Sourcify 43136215), `setManualFloor`:
+
+```
+if (ewbPool != address(0)) {
+    try this.getTWAPFloorExternal() ... catch {
+        require(_floorETH <= MAX_MANUAL_FLOOR_NO_TWAP, "Floor exceeds no-TWAP cap: max 50 ETH when TWAP unavailable");
+    }
+}
+```
+
+- `MAX_MANUAL_FLOOR_NO_TWAP` (50 ETH) is enforced **only inside the
+  `ewbPool != address(0)` branch**, and only in the catch when the TWAP read
+  reverts. While `ewbPool() == address(0)` the check is skipped entirely.
+- Read at block 26,721,727: `ewbPool()` = zero, `pendingPool()` = `0x86cafd03…897f`
+  (queued at 1796644355, the 48 h `POOL_TIMELOCK` has elapsed), `useManualFloor()`
+  = true, `manualFloorETH()` = 4.29 ETH, `manualFloorSetAt()` = 1796540843
+  (stale), `manualFloorMaxAge()` = 604800 s.
+- `eth_call` `setManualFloor(315000000000000000000)` from Ballet at that block
+  returns success (`0x`), as do 4.29 ETH and 50 ETH. So with the pool unset the
+  315 ETH floor can be set, it is fresh for 604,800 s, and WhaleVault's ±5%
+  MEV check against the 315 ETH tier floor sees 0% deviation.
+- Ordering caution: `executePool()` is now callable (simulated success from
+  Ballet). Once `ewbPool` is set, `setManualFloor` cross-checks the TWAP and
+  rejects a >5% deviation, and falls into the 50 ETH catch when `observe()`
+  reverts. So either set the 315 ETH manual floor **before** calling
+  `executePool()`, or leave the pool unset until the lock is created and the
+  draw is done.
+- A fresh EWBWhaleVault deployment still needs separate transactions — deploy
+  (constructor `(address _oracle)`), `setTokenTiers([761,871],[0,0])`,
+  `lockMintingRights([761,871], purpose, expiry)` — three Ballet signatures,
+  plus `setManualFloor(315e18)` on the oracle, unless an atomic initializer is
+  added to the new vault. The "one Ballet signature" applies only to the final
+  `bindAndDrawAsBallet` drawdown after all setup exists.
