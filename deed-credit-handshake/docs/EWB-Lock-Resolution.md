@@ -75,3 +75,40 @@ All calls from Ballet `0xc82A…46cf`, simulated with `eth_call` at block 26,721
 If the clone is not acceptable as the security vault, the alternative is a new
 vault deployment with tiers unlocked — which contradicts "retain the deployed
 vaults / no replacement vaults" and is a separate owner decision.
+
+## Owner decision (27 Dec 2026): no clones — the security is the unminted rights
+
+The owner has ruled out the V2 clone `0x7B9f…9A08`. The security is the minting
+rights 761 and 871, which are unminted (not in circulation; `ownerOf` reverts
+"nonexistent token" on the NFT), secured on the verified Whale vault.
+
+That makes the Whale V1 tier lock the whole blocker, because V1 has no path left:
+
+- V1 `tiersLocked() = true`, `setTokenTiers` reverts, `lockMintingRights`
+  reverts `TierNotAssigned(761)`, and the only tiered token is token 1
+  (tier 8 → Standard floor 1 ETH). No V1 call can produce a 630 ETH lock over
+  761/871.
+
+Without using the clone, only two routes remain:
+
+1. **Fresh deployment of the verified EWBWhaleVault source** (not a clone of the
+   unverified WETH-pair vault; the Sourcify 51382923 source, constructor
+   `(address _oracle)`): tiers start unlocked, so Ballet can
+   `setTokenTiers([761, 871], [0, 0])`, refresh the oracle floor
+   (`setManualFloor(315e18)`; `ewbPool` zero so no 50 ETH cap, 0% deviation on
+   the 315 ETH tier floor) and `lockMintingRights([761, 871], purpose, expiry ≥
+   now + 730 days)` → face 630 ETH. The wrapper's `WHALE` must point at the new
+   address (same code change as the clone route). Cost: one vault deployment
+   signed by Ballet; V1 stays untouched. This is a new deployment even though it
+   is the verified source — it conflicts with "no replacement vaults" only in
+   the sense that a new address must exist.
+2. **No vault lock at all — deed-only security.** Amend the wrapper to make the
+   Whale lock check optional (e.g. accept `lockId == 0` and verify only that
+   761/871 are unminted on the NFT and that the deed/evidence hashes commit the
+   grantor's covenant), so the 761/871 security is contractual (deed) with no
+   on-chain lock. No vault deployment, but nothing on chain then prevents
+   minting, transfer or a competing pledge of the same rights; the wrapper's
+   lock check would no longer be a chain guarantee.
+
+Deploying the verified source (route 1) is the only route that keeps an on-chain
+lock over 761/871 on a verified, non-clone vault. Nothing signed or sent; HOLD.
