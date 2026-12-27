@@ -1,0 +1,77 @@
+# Sorting out the 761 / 871 security lock (HOLD)
+
+Status: **HOLD / NO-GO.** Read-only analysis; nothing signed, deployed or sent.
+Reads at block 26,721,688 (Ethereum Mainnet) plus verified sources (Whale V1
+Sourcify 51382923, EWBGorillaOracle Sourcify 43136215). No contract modified.
+
+## The problem
+
+The wrapper `EWBDeedCreditHandshake` hardcodes `WHALE = 0x7048…07529` (Whale V1),
+requires a lock over exactly rights 761 and 871 (both unminted, tier Epic = 0,
+locked, `tokenIdToLockId` = that lock, active, expiry ≥ 730 days, face 630 ETH).
+
+Whale V1 cannot produce that lock any more:
+
+- `tiersLocked()` on V1 is **true**; verified source `setTokenTiers` requires
+  `!tiersLocked`, so tiers can never be assigned again on V1. Only token 1 has a
+  tier (8); 761 and 871 are unassigned.
+- `lockMintingRights` calls `_getTierFloorWei(tokenId)` first, which reverts
+  `TierNotAssigned(761)` (selector `0x7acb76dc`). V1 `lockCount` is 0.
+- `lockMintingRights` also calls the oracle without try/catch: the floor is
+  currently stale (`manualFloorETH` 4.29 ETH set at 1796540843, `manualFloorMaxAge`
+  604,800 s), so it reverts "Manual floor price is stale — owner must update";
+  and it enforces a ±5% deviation between the batch average tier floor (315 ETH)
+  and the oracle floor.
+
+## The available existing vault: the V2 clone 0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08
+
+Read at block 26,721,688:
+
+| Read | Value |
+| --- | --- |
+| `owner()` | `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` (Ballet) |
+| `paused()` | false |
+| `oracle()` | `0x5a82a37899219f58cBd21D7F1873554eb5A21bEe` (EWBGorillaOracle) |
+| `creditBridge()` | `0x4e66693a6331788036e25b39d71e2ae82be64d58` |
+| `tiersLocked()` | **false** |
+| `lockCount()` / `totalLockedFaceETH()` | 2 / 630 ETH |
+| `tokenTiers(761)`, `tokenTiers(871)` | unassigned (0, false) |
+| `isMintingRightLocked(761/871)` | false |
+| Lock 1 | ids [636, 640], face 630 ETH, active **false**, expires 1823701916, "WhaleVault Protocol Collateral Lock" |
+| Lock 2 | ids [636, 640], face 630 ETH, active **true**, expires 0 (no expiry), "EWB-V2-Epic-Collateral" |
+
+Existing locks 1 and 2 (636/640) are left untouched; a new lock would be
+**lock ID 3**. The clone is not a proxy and has no verified source code (audit
+caveat); its live views answer the same ABI the wrapper calls.
+
+## Resolution: use the clone for the security lock
+
+All calls from Ballet `0xc82A…46cf`, simulated with `eth_call` at block 26,721,688:
+
+1. **Refresh the oracle floor at 315 ETH** — `EWBGorillaOracle.setManualFloor(315000000000000000000)`
+   (315e18). Simulation succeeds. Verified source: with `ewbPool == 0` the
+   `MAX_MANUAL_FLOOR_NO_TWAP` 50 ETH cap is inside the `ewbPool != 0` branch, so
+   it does not apply; `getFloorPriceETH()` then returns 315 ETH for
+   `manualFloorMaxAge` (604,800 s) and the WhaleVault ±5% check sees 0% deviation
+   against the 315 ETH tier floor. (Do not call `executePool()` before this: the
+   queued pool `0x86cafd03d427681ce9b6854392bdb13d7290897f` is execute-able —
+   queued 1796644355, 48 h timelock passed — but enabling a pool adds a TWAP
+   cross-check to `setManualFloor`.)
+2. **Assign Epic tier on the clone** — `setTokenTiers([761, 871], [0, 0])`.
+   Simulation from Ballet returns success (`0x`); `tiersLocked` is false.
+3. **Lock the rights on the clone** — `lockMintingRights([761, 871], "EWB 730-day security pledge", expiresAt)`
+   with `expiresAt ≥ block.timestamp + 730 days`. Once step 2 is mined, the tier
+   check passes and the face is 2 × 315 ETH = 630 ETH; the fresh 315 ETH oracle
+   floor passes the deviation check. Expected `lockId` = 3.
+4. **Point the wrapper at the clone** — change `WHALE` (now a constant) in
+   `EWBDeedCreditHandshake` from `0x7048…07529` to `0x7B9f…9A08` (or make it a
+   constructor argument), then recompile (0.8.19, paris, optimizer 200, viaIR),
+   refresh the Etherscan package and deploy. The wrapper's `_security` checks
+   (`owner() == Ballet`, not paused, `tokenTiers` tier 0 assigned,
+   `isMintingRightLocked`, `tokenIdToLockId == lockId`, `getLock` ids 761/871,
+   face 630 ETH, active, lock expiry ≥ expiry) are satisfied by the clone after
+   steps 2–3. The clone's source being unverified is the standing residual risk.
+
+If the clone is not acceptable as the security vault, the alternative is a new
+vault deployment with tiers unlocked — which contradicts "retain the deployed
+vaults / no replacement vaults" and is a separate owner decision.
