@@ -22,3 +22,7 @@ Nothing is deployed, signed or broadcast. Financial HOLD.
 
 Source of record (private repository): `lmay05949-ops/EWB-Lock-Adapter`,
 branch `feat/deed-credit-handshake`.
+
+Process (do not skip): `docs/EWB-RouteOne-Loop-Checklist.md` — the full Route One
+drawdown loop with every step, the fixed addresses, the 20 WETH over-collateral
+choice and the facts that must never be forgotten. Start there each time.
