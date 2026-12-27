@@ -13,6 +13,8 @@
     "faceETH": "630",
     "termDays": 730,
     "purpose": "EWB Deed Security Pledge",
+    "purposeWithDeedTemplate": "EWB Deed Security Pledge | deed=0x<keccak256 of signed deed> | evidence=0x<keccak256 of evidence>",
+    "etherscanNote": "Whatever is passed as purpose is stored in the vault's lock and appears on Etherscan in the lockMintingRights tx input, the MintingRightsLocked event and getLock(lockId).purpose (Read Contract). The wrapper separately stores deedHash, evidenceHash and termsHash visible on Etherscan Read Contract and in the DeedBound/Settled events. Full deed text is not stored on chain unless put in purpose or a registry; its keccak256 hash is the on-chain deed commitment.",
     "expiresAt": null,
     "lockId": null
   },

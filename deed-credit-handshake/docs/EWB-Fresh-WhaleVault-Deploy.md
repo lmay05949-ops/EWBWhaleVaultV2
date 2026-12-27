@@ -45,9 +45,16 @@ no code yet.
    address from the receipt, paste `standard-json-input.json`, constructor arg
    above.
 5. Then the sequence on the new vault (all Ballet): `setTokenTiers([761,871],[0,0])`,
-   `lockMintingRights([761,871], "EWB 730-day security pledge", expiry ≥ now + 730d)`
-   → lock ID 1, face 630 ETH. Oracle `setManualFloor(315000000000000000000)`
-   first and keep `ewbPool` unset.
+   `lockMintingRights([761,871], purpose, expiry ≥ now + 730d)` → lock ID 1, face
+   630 ETH. Put the deed commitment in the `purpose` string so Etherscan shows it
+   — e.g. `EWB Deed Security Pledge | deed=0x<keccak256 of signed deed> | evidence=0x<keccak256 of evidence>`;
+   it appears in the transaction input, the `MintingRightsLocked` event and
+   `getLock(1).purpose` on Read Contract. The wrapper holds the same deedHash,
+   evidenceHash and termsHash in state after `authorizeFunding` +
+   `bindAndDrawAsBallet` (visible on Etherscan Read Contract and the `DeedBound`
+   event). Full deed text is not on Etherscan unless stored in the string or a
+   registry; the keccak256 hash is the on-chain deed commitment. Oracle
+   `setManualFloor(315000000000000000000)` first and keep `ewbPool` unset.
 
 No private key, seed or signature is stored in the repository. Nothing has been
 signed or broadcast.
