@@ -1,0 +1,62 @@
+{
+  "status": "COMPILED_SOURCE_ONLY_NOT_SIGNABLE",
+  "contract": "contracts/EWBDeedCreditHandshake.sol:EWBDeedCreditHandshake",
+  "chainId": 1,
+  "compiler": "v0.8.19+commit.7dd6d404",
+  "evmVersion": "paris",
+  "optimizer": {
+    "enabled": true,
+    "runs": 200
+  },
+  "viaIR": true,
+  "creationBytes": 16603,
+  "runtimeTemplateBytes": 15108,
+  "sourceInputSHA256": "fba1c41a2605f656d3b4ffa2d1b9333c71c12c3d97eb62c3c326b50ebdc49366",
+  "files": {
+    "EWBDeedCreditHandshake.abi.json": {
+      "sha256": "d3f80889fc67ed2deddca770d75bc65673dc6cef0275633e5afe503a5a38fe70",
+      "bytes": 17688
+    },
+    "EWBDeedCreditHandshake.creation.hex": {
+      "sha256": "e531dcd518a5d91d2e35ceebc632163ff3307a823fb396c170fd16c10f994992",
+      "bytes": 33209
+    },
+    "EWBDeedCreditHandshake.runtime-template.hex": {
+      "sha256": "f6781bf13a7c8d59e7a573aa95377e46b29b535d48289d0b06e3f0d72ed9d0c1",
+      "bytes": 30219
+    },
+    "EWBDeedCreditHandshake.selectors.json": {
+      "sha256": "0141391c0f7db2794f31fc75230f1d72f24ea0e6d98bbc6cbbdadc4b3c3f1b3a",
+      "bytes": 1558
+    }
+  },
+  "ownerNamedDebtAccount": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "authorizationStatus": "BALLET_SELECTED_NOT_LIVE_FUNDED_OR_DELEGATED",
+  "constructorArguments": {
+    "provider_": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "whaleHash_": "0x707a799d742699c8cc9de97dbeef46d02638919c3407b73f2a880c961fbf0e27",
+    "nftHash_": "0xacb480097f75fa7290e6eef4227fa551055523d36b968ae5a62a5b844e02fae0"
+  },
+  "constructorCodeHashesReadAtBlock": 26721334,
+  "deployedAddress": null,
+  "deploymentTransaction": null,
+  "encodedConstructorArguments": "0x000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf707a799d742699c8cc9de97dbeef46d02638919c3407b73f2a880c961fbf0e27acb480097f75fa7290e6eef4227fa551055523d36b968ae5a62a5b844e02fae0",
+  "initialDrawUsdc": "10000",
+  "amountBaseUnits": "10000000000",
+  "beneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "deedHash": null,
+  "evidenceHash": null,
+  "termsHash": null,
+  "lockId": null,
+  "providerSignature": null,
+  "verificationPage": "https://etherscan.io/verifyContract",
+  "warning": "Creation hex is compiler output without constructor arguments. Runtime hex is a template before immutables are filled. Neither is a transaction. Do not deploy or sign until all prerequisites and real simulation are verified. Etherscan verification requires deployed address and actual constructor args.",
+  "facilityCapUsdc": "500000",
+  "facilityCapBaseUnits": "500000000000",
+  "wrapperLtvGate": false,
+  "bookCoverageGate": false,
+  "minimumHealthFactor": "2.0",
+  "initialEntrypoint": "bindAndDrawAsBallet((bytes32,bytes32,bytes32,uint256,uint256,uint256))",
+  "initialSelector": "0xc0f7bc13",
+  "delegationPolicy": "Exact tranche amount for Ballet mode"
+}
