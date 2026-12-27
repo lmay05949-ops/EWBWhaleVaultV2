@@ -1,0 +1,87 @@
+name: Fresh WhaleVault build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/fresh-whale-vault-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Fetch the verified WhaleV1 sources, compile, and package
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/whale-vault"
+          node - <<'NODE'
+          const fs = require('fs');
+          const path = require('path');
+          const dir = process.env.RUNNER_TEMP + '/whale-vault';
+          (async () => {
+            const r = await fetch('https://sourcify.dev/server/v2/contract/1/0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529?fields=sources,metadata');
+            if (!r.ok) throw new Error('Sourcify ' + r.status);
+            const j = await r.json();
+            for (const [name, file] of Object.entries(j.sources)) {
+              const out = path.join(dir, name);
+              fs.mkdirSync(path.dirname(out), { recursive: true });
+              fs.writeFileSync(out, file.content);
+            }
+            const s = j.metadata.settings;
+            const standard = {
+              language: 'Solidity',
+              sources: Object.fromEntries(Object.entries(j.sources).map(([k, v]) => [k, { content: v.content }])),
+              settings: {
+                optimizer: s.optimizer,
+                evmVersion: s.evmVersion,
+                viaIR: s.viaIR,
+                metadata: s.metadata || { bytecodeHash: 'ipfs' },
+                remappings: s.remappings || [],
+                outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object'] } }
+              }
+            };
+            fs.writeFileSync(path.join(dir, 'standard-json-input.json'), JSON.stringify(standard, null, 2));
+            fs.writeFileSync(path.join(dir, 'foundry.toml'), `[profile.default]
+src = "."
+out = "out"
+libs = []
+solc_version = "0.8.19"
+evm_version = "paris"
+optimizer = true
+optimizer_runs = 200
+via_ir = true
+bytecode_hash = "ipfs"
+`);
+          })().catch(e => { console.error(e); process.exit(1); });
+          NODE
+          cd "$RUNNER_TEMP/whale-vault"
+          forge build --force
+          forge inspect contracts/EWBWhaleVault.sol:EWBWhaleVault bytecode | tr -d '\n' > creation.hex
+          forge inspect contracts/EWBWhaleVault.sol:EWBWhaleVault deployedBytecode | tr -d '\n' > runtime.hex
+          codehash=$(cast keccak "$(cat runtime.hex)")
+          sha256sum creation.hex runtime.hex standard-json-input.json | tee sha256.txt
+          echo "runtime keccak: $codehash"
+          echo "V1 runtime keccak: 0x707a799d742699c8cc9de97dbeef46d02638919c3407b73f2a880c961fbf0e27"
+          echo "0x0000000000000000000000005a82a37899219f58cbd21d7f1873554eb5a21bee" > constructor-args.hex
+          ls -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fresh-whale-vault-build
+          path: |
+            ${{ runner.temp }}/whale-vault/creation.hex
+            ${{ runner.temp }}/whale-vault/runtime.hex
+            ${{ runner.temp }}/whale-vault/constructor-args.hex
+            ${{ runner.temp }}/whale-vault/standard-json-input.json
+            ${{ runner.temp }}/whale-vault/sha256.txt
+          if-no-files-found: error
