@@ -266,20 +266,14 @@ contract EWBRoundLoopTest {
                 uint256 loanIdRead,
                 address borrower,
                 uint256 principal,
-                ,
-                ,
-                uint256 floorRead,
-                uint256 ethRead,
-                uint256 maxCreditRead,
-                uint256 facilityBefore,
                 uint256 openedAt,
-                ,
-                ,
-                ,
                 uint8 state
             ) = bridge.getRound(1);
+            (uint256 faceRead, , uint256 floorRead, uint256 ethRead, uint256 maxCreditRead, uint256 facilityBefore) =
+                bridge.getRoundValuation(1);
             require(lockId == 1 && loanIdRead == 1 && borrower == BORROWER, "round identity");
             require(principal == 100_000 * ONE_USDC, "round principal");
+            require(faceRead == FACE_ETH, "round face");
             require(floorRead == FLOOR && ethRead == ETH_USD, "round valuation");
             require(maxCreditRead == MAX_PRINCIPAL, "round credit limit");
             require(facilityBefore == FACILITY, "round facility balance");
@@ -324,23 +318,10 @@ contract EWBRoundLoopTest {
         require(steps[6], "step 7 reconciled");
         require(steps[7], "step 8 next round permitted");
         {
-            (
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                uint256 openedAt,
-                uint256 reconciledAt,
-                uint256 facilityAtReconcile,
-                uint256 totalOutstandingAtReconcile,
-                uint8 state
-            ) = bridge.getRound(1);
+            (uint256 lockedId, , , , uint256 openedAt, uint8 state) = bridge.getRound(1);
+            (uint256 reconciledAt, uint256 facilityAtReconcile, uint256 totalOutstandingAtReconcile) =
+                bridge.getRoundReconciliation(1);
+            require(lockedId == 1, "round lock");
             require(openedAt == now && reconciledAt == now, "reconcile time");
             require(facilityAtReconcile == facilityBeforeReconcile + 100_000 * ONE_USDC, "facility at reconcile");
             require(totalOutstandingAtReconcile == 0, "total outstanding at reconcile");
@@ -408,27 +389,12 @@ contract EWBRoundLoopTest {
         bridge.reconcileRound(1);
         require(_roundState(1) == 2, "written-off round reconciled");
         {
-            (
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                ,
-                uint256 reconciledAt,
-                uint256 facilityAtReconcile,
-                uint256 totalOutstandingAtReconcile,
-                uint8 state
-            ) = bridge.getRound(1);
+            (uint256 reconciledAt, uint256 facilityAtReconcile, uint256 totalOutstandingAtReconcile) =
+                bridge.getRoundReconciliation(1);
             require(reconciledAt == block.timestamp, "reconcile timestamp");
             require(facilityAtReconcile == facilityBefore, "facility unchanged by write-off");
             require(totalOutstandingAtReconcile == 0, "total outstanding zero");
-            require(state == 2, "reconciled");
+            require(_roundState(1) == 2, "reconciled");
         }
         require(bridge.nextRoundAllowed(1), "next round after write-off");
         uint256 nextLoan = bridge.finance(1, BORROWER, 1_000 * ONE_USDC);

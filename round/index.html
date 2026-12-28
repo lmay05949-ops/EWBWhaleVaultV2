@@ -123,6 +123,7 @@
     usdcDecimals: '0x7bf42165', paused: '0x5c975abb', loanCount: '0xce63094d',
     totalOutstandingUsdc: '0xf0f58184', outstandingByLock: '0xb4091fd8', canUnlock: '0xd94a7af5',
     roundCount: '0x127f0b3f', roundState: '0x45134a0d', getRound: '0x8f1327c0',
+    getRoundValuation: '0x9127a963', getRoundReconciliation: '0xcb90c5f1',
     roundProgress: '0x6798623d', verifyLock: '0x4726ecd9', facilityUsdc: '0x39142b9c',
     nextRoundAllowed: '0xbec28a84', roundsByLock: '0x89758f7b', lastRoundByLock: '0x2fbd2f1f'
   };
@@ -278,14 +279,28 @@
 
   function decodeRound(raw) {
     var w = words(raw);
-    if (w.length < 15) return null;
+    if (w.length < 6) return null;
     return {
       lockId: BigInt('0x' + w[0]), loanId: BigInt('0x' + w[1]), borrower: '0x' + w[2].slice(24),
-      principalUsdc: BigInt('0x' + w[3]), faceValueETH: BigInt('0x' + w[4]), faceValueUSD: BigInt('0x' + w[5]),
-      floorETH: BigInt('0x' + w[6]), ethUsd: BigInt('0x' + w[7]), maxCreditUsdc: BigInt('0x' + w[8]),
-      facilityUsdcBefore: BigInt('0x' + w[9]), openedAt: BigInt('0x' + w[10]), reconciledAt: BigInt('0x' + w[11]),
-      facilityUsdcAtReconcile: BigInt('0x' + w[12]), totalOutstandingAtReconcile: BigInt('0x' + w[13]),
-      state: Number(BigInt('0x' + w[14]))
+      principalUsdc: BigInt('0x' + w[3]), openedAt: BigInt('0x' + w[4]), state: Number(BigInt('0x' + w[5]))
+    };
+  }
+
+  function decodeValuation(raw) {
+    var w = words(raw);
+    if (w.length < 6) return null;
+    return {
+      faceValueETH: BigInt('0x' + w[0]), faceValueUSD: BigInt('0x' + w[1]), floorETH: BigInt('0x' + w[2]),
+      ethUsd: BigInt('0x' + w[3]), maxCreditUsdc: BigInt('0x' + w[4]), facilityUsdcBefore: BigInt('0x' + w[5])
+    };
+  }
+
+  function decodeReconciliation(raw) {
+    var w = words(raw);
+    if (w.length < 3) return null;
+    return {
+      reconciledAt: BigInt('0x' + w[0]), facilityUsdcAtReconcile: BigInt('0x' + w[1]),
+      totalOutstandingAtReconcile: BigInt('0x' + w[2])
     };
   }
 
@@ -352,9 +367,23 @@
           for (var rid = 1; rid <= count; rid++) {
             var arg = [{ text: 'uint256', hex: pad(rid) }];
             var gr = await call('bridge.getRound(' + rid + ')', addr, 'getRound', arg);
+            var gv = await call('bridge.getRoundValuation(' + rid + ')', addr, 'getRoundValuation', arg);
+            var gc = await call('bridge.getRoundReconciliation(' + rid + ')', addr, 'getRoundReconciliation', arg);
             var pr = await call('bridge.roundProgress(' + rid + ')', addr, 'roundProgress', arg);
             var sr = await call('bridge.roundState(' + rid + ')', addr, 'roundState', arg);
             var round = gr.ok ? decodeRound(gr.raw) : null;
+            var val = gv.ok ? decodeValuation(gv.raw) : null;
+            var rec = gc.ok ? decodeReconciliation(gc.raw) : null;
+            if (round && val) {
+              round.faceValueETH = val.faceValueETH; round.faceValueUSD = val.faceValueUSD;
+              round.floorETH = val.floorETH; round.ethUsd = val.ethUsd;
+              round.maxCreditUsdc = val.maxCreditUsdc; round.facilityUsdcBefore = val.facilityUsdcBefore;
+            }
+            if (round && rec) {
+              round.reconciledAt = rec.reconciledAt;
+              round.facilityUsdcAtReconcile = rec.facilityUsdcAtReconcile;
+              round.totalOutstandingAtReconcile = rec.totalOutstandingAtReconcile;
+            }
             var steps = pr.ok ? decodeSteps(pr.raw) : null;
             var state = sr.ok ? Number(wordUint(sr.raw, 0)) : null;
             var live = { facilityUsdc: facilityUsdc, verifyLock: 'Unavailable', nextRoundAllowed: 'Unavailable', outstanding: 'Unavailable', canUnlock: 'Unavailable' };

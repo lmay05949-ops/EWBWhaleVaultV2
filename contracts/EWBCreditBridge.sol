@@ -851,7 +851,7 @@ contract EWBCreditBridge {
         steps[7] = nextRoundAllowed(round.lockId);
     }
 
-    /// @notice One round as recorded, for the read-only round page.
+    /// @notice One round: identity, principal, open time and state.
     function getRound(uint256 roundId)
         external
         view
@@ -860,16 +860,7 @@ contract EWBCreditBridge {
             uint256 loanId,
             address borrower,
             uint256 principalUsdc,
-            uint256 faceValueETH,
-            uint256 faceValueUSD,
-            uint256 floorETH,
-            uint256 ethUsd,
-            uint256 maxCreditUsdc,
-            uint256 facilityUsdcBefore,
             uint256 openedAt,
-            uint256 reconciledAt,
-            uint256 facilityUsdcAtReconcile,
-            uint256 totalOutstandingAtReconcile,
             uint8 state
         )
     {
@@ -880,17 +871,53 @@ contract EWBCreditBridge {
             round.loanId,
             round.borrower,
             round.principalUsdc,
+            round.openedAt,
+            uint8(round.state)
+        );
+    }
+
+    /// @notice One round's recorded valuation and the facility USDC balance read
+    ///         before the USDC release.
+    function getRoundValuation(uint256 roundId)
+        external
+        view
+        returns (
+            uint256 faceValueETH,
+            uint256 faceValueUSD,
+            uint256 floorETH,
+            uint256 ethUsd,
+            uint256 maxCreditUsdc,
+            uint256 facilityUsdcBefore
+        )
+    {
+        Round storage round = _rounds[roundId];
+        if (round.roundId == 0) revert RoundNotFound(roundId);
+        return (
             round.faceValueETH,
             round.faceValueUSD,
             round.floorETH,
             round.ethUsd,
             round.maxCreditUsdc,
-            round.facilityUsdcBefore,
-            round.openedAt,
+            round.facilityUsdcBefore
+        );
+    }
+
+    /// @notice One round's reconciliation record.
+    function getRoundReconciliation(uint256 roundId)
+        external
+        view
+        returns (
+            uint256 reconciledAt,
+            uint256 facilityUsdcAtReconcile,
+            uint256 totalOutstandingAtReconcile
+        )
+    {
+        Round storage round = _rounds[roundId];
+        if (round.roundId == 0) revert RoundNotFound(roundId);
+        return (
             round.reconciledAt,
             round.facilityUsdcAtReconcile,
-            round.totalOutstandingAtReconcile,
-            uint8(round.state)
+            round.totalOutstandingAtReconcile
         );
     }
 

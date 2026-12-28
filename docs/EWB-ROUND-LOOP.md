@@ -23,9 +23,14 @@ checks pass:
 
 New state: `roundCount`, `roundsByLock`, `lastRoundByLock`, private `_rounds`.
 New views: `verifyLock`, `facilityUsdc`, `nextRoundAllowed`, `roundState`,
-`roundProgress` (the eight steps as a `bool[8]`), `getRound` (the round record).
-New events: `RoundOpened`, `RoundReconciled`. New errors: `RoundNotFound`,
-`RoundAlreadyReconciled`, `RoundNotClosed`, `RoundDebtOutstanding`.
+`roundProgress` (the eight steps as a `bool[8]`), and the round record in three
+parts — `getRound` (identity, principal, opened time, state),
+`getRoundValuation` (face, floor, ETH/USD, credit limit, facility balance read
+before the release) and `getRoundReconciliation` (reconcile time, facility USDC
+and total outstanding at reconcile — split to stay inside the compiler's stack
+limit). New events: `RoundOpened`, `RoundReconciled`. New errors:
+`RoundNotFound`, `RoundAlreadyReconciled`, `RoundNotClosed`,
+`RoundDebtOutstanding`.
 
 The 315 ETH face stays a recorded valuation: the bridge moves no ETH, no NFT and
 no collateral, and nothing here treats the face as redeemable ETH.
@@ -33,11 +38,11 @@ no collateral, and nothing here treats the face as redeemable ETH.
 ## Read-only round page
 
 `round/index.html`: reads one deployed bridge at one pinned Mainnet block, shows
-the eight steps for every round (`getRound`, `roundProgress`, `roundState`) and
-the live checks (`verifyLock`, `facilityUsdc`, `nextRoundAllowed`,
-`outstandingByLock`, `canUnlock`). No wallet, no approval, no signature; every
-read is listed with its contract, selector and raw return; a failed read prints
-`Unavailable`.
+the eight steps for every round (`getRound`, `getRoundValuation`,
+`getRoundReconciliation`, `roundProgress`, `roundState`) and the live checks
+(`verifyLock`, `facilityUsdc`, `nextRoundAllowed`, `outstandingByLock`,
+`canUnlock`). No wallet, no approval, no signature; every read is listed with
+its contract, selector and raw return; a failed read prints `Unavailable`.
 
 ## Tests
 
