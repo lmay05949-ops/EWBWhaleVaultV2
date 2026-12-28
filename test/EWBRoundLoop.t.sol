@@ -520,12 +520,16 @@ contract EWBRoundLoopForkTest {
         require(floor != 0 && ethUsd != 0, "live oracle unreadable");
 
         // The live oracle's manual floor ages out in 7 days; move the fork
-        // clock inside the window so the bridge's freshness check passes.
+        // clock inside the window only when the live floor is stale, so the
+        // fork timestamp is never moved backwards past the live Chainlink
+        // feed update.
         if (IEWBGorillaOracleBridgeView(EWB_ORACLE).useManualFloor()) {
             uint256 setAt = IEWBGorillaOracleBridgeView(EWB_ORACLE).manualFloorSetAt();
             uint256 maxAge = IEWBGorillaOracleBridgeView(EWB_ORACLE).manualFloorMaxAge();
             require(setAt != 0 && maxAge > 2 hours, "live manual floor has no window");
-            vm.warp(setAt + 1 hours);
+            if (block.timestamp < setAt || block.timestamp - setAt > maxAge) {
+                vm.warp(setAt + 1 hours);
+            }
         }
 
         RoundMockUsdc usdc = new RoundMockUsdc();
