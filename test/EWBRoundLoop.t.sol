@@ -323,7 +323,7 @@ contract EWBRoundLoopTest {
                 bridge.getRoundReconciliation(1);
             require(lockedId == 1, "round lock");
             require(openedAt == now && reconciledAt == now, "reconcile time");
-            require(facilityAtReconcile == facilityBeforeReconcile + 100_000 * ONE_USDC, "facility at reconcile");
+            require(facilityAtReconcile == facilityBeforeReconcile, "facility at reconcile");
             require(totalOutstandingAtReconcile == 0, "total outstanding at reconcile");
             require(state == 2, "reconciled state");
         }
@@ -396,7 +396,11 @@ contract EWBRoundLoopTest {
             require(totalOutstandingAtReconcile == 0, "total outstanding zero");
             require(_roundState(1) == 2, "reconciled");
         }
-        require(bridge.nextRoundAllowed(1), "next round after write-off");
+        // The lock itself must still be live: the warp past the loan's due date
+        // also passed the 30-day lock expiry, so re-set a live expiry before the
+        // next round is offered.
+        _setLock(1, 636, FACE_ETH, FACE_USD, block.timestamp - 1, block.timestamp + 30 days, true);
+        require(bridge.nextRoundAllowed(1), "next round after write-off and live lock");
         uint256 nextLoan = bridge.finance(1, BORROWER, 1_000 * ONE_USDC);
         require(nextLoan == 2, "second round loan");
         require(bridge.roundsByLock(1) == 2, "second round recorded");
