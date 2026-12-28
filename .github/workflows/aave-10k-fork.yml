@@ -19,12 +19,17 @@ jobs:
           test -n "$FORK_RPC_URL"
           test "$(cast chain-id --rpc-url "$FORK_RPC_URL")" = "1"
           cast block latest --rpc-url "$FORK_RPC_URL"
-          cast block 26685509 --rpc-url "$FORK_RPC_URL"
+          BN=$(cast block-number --rpc-url "$FORK_RPC_URL")
+          BLOCK=$((BN - 10))
+          cast block "$BLOCK" --rpc-url "$FORK_RPC_URL" >/dev/null
+          echo "FORK_BLOCK_NUMBER=$BLOCK" >> "$GITHUB_ENV"
+          echo "Forking at recent block $BLOCK (head $BN)"
       - name: Run Aave fork test
         run: |
-          export FORK_BLOCK_NUMBER=26685509
+          test -n "$FORK_BLOCK_NUMBER"
           forge test \
             --fork-url "$FORK_RPC_URL" \
+            --fork-block-number "$FORK_BLOCK_NUMBER" \
             --match-contract EWBDrawdownDelegateeForkTest \
             --match-test testForkDelegateeFullBorrowForwardRepayCycle \
             -vvvv
