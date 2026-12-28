@@ -27,7 +27,53 @@ jobs:
               assert not list(pathlib.Path(tmp).rglob("*.json")), "JSON leaked"
           print("PASS: quarantine exits before JSON serialization")
           PY
+  verifier-regression:
+    needs: quarantine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enforce publication lock and execute regression suite
+        env:
+          PUBLISH_BATCH: "false"
+          FAIL_CLOSED: "true"
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test -f scripts/canonical-digest.mjs
+          test -f scripts/verify-decoded-preview.mjs
+          test -f test/verifier-regression.test.mjs
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          node --test --test-reporter=tap test/verifier-regression.test.mjs | tee "$TMP_DIR/node-test.log"
+          python3 - "$TMP_DIR/node-test.log" <<'PY'
+          import pathlib, re, sys
+          log = pathlib.Path(sys.argv[1]).read_text()
+          def count(name):
+              matches = re.findall(r"^# " + name + r" (\d+)$", log, re.M)
+              if len(matches) != 1:
+                  raise SystemExit("FAIL_CLOSED: missing or ambiguous test summary: " + name)
+              return int(matches[0])
+          if count("tests") < 13 or count("pass") != count("tests"):
+              raise SystemExit("FAIL_CLOSED: incomplete regression suite")
+          for key in ("fail", "cancelled", "skipped", "todo"):
+              if count(key) != 0:
+                  raise SystemExit("FAIL_CLOSED: nonzero " + key)
+          if re.search(r"#\s*(SKIP|TODO)\b", log, re.I):
+              raise SystemExit("FAIL_CLOSED: skipped or todo test")
+          names = ["fabricated_attestation_digests", "null_controller_with_eight_pass", "unauthorized_claim_lien_destination", "invalid_create_account_selector", "unknown_nested_property", "hex_encoded_frozen_token_ids", "negative_or_unsafe_nonce", "missing_explicit_signing_export_flags", "premature_rights_release_not_reverted", "stale_fork_block_hash", "missing_candidate_specific_evidence", "inconsistent_funding_or_drawdown_simulation"]
+          passed = re.findall(r"^ok \d+ - (.+)$", log, re.M)
+          if not any("positive baseline" in name for name in passed):
+              raise SystemExit("FAIL_CLOSED: positive baseline absent")
+          for name in names:
+              if not any(name in item for item in passed):
+                  raise SystemExit("FAIL_CLOSED: missing negative group " + name)
+          print("PASS: synthetic regression coverage only; financial HOLD")
+          PY
   fork-preflight:
+    needs: verifier-regression
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
