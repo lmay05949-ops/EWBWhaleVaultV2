@@ -40,7 +40,7 @@ jobs:
           set -euo pipefail
           forge build --force
           python3 - <<'PY'
-          import json, os, pathlib, re, subprocess
+          import hashlib, json, os, pathlib, re, subprocess
           RPC = "https://ethereum-rpc.publicnode.com"
           OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
           NFT = "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4"
@@ -92,6 +92,12 @@ jobs:
           runtime = "".join(runtime.split())
           if not creation.startswith("0x") or len(creation) < 10:
               raise SystemExit("empty creation bytecode")
+          creation_sha = hashlib.sha256(creation.encode()).hexdigest()
+          runtime_sha = hashlib.sha256(runtime.encode()).hexdigest()
+          if creation_sha != "77cbc46abd0bcb8af9a8c9b3ba6194a836dd8cbd1b991f3ed2ed79be662f2419":
+              raise SystemExit("creation bytecode does not match the certified e4cb562 artifact: " + creation_sha)
+          if runtime_sha != "fb7a7b30869efd1d498eac6ee17402930a5fd42d0dd017496fa4e609537909ce":
+              raise SystemExit("runtime bytecode does not match the certified e4cb562 artifact: " + runtime_sha)
 
           impl_addrs = ADDR.findall(must(["compute-address", "--nonce", str(nonce), OWNER]))
           if not impl_addrs:
@@ -245,7 +251,10 @@ jobs:
               "nonce": nonce,
               "implementation": impl,
               "implementationHasCode": bool(clean_token(must(["code", "--rpc-url", RPC, "--block", str(block), impl])) != "0x"),
+              "creationBytes": (len(creation) - 2) // 2,
+              "creationSha256": creation_sha,
               "runtimeBytes": (len(runtime) - 2) // 2,
+              "runtimeSha256": runtime_sha,
               "accounts": {str(k): v for k, v in accounts.items()},
               "v2TiersLocked": tiers_locked,
               "lendingAddresses": lending,
