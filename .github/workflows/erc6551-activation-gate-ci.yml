@@ -42,12 +42,24 @@ jobs:
         run: |
           set -euo pipefail
           test "$PUBLISH_BATCH" = false
-          test -f scripts/canonical-digest.mjs
-          test -f scripts/verify-decoded-preview.mjs
-          test -f test/verifier-regression.test.mjs
+          missing=0
+          for file in scripts/canonical-digest.mjs scripts/verify-decoded-preview.mjs test/verifier-regression.test.mjs; do
+            if [ ! -f "$file" ]; then
+              echo "::error::FAIL_CLOSED [preflight]: missing $file"
+              missing=1
+            fi
+          done
+          test "$missing" -eq 0
           TMP_DIR="$(mktemp -d)"
           trap 'rm -rf "$TMP_DIR"' EXIT
-          node --test --test-reporter=tap test/verifier-regression.test.mjs | tee "$TMP_DIR/node-test.log"
+          NODE_RC=0
+          node --test --test-reporter=tap test/verifier-regression.test.mjs > "$TMP_DIR/node-test.log" 2>&1 || NODE_RC=$?
+          cat "$TMP_DIR/node-test.log"
+          echo "Node test exit code: $NODE_RC"
+          if [ "$NODE_RC" -ne 0 ]; then
+            echo "::error::FAIL_CLOSED [regression]: Node test execution failed"
+            exit "$NODE_RC"
+          fi
           python3 - "$TMP_DIR/node-test.log" <<'PY'
           import pathlib, re, sys
           log = pathlib.Path(sys.argv[1]).read_text()
