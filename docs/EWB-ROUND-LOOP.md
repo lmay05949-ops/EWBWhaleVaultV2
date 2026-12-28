@@ -66,20 +66,22 @@ otherwise returns):
   ETH/USD), reads the live EWB NFT and USDC code, deploys the bridge, vault and
   USDC mocks on the fork, and runs a full round against the live valuation:
   finance (steps 1–5), part and full repayment (step 6), reconcile (step 7), then
-  a second round (step 8). It writes `round-loop-fork-result.json` with the block
-  number, chain id, values, test name and what is not covered.
+  a second round (step 8). The workflow prints the pinned fork block
+  (`FORK_BLOCK_NUMBER`) in the job log and the test writes
+  `round-loop-fork-result.json` for the run.
 
 ### Fork run record
 
 | Field | Value |
 | --- | --- |
-| Fork run | GitHub Actions run 52223267068, job 161493927168, branch `feat/round-loop` (commit `c19e210`) |
-| Block | **26,726,384** (the workflow pins the fork at latest − 10; `FORK_BLOCK_NUMBER: 26726384` in the run env) |
-| Test | `testForkRoundLoopAgainstLiveOracle` — PASS |
+| Fork run | GitHub Actions run 52223767463, job 161495521221, branch `feat/round-loop` (commit `3ff1631`) |
+| Block | **26,726,405** (the workflow pins the fork at latest − 10; `FORK_BLOCK_NUMBER: 26726405` in the run log) |
+| Test | `testForkRoundLoopAgainstLiveOracle` — PASS (1 passed, 0 failed) |
 | Unit tests | 7 of 7 PASS in `EWBRoundLoopTest`; full suite 156 passed, 0 failed, 3 skipped (159 total) |
 | Oracle read | live `EWBGorillaOracle` floor and ETH/USD on the fork, face set to the live floor |
 | USDC | mock USDC on the fork, real USDC contract checked for code only |
 | Result | PASS (fork-only simulation; nothing signed or sent) |
+| Earlier passing run | run 52223267068, job 161493927168, commit `c19e210`, block 26,726,384 |
 
 ### What is not covered
 
