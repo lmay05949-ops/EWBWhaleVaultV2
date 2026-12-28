@@ -147,12 +147,12 @@ jobs:
           def rpc_opt_args():
               return ["--rpc-url", RPC]
 
-          block = int(must(["block-number", *rpc_opt_args()]))
-          chain_id = int(must(["chain-id", *rpc_opt_args()]))
+          block = int(must(["block-number", *rpc_opt_args()]).split()[0])
+          chain_id = int(must(["chain-id", *rpc_opt_args()]).split()[0])
           if chain_id != 1:
               raise SystemExit("expected chain 1, read %d" % chain_id)
-          nonce = int(must(["nonce", *rpc_opt_args(), "--block", str(block), OWNER]))
-          gas_price = must(["gas-price", *rpc_opt_args()])
+          nonce = int(must(["nonce", *rpc_opt_args(), "--block", str(block), OWNER]).split()[0])
+          gas_price = must(["gas-price", *rpc_opt_args()]).split()[0]
 
           def run_at(args):
               return must([*args, "--rpc-url", RPC, "--block", str(block)])
@@ -180,11 +180,21 @@ jobs:
 
           def parse_uints(out):
               vals = []
-              for line in [l.strip() for l in out.splitlines() if l.strip()]:
-                  if re.fullmatch(r"\d+", line):
-                      vals.append(int(line))
-                  elif re.fullmatch(r"0x[0-9a-fA-F]+", line):
-                      vals.append(int(line, 16))
+              for raw in out.splitlines():
+                  line = raw.strip()
+                  if not line:
+                      continue
+                  if line.startswith("(") and line.endswith(")"):
+                      line = line[1:-1]
+                  for part in line.split(","):
+                      token = part.strip().strip('"').split()
+                      if not token:
+                          continue
+                      tok = token[0]
+                      if re.fullmatch(r"0x[0-9a-fA-F]+", tok):
+                          vals.append(int(tok, 16))
+                      elif re.fullmatch(r"\d+", tok):
+                          vals.append(int(tok))
               return vals
 
           def one_uint(to, sig, *args):
@@ -226,12 +236,16 @@ jobs:
               if not ok:
                   return None, err
               lines = [l.strip() for l in out.splitlines() if l.strip()]
-              if len(lines) < 3:
-                  return None, "short token() return: " + repr(out)
-              try:
-                  return {"chainId": int(lines[0]), "tokenContract": lines[1], "tokenId": int(lines[2])}, None
-              except Exception:
-                  return None, "token() parse failed: " + repr(out)
+              addrs = ADDR.findall(out)
+              nums = parse_uints(out)
+              if len(lines) >= 3:
+                  first = lines[0].strip('"').split()[0]
+                  last = lines[2].strip('"').split()[0]
+                  if len(addrs) >= 1 and re.fullmatch(r"\d+", first) and re.fullmatch(r"\d+", last):
+                      return {"chainId": int(first), "tokenContract": addrs[0], "tokenId": int(last)}, None
+              if len(addrs) >= 1 and len(nums) >= 2:
+                  return {"chainId": nums[0], "tokenContract": addrs[0], "tokenId": nums[-1]}, None
+              return None, "token() return unreadable: " + repr(out)
 
           def calldata(sig, *args):
               return must(["calldata", sig, *[str(a) for a in args]])
@@ -289,7 +303,10 @@ jobs:
           eth_raw = must(["rpc", *rpc_opt_args(), "eth_getBalance", OWNER, hex(block)])
           if eth_raw.startswith('"'):
               eth_raw = json.loads(eth_raw)
-          owner_eth = int(eth_raw, 16)
+          eth_tok = eth_raw.strip().strip('"').split()[0]
+          if not re.fullmatch(r"0x[0-9a-fA-F]+", eth_tok):
+              raise RuntimeError("unexpected eth_getBalance output: " + repr(eth_raw))
+          owner_eth = int(eth_tok, 16)
           owner_weth = one_uint(WETH, "balanceOf(address)(uint256)", OWNER)
           owner_usdc = one_uint(USDC, "balanceOf(address)(uint256)", OWNER)
           old_code = code_at(OLD_IMPL)
