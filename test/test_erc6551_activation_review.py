@@ -92,7 +92,7 @@ class ReviewGateTests(unittest.TestCase):
         self.assertEqual(s["recipient"],m.OWNER)
         self.assertEqual(s["settlementAccountId"],"5919")
         self.assertEqual(s["facilityValueUsdc"],"500000000000")
-        self.assertEqual(s["drawdownUsdc"],"10000000000")
+        self.assertEqual(s["drawdownUsdc"],"500000000000")
         self.assertIsNone(s["target"])
         self.assertIsNone(s["settlementAccount"])
         self.assertFalse(s["targetVerified"])

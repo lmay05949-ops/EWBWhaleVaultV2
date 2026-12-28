@@ -48,7 +48,7 @@ def spec():
         "target": None,
         "targetVerified": False,
         "facilityValueUsdc": "500000000000",
-        "drawdownUsdc": "10000000000",
+        "drawdownUsdc": "500000000000",
         "recipient": OWNER,
         "settlementAccountId": "5919",
         "settlementAccount": None,

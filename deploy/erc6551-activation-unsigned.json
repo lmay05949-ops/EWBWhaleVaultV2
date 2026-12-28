@@ -44,7 +44,7 @@
     "target": null,
     "targetVerified": false,
     "facilityValueUsdc": "500000000000",
-    "drawdownUsdc": "10000000000",
+    "drawdownUsdc": "500000000000",
     "recipient": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
     "settlementAccountId": "5919",
     "settlementAccount": null,
