@@ -2,6 +2,15 @@ name: Build ERC-6551 activation payload
 
 on:
   workflow_dispatch:
+    inputs:
+      lien_controller:
+        description: "Explicit ERC-6551 lien controller (enforcing vault or lender; not the owner wallet)"
+        required: false
+        default: ""
+      lien_weth:
+        description: "Lien amount in WETH wei"
+        required: false
+        default: "315000000000000000000"
   push:
     branches:
       - review/erc6551-account-build-20261228
@@ -24,18 +33,38 @@ jobs:
           version: v1.11.0
       - name: Build unsigned activation payload
         shell: bash
+        env:
+          LIEN_CONTROLLER: ${{ inputs.lien_controller }}
+          LIEN_WETH: ${{ inputs.lien_weth || '315000000000000000000' }}
         run: |
           set -euo pipefail
           forge build --force
           python3 - <<'PY'
-          import json, pathlib, re, subprocess
+          import json, os, pathlib, re, subprocess
           RPC = "https://ethereum-rpc.publicnode.com"
           OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
           NFT = "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4"
           REGISTRY = "0x000000006551c19487814612e58FE06813775758"
           V2 = "0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08"
+          WETH = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
           SALT = "0x" + "00" * 32
           ADDR = re.compile(r"0x[0-9a-fA-F]{40}")
+          controller = os.environ.get("LIEN_CONTROLLER", "").strip()
+          lien_weth = int(os.environ.get("LIEN_WETH") or "315000000000000000000")
+          lending = {
+              "aaveV3Pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+              "poolDataProvider": "0x0a16f2FCC0D44FaE41cc54e079281D84A363bECD",
+              "aaveOracle": "0x54586bE62E3c3580375aE3723C145253060Ca0C2",
+              "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+              "usdcVariableDebtToken": "0x72E95b8931767C79bA4eEe721354d6E99a61D004",
+              "weth": WETH,
+              "aEthWETH": "0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8",
+              "ewbNft": NFT,
+              "erc6551Registry": REGISTRY,
+              "whaleVaultV1": "0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529",
+              "whaleVaultV2": V2,
+              "ewbCreditBridge": "0xb4145e014A8338531f136FE73ECFed0dd452BA57",
+          }
 
           def sh(args):
               p = subprocess.run(["cast", *args], capture_output=True, text=True)
@@ -155,6 +184,58 @@ jobs:
               })
               n += 1
 
+          lien_section = {
+              "account5919": accounts[5919],
+              "lienController": controller or None,
+              "lienWETH": str(lien_weth),
+              "transactions": [],
+          }
+          controller_valid = (
+              re.fullmatch(r"0x[0-9a-fA-F]{40}", controller or "") is not None
+              and controller.lower() != OWNER.lower()
+              and controller.lower() != "0x" + "00" * 20
+          )
+          if controller_valid:
+              account = accounts[5919]
+              weth_bal_vals = call_uint(WETH, "balanceOf(address)", account)
+              owner_weth_vals = call_uint(WETH, "balanceOf(address)", OWNER)
+              weth_bal = weth_bal_vals[0] if weth_bal_vals else 0
+              owner_weth = owner_weth_vals[0] if owner_weth_vals else 0
+              lien_section["accountWethBalance"] = str(weth_bal)
+              lien_section["ownerWethBalance"] = str(owner_weth)
+              if weth_bal < lien_weth:
+                  deficit = lien_weth - weth_bal
+                  lien_section["transactions"].append({
+                      "id": "fund-account-5919-weth",
+                      "chainId": 1,
+                      "from": OWNER,
+                      "to": WETH,
+                      "nonce": n,
+                      "value": "0x0",
+                      "data": calldata("transfer(address,uint256)", account, deficit),
+                      "gasLimit": estimate(WETH, "transfer(address,uint256)", account, deficit),
+                      "gasPrice": gas_price,
+                      "note": "Owner wallet must hold WETH at signing; snapshot owner WETH = %d wei." % owner_weth,
+                  })
+                  n += 1
+              lien_section["transactions"].append({
+                  "id": "set-lien-5919",
+                  "chainId": 1,
+                  "from": OWNER,
+                  "to": account,
+                  "nonce": n,
+                  "value": "0x0",
+                  "data": calldata("setLien(address,uint128)", controller, lien_weth),
+                  "gasLimit": estimate(account, "setLien(address,uint128)", controller, lien_weth),
+                  "gasPrice": gas_price,
+                  "lienController": controller,
+                  "lienWETH": str(lien_weth),
+              })
+              n += 1
+          else:
+              lien_section["note"] = "Supply lien_controller on workflow_dispatch to append WETH funding and setLien for #5919; it must not be the owner wallet. #761/#871 accounts cannot setLien before minting because owner() calls ownerOf and the tokens are unminted."
+          txns.extend(lien_section["transactions"])
+
           payload = {
               "status": "UNSIGNED ACTIVATION PAYLOAD - no signing, no broadcast",
               "chainId": 1,
@@ -167,6 +248,8 @@ jobs:
               "runtimeBytes": (len(runtime) - 2) // 2,
               "accounts": {str(k): v for k, v in accounts.items()},
               "v2TiersLocked": tiers_locked,
+              "lendingAddresses": lending,
+              "lienEnforcement": lien_section,
               "transactions": txns,
               "notes": [
                   "Send only this sequence from the owner wallet 0xc82A...46cf on chain 1.",

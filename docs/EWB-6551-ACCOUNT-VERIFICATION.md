@@ -49,3 +49,25 @@ Deterministic account addresses for implementation
    #761 and #871.
 3. Only after the implementation has code do `token()` and `owner()` answer;
    the existing accounts above stay inert and empty.
+
+## Lending addresses (Ethereum Mainnet, chain 1)
+
+| Role | Address |
+| --- | --- |
+| Aave V3 Pool | `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2` |
+| Pool Data Provider | `0x0a16f2FCC0D44FaE41cc54e079281D84A363bECD` |
+| Aave Oracle | `0x54586bE62E3c3580375aE3723C145253060Ca0C2` |
+| USDC | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` |
+| USDC variable debt token | `0x72E95b8931767C79bA4eEe721354d6E99a61D004` |
+| WETH | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` |
+| aEthWETH | `0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8` |
+| EWB NFT | `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4` |
+| ERC-6551 registry | `0x000000006551c19487814612e58FE06813775758` |
+| WhaleVault V1 | `0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529` |
+| WhaleVault V2 | `0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08` |
+| EWB credit bridge | `0xb4145e014A8338531f136FE73ECFed0dd452BA57` |
+
+The activation payload `deploy/erc6551-activation-unsigned.json` carries the
+deployment, the three `createAccount` calls, the EPIC tier assignment, these
+lending addresses and, when `lien_controller` is given on workflow_dispatch,
+the WETH funding and `setLien` calls for the #5919 account. Unsigned only.
