@@ -11,7 +11,7 @@ export function verifyDecodedPreviewStrict(p,policy,e){
  check(process.env.PUBLISH_BATCH==='false' && policy.scope==='SYNTHETIC_UNIT_ONLY','scope');
  keys(p,'publishStatus chainId forkBlockNumber forkBlockHash lockDurationSeconds nonceCheck authority attestations candidates gateReceipts');
  check(p.publishStatus==='BLOCKED_DRY_RUN','publication');
- check(p.chainId===1&&Number.isSafeInteger(p.forkBlockNumber)&&p.forkBlockNumber===policy.approvedForkBlock&&p.forkBlockHash===policy.approvedForkBlockHash&&e.forkBlockHash===p.forkBlockHash,'block');
+ check(p.chainId===1&&Number.isSafeInteger(p.forkBlockNumber)&&p.forkBlockNumber===26727996&&p.forkBlockNumber===policy.approvedForkBlock&&p.forkBlockHash===policy.approvedForkBlockHash&&e.forkBlockHash===p.forkBlockHash,'block');
  check(p.lockDurationSeconds===63072000,'duration');
  check(Array.isArray(p.gateReceipts)&&p.gateReceipts.length===8,'receipts');
  for(const r of p.gateReceipts){keys(r,'id status');check(r.status==='PASS','receipts');}
@@ -30,7 +30,7 @@ export function verifyDecodedPreviewStrict(p,policy,e){
  if(t.kind==='CREATE_ACCOUNT'){
  keys(t.decodedArgs,'implementation collection chainId salt tokenId');
  const a=t.decodedArgs;
- check(same(t.to,policy.registry)&&t.selector==='0x8a54c52f'&&same(a.collection,policy.collection)&&a.chainId===1&&a.salt==='0x'+'00'.repeat(32)&&a.tokenId===policy.tokenId&&policy.approvedImplementations.some(x=>same(x,a.implementation))&&e.implementationKeccakMatch===true,'registry');
+ check(same(t.to,policy.registry)&&t.selector==='0x8a54c52f'&&same(a.collection,policy.collection)&&a.chainId===1&&a.salt==='0x'+'00'.repeat(32)&&Number.isSafeInteger(a.tokenId)&&a.tokenId>=0&&a.tokenId===policy.tokenId&&policy.approvedImplementations.some(x=>same(x,a.implementation))&&e.implementationKeccakMatch===true,'registry');
  }else if(t.kind==='CLAIM_LIEN'){
  check(same(t.to,policy.boundAccount),'lien destination');
  fail('lien unsupported in synthetic verifier');
@@ -42,5 +42,5 @@ export function verifyDecodedPreviewStrict(p,policy,e){
  keys(p.attestations,'manifestSha256 candidateDigest');
  check(p.attestations.candidateDigest===hash(t)&&e.candidateDigest===hash(t),'candidate digest');
  check(p.attestations.manifestSha256===hash(e)&&policy.expectedRunnerDigest===hash(e),'manifest digest');
- return {status:'VERIFIED_DRY_RUN_READY',scope:'SYNTHETIC_UNIT_ONLY',financialHold:true};
+ return {status:'VERIFIED_SYNTHETIC_ONLY',scope:'SYNTHETIC_UNIT_ONLY',financialHold:true};
 }

@@ -12,7 +12,11 @@ function baseline(){
  return {p,e,policy,t};
 }
 function bind({p,e,policy,t}){e.candidateDigest=hash(t);p.attestations={candidateDigest:hash(t),manifestSha256:hash(e)};policy.expectedRunnerDigest=hash(e);}
-test('positive baseline passes',()=>{const {p,e,policy}=baseline();assert.deepEqual(verify(p,policy,e),{status:'VERIFIED_DRY_RUN_READY',scope:'SYNTHETIC_UNIT_ONLY',financialHold:true});});
+test('positive baseline passes',()=>{const {p,e,policy}=baseline();assert.deepEqual(verify(p,policy,e),{status:'VERIFIED_SYNTHETIC_ONLY',scope:'SYNTHETIC_UNIT_ONLY',financialHold:true});
+ const lien=baseline();lien.t.kind='CLAIM_LIEN';lien.t.to=lien.policy.boundAccount;bind(lien);assert.throws(()=>verify(lien.p,lien.policy,lien.e),{message:'FAIL_CLOSED: lien unsupported in synthetic verifier'});
+ const wrongBlock=baseline();wrongBlock.p.forkBlockNumber=wrongBlock.policy.approvedForkBlock=26706000;assert.throws(()=>verify(wrongBlock.p,wrongBlock.policy,wrongBlock.e),{message:'FAIL_CLOSED: block'});
+ const noncanonical=baseline();noncanonical.t.decodedArgs.tokenId=noncanonical.policy.tokenId='0x2f9';bind(noncanonical);assert.throws(()=>verify(noncanonical.p,noncanonical.policy,noncanonical.e),{message:'FAIL_CLOSED: registry'});
+});
 const cases=[
  ['fabricated_attestation_digests','manifest digest',b=>{b.p.attestations.manifestSha256='ff'.repeat(32)},false],
  ['null_controller_with_eight_pass','controller',b=>{b.p.authority.lenderController=null;b.e.lenderController=null}],

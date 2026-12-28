@@ -3,19 +3,34 @@ on:
   push:
     branches: [fix/erc6551-activation-gate]
   pull_request:
-    branches: [fix/erc6551-activation-gate]
+    branches: [review/erc6551-account-build-20261228]
   workflow_dispatch:
 permissions:
   contents: read
 env:
   PUBLISH_BATCH: "false"
+  FINANCIAL_STATUS: "HOLD"
+  SIGNING: "DISABLED"
+  BROADCAST: "DISABLED"
+  LOCK_DURATION_SECONDS: "63072000"
+  FORK_BLOCK_NUMBER: "26727996"
+  FORK_BLOCK_HASH: "0x2f5457d7d2fb81675b33f7af5f0dbc5a3928e217bbf0647210e0534bb825d32c"
 jobs:
   quarantine:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Execute quarantined generator and verify zero JSON
         run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
           python3 - <<'PY'
           import pathlib, subprocess, tempfile, textwrap
           source = pathlib.Path(".github/workflows/erc6551-lien-setup-build.yml").read_text()
@@ -42,6 +57,11 @@ jobs:
         run: |
           set -euo pipefail
           test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
           missing=0
           for file in scripts/canonical-digest.mjs scripts/verify-decoded-preview.mjs test/verifier-regression.test.mjs; do
             if [ ! -f "$file" ]; then
@@ -68,7 +88,7 @@ jobs:
               if len(matches) != 1:
                   raise SystemExit("FAIL_CLOSED: missing or ambiguous test summary: " + name)
               return int(matches[0])
-          if count("tests") < 13 or count("pass") != count("tests"):
+          if count("tests") != 21 or count("pass") != count("tests"):
               raise SystemExit("FAIL_CLOSED: incomplete regression suite")
           for key in ("fail", "cancelled", "skipped", "todo"):
               if count(key) != 0:
@@ -86,28 +106,69 @@ jobs:
           PY
   fork-preflight:
     needs: verifier-regression
-    if: github.ref == 'refs/heads/fix/erc6551-activation-gate' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    # Repository administrators must restrict this environment to reviewed refs,
+    # require independent approval and prevent self-approval. No fork secrets.
     environment: mainnet-fork-readonly
     env:
-      PUBLISH_BATCH: "false"
       FAIL_CLOSED: "true"
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - name: Fail-closed RPC and pinned-block preflight
+      - name: Reject untrusted events and unapproved workflow SHA before checkout
         env:
-          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
-          FORK_BLOCK_NUMBER: ${{ vars.FORK_BLOCK_NUMBER }}
-          FORK_BLOCK_HASH: ${{ vars.FORK_BLOCK_HASH }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          RUN_SHA: ${{ github.sha }}
+          APPROVED_SHA: ${{ vars.APPROVED_ACTIVATION_SHA }}
         shell: bash
         run: |
           set -euo pipefail
           test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          test "$REPO" = lmay05949-ops/EWBWhaleVaultV2
+          case "$EVENT" in
+            pull_request)
+              test "$PR_NUMBER" = 31
+              test "$HEAD_REPO" = "$REPO"
+              test "$HEAD_REF" = fix/erc6551-activation-gate
+              test "$BASE_REF" = review/erc6551-account-build-20261228
+              ;;
+            push|workflow_dispatch)
+              test "$REF" = refs/heads/fix/erc6551-activation-gate
+              ;;
+            *) exit 1 ;;
+          esac
+          [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]] && test "$APPROVED_SHA" = "$RUN_SHA" || { echo "FAIL_CLOSED: environment reviewer must approve exact workflow commit SHA"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fail-closed RPC and independently pinned header verification
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          CONFIGURED_FORK_BLOCK: ${{ vars.FORK_BLOCK_NUMBER }}
+          CONFIGURED_FORK_HASH: ${{ vars.FORK_BLOCK_HASH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
           test -n "$MAINNET_FORK_RPC" || { echo "FAIL_CLOSED: missing RPC"; exit 1; }
-          [[ "$FORK_BLOCK_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "FAIL_CLOSED: invalid pinned block"; exit 1; }
-          [[ "$FORK_BLOCK_HASH" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "FAIL_CLOSED: missing or invalid pinned block hash"; exit 1; }
+          test "$CONFIGURED_FORK_BLOCK" = "$FORK_BLOCK_NUMBER"
+          test "${CONFIGURED_FORK_HASH,,}" = "$FORK_BLOCK_HASH"
+          # Independently retrieved from Ethereum Blockscout block 26727996.
           python3 - <<'PY'
           import json, os, urllib.request
           def rpc(method, params):
@@ -124,24 +185,115 @@ jobs:
               raise SystemExit("FAIL_CLOSED: not Ethereum Mainnet")
           number = int(os.environ["FORK_BLOCK_NUMBER"])
           block = rpc("eth_getBlockByNumber", [hex(number), False])
-          if block.get("number") != hex(number) or str(block.get("hash", "")).lower() != os.environ["FORK_BLOCK_HASH"].lower():
+          if block.get("number") != hex(number) or str(block.get("hash", "")).lower() != os.environ["FORK_BLOCK_HASH"]:
               raise SystemExit("FAIL_CLOSED: pinned block number/hash mismatch")
-          print("PASS: Mainnet pinned block number and hash verified; financial HOLD")
+          print("PASS: Mainnet pinned header matches independent Blockscout hash; financial HOLD")
           PY
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
-      - name: Verify required fork test suite
+      - name: Require actual activation suite and authenticated funding inputs
         env:
           MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
-          FORK_BLOCK_NUMBER: ${{ vars.FORK_BLOCK_NUMBER }}
-          FORK_BLOCK_HASH: ${{ vars.FORK_BLOCK_HASH }}
+          LIVE_LENDER_CONTROLLER: ${{ vars.LIVE_LENDER_CONTROLLER }}
+          LIVE_LENDER_CONTROLLER_CODEHASH: ${{ vars.LIVE_LENDER_CONTROLLER_CODEHASH }}
+          LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
+          LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
+        shell: bash
         run: |
           set -euo pipefail
           test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
           test "$(cast chain-id --rpc-url "$MAINNET_FORK_RPC")" = 1
           ACTUAL_HASH="$(cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_FORK_RPC" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["hash"])')"
-          test "${ACTUAL_HASH,,}" = "${FORK_BLOCK_HASH,,}" || { echo "FAIL_CLOSED: fork hash changed"; exit 1; }
+          test "${ACTUAL_HASH,,}" = "$FORK_BLOCK_HASH"
           forge test --list --match-contract '^ActivationGateForkTest$' | tee /tmp/activation-tests.txt
-          grep -q 'ActivationGateForkTest' /tmp/activation-tests.txt || { echo "FAIL_CLOSED: required fork suite missing"; exit 1; }
-          forge test --fork-url "$MAINNET_FORK_RPC" --fork-block-number "$FORK_BLOCK_NUMBER" --match-contract '^ActivationGateForkTest$'
+          grep -q 'ActivationGateForkTest' /tmp/activation-tests.txt || { echo "FAIL_CLOSED: required activation fork suite missing"; exit 1; }
+          # Do not substitute the older activation or diagnostic suites. The
+          # reviewed activation suite must actually exercise these invariants.
+          for case in testPrematureRightsReleaseReverts testFrozenRightsUnchanged testLenderControllerAuthority testFundedDrawdownToBallet; do
+            grep -Eq "^[[:space:]]+$case(\\(\\))?[[:space:]]*$" /tmp/activation-tests.txt || { echo "FAIL_CLOSED: missing activation case $case"; exit 1; }
+          done
+          for address in "$LIVE_LENDER_CONTROLLER" "$LIVE_DELEGATOR" "$LIVE_DELEGATEE"; do
+            [[ "$address" =~ ^0x[0-9a-fA-F]{40}$ ]] && [[ ! "$address" =~ ^0x0{40}$ ]] || { echo "FAIL_CLOSED: missing approved lender/delegation address"; exit 1; }
+          done
+          [[ "$LIVE_LENDER_CONTROLLER_CODEHASH" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "FAIL_CLOSED: missing approved controller codehash"; exit 1; }
+          CODE="$(cast code "$LIVE_LENDER_CONTROLLER" --block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_FORK_RPC")"
+          test "$CODE" != 0x
+          test "$(cast keccak "$CODE")" = "${LIVE_LENDER_CONTROLLER_CODEHASH,,}"
+          CODE="$(cast code "$LIVE_LENDER_CONTROLLER" --rpc-url "$MAINNET_FORK_RPC")"
+          test "$CODE" != 0x
+          test "$(cast keccak "$CODE")" = "${LIVE_LENDER_CONTROLLER_CODEHASH,,}"
+          # Only local Forge execution; no script broadcast or transaction export.
+          forge test --fork-url "$MAINNET_FORK_RPC" --fork-block-number "$FORK_BLOCK_NUMBER" --match-contract '^ActivationGateForkTest$' --json > /tmp/activation-results.json
+          python3 - <<'PY'
+          import json
+          data=json.load(open('/tmp/activation-results.json'))
+          tests={}
+          for suite,result in data.items():
+              if suite.endswith(':ActivationGateForkTest'):
+                  tests.update(result.get('test_results', {}))
+          required={'testPrematureRightsReleaseReverts()', 'testFrozenRightsUnchanged()', 'testLenderControllerAuthority()', 'testFundedDrawdownToBallet()'}
+          if not required.issubset(tests) or not all(t.get('status') == 'Success' for t in tests.values()):
+              raise SystemExit('FAIL_CLOSED: missing, skipped or failed activation tests')
+          print('PASS: activation suite executed; financial HOLD')
+          PY
+      - name: Require read-only lender funding and reserve evidence at pinned block
+        env:
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
+          LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
+          LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
+          LIVE_READINESS_BLOCK: "26727996"
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          rm -f live-readiness-result.json
+          trap 'rm -f live-readiness-result.json' EXIT
+          forge test --match-contract '^EWBLiveDrawdownReadinessMainnetFork$' --match-test '^testReadOnlyLiveFundingReadiness$'
+          python3 - <<'PY'
+          import json, os
+          r=json.load(open('live-readiness-result.json'))
+          assert r['forkBlockNumber']==26727996 and r['chainId']==1
+          assert r['financialHold'] is True and r['readOnlyFork'] is True
+          assert r['transactionPrepared']=='false' and r['realFundingVerified'] is True
+          assert r['delegateeConfigurationValid'] is True
+          assert r['liveDelegator'].lower()==os.environ['LIVE_DELEGATOR'].lower()
+          assert r['liveDelegatee'].lower()==os.environ['LIVE_DELEGATEE'].lower()
+          assert r['beneficiary'].lower()=='0xc82a59594560a3010f336ebe2e9cc4794dcd46cf'
+          assert int(r['suppliedWethCollateralWei'])>0
+          assert int(r['delegationAllowance'])>=10000000000
+          assert int(r['aaveUsdcReserveLiquidity'])>=10000000000
+          assert int(r['postBorrowHealthFactor'])>=2000000000000000000
+          print('PASS: pinned funding prerequisites verified; not current drawdown authorisation')
+          PY
+  aggregate-enforcement:
+    name: Aggregate Gate Enforcement (Unconditional)
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [quarantine, verifier-regression, fork-preflight]
+    steps:
+      - name: Reject skipped, failed or missing upstream gates
+        shell: bash
+        env:
+          R_QUARANTINE: ${{ needs.quarantine.result }}
+          R_REGRESSION: ${{ needs.verifier-regression.result }}
+          R_PREFLIGHT: ${{ needs.fork-preflight.result }}
+        run: |
+          set -euo pipefail
+          for gate in "quarantine:$R_QUARANTINE" "verifier-regression:$R_REGRESSION" "fork-preflight:$R_PREFLIGHT"; do
+            name="${gate%%:*}"
+            res="${gate#*:}"
+            echo "GATE $name -> ${res:-missing}"
+            test "$res" = success || { echo "FAIL_CLOSED: $name must succeed"; exit 1; }
+          done
+          echo "PASS: all upstream gates succeeded; financial HOLD"
