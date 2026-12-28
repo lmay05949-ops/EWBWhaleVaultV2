@@ -18,9 +18,28 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
+      - name: Certified source check (four security files against e4cb562)
+        shell: bash
+        run: |
+          set -euo pipefail
+          CERTIFIED=e4cb562bebeb21879cba4bf518a3f429ad04cd21
+          git cat-file -e "$CERTIFIED^{commit}"
+          git diff --exit-code "$CERTIFIED" -- \
+            contracts/EWBTokenBoundAccount.sol \
+            contracts/EWBWhaleVaultLifecycle.sol \
+            test/EWBLifecycle.t.sol \
+            test/EWBLienSafetyFork.t.sol
+          echo "CERTIFIED_SOURCE_MATCH $CERTIFIED"
+          sha256sum \
+            contracts/EWBTokenBoundAccount.sol \
+            contracts/EWBWhaleVaultLifecycle.sol \
+            test/EWBLifecycle.t.sol \
+            test/EWBLienSafetyFork.t.sol | tee certified-source-sha256.txt
       - name: Compile and package review artifact only
         shell: bash
         run: |
@@ -34,11 +53,67 @@ jobs:
           forge inspect "$target" abi --json > review-account/abi.json
           forge config --json > review-account/foundry-config.json
           cp contracts/EWBTokenBoundAccount.sol review-account/
+          cp certified-source-sha256.txt review-account/
           git rev-parse HEAD > review-account/source-commit.txt
           printf '%s\n' 'REVIEW ONLY. No signing, deployment, or collateral transfer authorization. Pending enforcement review.' > review-account/HOLD.txt
-          (cd review-account && sha256sum creation.hex runtime.hex abi.json EWBTokenBoundAccount.sol foundry-config.json source-commit.txt HOLD.txt > sha256.txt)
+          (cd review-account && sha256sum creation.hex runtime.hex abi.json EWBTokenBoundAccount.sol foundry-config.json source-commit.txt certified-source-sha256.txt HOLD.txt > sha256.txt)
           test "$(wc -c < review-account/creation.hex)" -gt 2
           test "$(wc -c < review-account/runtime.hex)" -gt 2
+          echo "=== artifact sha256 ==="
+          cat review-account/sha256.txt
+          echo "size creation.hex bytes: $(wc -c < review-account/creation.hex)"
+          echo "size runtime.hex bytes: $(wc -c < review-account/runtime.hex)"
+      - name: Prepare unsigned Ballet deployment payload (no signing, no broadcast)
+        shell: bash
+        run: |
+          set -euo pipefail
+          RPC=https://ethereum-rpc.publicnode.com
+          OWNER=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
+          DATA=$(cat review-account/creation.hex)
+          NONCE=$(cast nonce --rpc-url "$RPC" "$OWNER" 2>/dev/null || echo "")
+          GAS=$(cast estimate --rpc-url "$RPC" --from "$OWNER" --create "$DATA" 2>/dev/null || echo "")
+          GASPRICE=$(cast gas-price --rpc-url "$RPC" 2>/dev/null || echo "")
+          CERTIFIED=e4cb562bebeb21879cba4bf518a3f429ad04cd21
+          python3 - "$OWNER" "$NONCE" "$GAS" "$GASPRICE" "$CERTIFIED" <<'PY'
+          import hashlib, json, pathlib, sys
+          owner, nonce, gas, gasprice, certified = sys.argv[1:6]
+          data = pathlib.Path("review-account/creation.hex").read_text().strip()
+          runtime = pathlib.Path("review-account/runtime.hex").read_text().strip()
+          commit = pathlib.Path("review-account/source-commit.txt").read_text().strip()
+          payload = {
+              "status": "UNSIGNED REVIEW PAYLOAD — no signing, no broadcast",
+              "chainId": 1,
+              "type": "contract-creation",
+              "from": owner,
+              "to": None,
+              "value": "0x0",
+              "nonce": int(nonce) if nonce.strip().isdigit() else None,
+              "gasLimit": int(gas) if gas.strip().isdigit() else None,
+              "gasPrice": gasprice.strip() or None,
+              "data": data,
+              "dataSha256": hashlib.sha256(data.encode()).hexdigest(),
+              "creationSha256": hashlib.sha256(data.encode()).hexdigest(),
+              "runtimeSha256": hashlib.sha256(runtime.encode()).hexdigest(),
+              "reviewCommit": commit,
+              "certifiedCommit": certified,
+              "notes": [
+                  "Contract creation: EWBTokenBoundAccount, no constructor arguments.",
+                  "Unsigned. Re-read nonce, gas price and the certified hashes immediately before signing.",
+                  "No collateral transfer, lock, lien or delegation is part of this payload.",
+                  "FINANCIAL HOLD remains in force.",
+              ],
+          }
+          out = pathlib.Path("review-account/deploy-payload-unsigned.json")
+          out.write_text(json.dumps(payload, indent=2) + "\n")
+          summary = {k: payload[k] for k in (
+              "status", "chainId", "from", "to", "value", "nonce", "gasLimit", "gasPrice",
+              "dataSha256", "runtimeSha256", "reviewCommit", "certifiedCommit")}
+          summary["dataBytes"] = (len(data) - 2) // 2
+          print("=== unsigned deployment payload (summary) ===")
+          print(json.dumps(summary, indent=2))
+          print("payload: review-account/deploy-payload-unsigned.json")
+          PY
+          (cd review-account && sha256sum deploy-payload-unsigned.json >> sha256.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: ewb-erc6551-account-review-only
