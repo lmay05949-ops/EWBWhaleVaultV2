@@ -1,0 +1,55 @@
+name: erc6551-activation-gate-ci
+on:
+  push:
+    branches: [fix/erc6551-activation-gate]
+  pull_request:
+    branches: [fix/erc6551-activation-gate]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PUBLISH_BATCH: "false"
+jobs:
+  quarantine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Execute quarantined generator and verify zero JSON
+        run: |
+          python3 - <<'PY'
+          import pathlib, subprocess, tempfile, textwrap
+          source = pathlib.Path(".github/workflows/erc6551-lien-setup-build.yml").read_text()
+          body = source.split("python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
+          with tempfile.TemporaryDirectory() as tmp:
+              result = subprocess.run(["python3", "-c", textwrap.dedent(body)], cwd=tmp, capture_output=True, text=True)
+              assert result.returncode == 1, result.returncode
+              assert "FAIL_CLOSED [publication]" in result.stdout, result.stdout
+              assert not list(pathlib.Path(tmp).rglob("*.json")), "JSON leaked"
+          print("PASS: quarantine exits before JSON serialization")
+          PY
+  fork-preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require authenticated RPC and pinned block
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          FORK_BLOCK_NUMBER: ${{ vars.FORK_BLOCK_NUMBER }}
+        run: |
+          set -euo pipefail
+          test -n "$MAINNET_FORK_RPC" || { echo "FAIL_CLOSED: missing RPC"; exit 1; }
+          [[ "$FORK_BLOCK_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "FAIL_CLOSED: invalid pinned block"; exit 1; }
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Verify pinned fork and required test suite
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          FORK_BLOCK_NUMBER: ${{ vars.FORK_BLOCK_NUMBER }}
+        run: |
+          set -euo pipefail
+          test "$(cast chain-id --rpc-url "$MAINNET_FORK_RPC")" = 1
+          cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_FORK_RPC" >/dev/null
+          forge test --list --match-contract '^ActivationGateForkTest$' | tee /tmp/activation-tests.txt
+          grep -q 'ActivationGateForkTest' /tmp/activation-tests.txt
+          forge test --fork-url "$MAINNET_FORK_RPC" --fork-block-number "$FORK_BLOCK_NUMBER" --match-contract '^ActivationGateForkTest$'
