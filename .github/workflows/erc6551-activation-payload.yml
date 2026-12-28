@@ -109,12 +109,8 @@ jobs:
                   raise RuntimeError("registry account read failed for " + str(tid))
               accounts[tid] = addrs[0]
 
-          tier_state = {}
           tiers_locked_raw = call_uint(V2, "tiersLocked()")
-          tiers_locked = bool(tiers_locked_raw and tiers_locked_raw[0])
-          for tid in (761, 871):
-              vals = call_uint(V2, "tokenTiers(uint256)", tid)
-              tier_state[tid] = {"tier": vals[0] if len(vals) > 0 else None, "assigned": bool(vals[1]) if len(vals) > 1 else None}
+          tiers_locked = bool(tiers_locked_raw and tiers_locked_raw[0] == 1)
 
           txns = []
           n = nonce
@@ -145,7 +141,7 @@ jobs:
                   "expectedAccount": accounts[tid],
               })
               n += 1
-          if not tiers_locked and any(tier_state[t]["tier"] != 0 or not tier_state[t]["assigned"] for t in (761, 871)):
+          if not tiers_locked:
               txns.append({
                   "id": "set-tiers-761-871-epic",
                   "chainId": 1,
@@ -171,7 +167,6 @@ jobs:
               "runtimeBytes": (len(runtime) - 2) // 2,
               "accounts": {str(k): v for k, v in accounts.items()},
               "v2TiersLocked": tiers_locked,
-              "v2TokenTiers": {str(k): v for k, v in tier_state.items()},
               "transactions": txns,
               "notes": [
                   "Send only this sequence from the owner wallet 0xc82A...46cf on chain 1.",
