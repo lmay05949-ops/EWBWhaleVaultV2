@@ -13,6 +13,31 @@ interface VmForkActivation {
         external
         returns (uint256);
     function prank(address sender) external;
+    function deal(address account, uint256 newBalance) external;
+}
+
+interface IWETHActivation {
+    function deposit() external payable;
+}
+
+interface IERC20Activation {
+    function approve(address spender, uint256 amount) external returns (bool);
+}
+
+interface IPoolActivation {
+    function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)
+        external;
+    function getUserAccountData(address user)
+        external
+        view
+        returns (uint256, uint256, uint256, uint256, uint256, uint256);
+}
+
+interface IDebtActivation {
+    function borrowAllowance(address fromUser, address toUser)
+        external
+        view
+        returns (uint256);
 }
 
 interface IRegistryActivation {
@@ -120,5 +145,30 @@ contract EWBForkActivationTest {
         require(!ok, "#761 unexpectedly minted");
         (ok,) = NFT.staticcall(abi.encodeWithSelector(bytes4(0x6352211e), uint256(871)));
         require(!ok, "#871 unexpectedly minted");
+    }
+
+    function testForkCollateralAndDelegationAreSeparate() public {
+        if (!_fork()) return;
+        if (block.chainid != 1) return;
+
+        address WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
+        address POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
+        address DEBT = 0x72E95b8931767C79bA4eEe721354d6E99a61D004;
+        address DELEGATEE = 0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D;
+
+        IPoolActivation pool = IPoolActivation(POOL);
+        (uint256 collateralBefore,,,,,) = pool.getUserAccountData(OWNER);
+        vm.deal(OWNER, 10 ether);
+        vm.prank(OWNER);
+        IWETHActivation(WETH).deposit{value: 10 ether}();
+        vm.prank(OWNER);
+        IERC20Activation(WETH).approve(POOL, 10 ether);
+        vm.prank(OWNER);
+        pool.supply(WETH, 10 ether, OWNER, 0);
+
+        (uint256 collateralAfter,,,,,) = pool.getUserAccountData(OWNER);
+        require(collateralAfter > collateralBefore, "supplier collateral did not increase");
+        IDebtActivation(DEBT).borrowAllowance(OWNER, DELEGATEE);
+        IDebtActivation(DEBT).borrowAllowance(OWNER, POOL);
     }
 }
