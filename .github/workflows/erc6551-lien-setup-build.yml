@@ -105,6 +105,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
+          print("FAIL_CLOSED [publication]: review branch publication disabled")
+          raise SystemExit(1)
           import hashlib, json, os, pathlib, re, subprocess
           from datetime import datetime, timezone
 
