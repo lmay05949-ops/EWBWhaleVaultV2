@@ -155,6 +155,9 @@ contract EWBTokenBoundAccount {
     {
         if (msg.sender != lienController) revert NotLienController();
         uint256 lien = lienWETH;
+        if (to == WETH && _isApproval(data)) {
+            revert WethAllowanceLocked(_approvalSpender(data));
+        }
         uint256 wethBefore = IERC20LienView(WETH).balanceOf(address(this));
         uint256 ethBefore = address(this).balance;
         lienController = address(0);
