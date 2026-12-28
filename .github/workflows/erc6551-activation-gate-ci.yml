@@ -108,6 +108,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s test -p 'test_erc6551_activation_review.py' -v
+      - name: Run independent runtime certificate regression
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s test -p 'test_erc6551_runtime_gate.py' -v
   fork-preflight:
     needs: verifier-regression
     runs-on: ubuntu-latest
@@ -193,12 +197,21 @@ jobs:
               raise SystemExit("FAIL_CLOSED: pinned block number/hash mismatch")
           print("PASS: Mainnet pinned header matches independent Blockscout hash; financial HOLD")
           PY
+      - name: Require independently certified deployed activation runtime
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          APPROVED_ACTIVATION_IMPLEMENTATION: ${{ vars.APPROVED_ACTIVATION_IMPLEMENTATION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-activation-runtime.py
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
       - name: Require actual activation suite and authenticated funding inputs
         env:
           MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          APPROVED_ACTIVATION_IMPLEMENTATION: ${{ vars.APPROVED_ACTIVATION_IMPLEMENTATION }}
           LIVE_LENDER_CONTROLLER: ${{ vars.LIVE_LENDER_CONTROLLER }}
           LIVE_LENDER_CONTROLLER_CODEHASH: ${{ vars.LIVE_LENDER_CONTROLLER_CODEHASH }}
           LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
@@ -219,7 +232,7 @@ jobs:
           grep -q 'ActivationGateForkTest' /tmp/activation-tests.txt || { echo "FAIL_CLOSED: required activation fork suite missing"; exit 1; }
           # Do not substitute the older activation or diagnostic suites. The
           # reviewed activation suite must actually exercise these invariants.
-          for case in testPrematureRightsReleaseReverts testFrozenRightsUnchanged testLenderControllerAuthority testFundedDrawdownToBallet; do
+          for case in testPrematureRightsReleaseReverts testFrozenRightsUnchanged testLenderControllerAuthority testFundedDrawdownToBallet testCertifiedImplementationBound; do
             grep -Eq "^[[:space:]]+$case(\\(\\))?[[:space:]]*$" /tmp/activation-tests.txt || { echo "FAIL_CLOSED: missing activation case $case"; exit 1; }
           done
           for address in "$LIVE_LENDER_CONTROLLER" "$LIVE_DELEGATOR" "$LIVE_DELEGATEE"; do
@@ -241,7 +254,7 @@ jobs:
           for suite,result in data.items():
               if suite.endswith(':ActivationGateForkTest'):
                   tests.update(result.get('test_results', {}))
-          required={'testPrematureRightsReleaseReverts()', 'testFrozenRightsUnchanged()', 'testLenderControllerAuthority()', 'testFundedDrawdownToBallet()'}
+          required={'testPrematureRightsReleaseReverts()', 'testFrozenRightsUnchanged()', 'testLenderControllerAuthority()', 'testFundedDrawdownToBallet()', 'testCertifiedImplementationBound()'}
           if not required.issubset(tests) or not all(t.get('status') == 'Success' for t in tests.values()):
               raise SystemExit('FAIL_CLOSED: missing, skipped or failed activation tests')
           print('PASS: activation suite executed; financial HOLD')
