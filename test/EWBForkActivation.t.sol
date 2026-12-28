@@ -153,7 +153,7 @@ contract EWBForkActivationTest {
 
         address WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
         address POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
-        address DEBT = 0x72E95b8931767C79bA4eEe721354d6E99a61D004;
+        address DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
         address DELEGATEE = 0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D;
 
         IPoolActivation pool = IPoolActivation(POOL);
