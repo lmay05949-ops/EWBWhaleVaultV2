@@ -91,8 +91,17 @@ class ReviewGateTests(unittest.TestCase):
         s=r["drawdownWiringSpec"]
         self.assertEqual(s["recipient"],m.OWNER)
         self.assertEqual(s["settlementAccountId"],"5919")
-        self.assertEqual(s["facilityValueUsdc"],"500000000000")
+        self.assertEqual(s["facilityValueUsdc"],"20000000000")
+        self.assertEqual(s["maxAggregateOutstandingUsdc"],"20000000000")
         self.assertEqual(s["drawdownUsdc"],"20000000000")
+        self.assertNotIn("500000000000",json.dumps(s))
+        dv=s["delegateeVerification"]
+        self.assertEqual(dv["proposedDelegatee"],"0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D")
+        self.assertFalse(dv["abiMatch"])
+        self.assertFalse(dv["accepted"])
+        self.assertEqual(dv["verdict"],"NOT_A_DRAWDOWN_DELEGATEE")
+        self.assertEqual(dv["accessControl"]["owner"],m.OWNER)
+        self.assertEqual(dv["aaveDelegation"]["borrowAllowanceFromSettlementAccount"],"0")
         self.assertIsNone(s["target"])
         self.assertIsNone(s["settlementAccount"])
         self.assertFalse(s["targetVerified"])

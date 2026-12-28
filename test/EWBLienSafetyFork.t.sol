@@ -359,6 +359,37 @@ contract EWBLienSafetyForkTest {
         }
     }
 
+    function testForkOnlyControllerCanRecoverOrReleaseLien() public {
+        if (!_fork()) return;
+        (EWBTokenBoundAccount account, address holder) = _setup(LIEN + 5 ether);
+        vm.prank(holder);
+        account.setLien(CONTROLLER, uint128(LIEN));
+
+        vm.prank(holder);
+        (bool ok, bytes4 selector) = _callAccount(
+            account, abi.encodeWithSelector(EWBTokenBoundAccount.releaseLien.selector)
+        );
+        require(
+            !ok && selector == EWBTokenBoundAccount.NotLienController.selector,
+            "holder released the lender lien"
+        );
+        vm.prank(holder);
+        (ok, selector) = _callAccount(
+            account,
+            abi.encodeWithSelector(
+                EWBTokenBoundAccount.claimLien.selector, LENDER, uint256(0), bytes("")
+            )
+        );
+        require(
+            !ok && selector == EWBTokenBoundAccount.NotLienController.selector,
+            "holder claimed the lender lien"
+        );
+        require(
+            account.lienWETH() == LIEN && account.lienController() == CONTROLLER,
+            "lien changed on an unauthorized call"
+        );
+    }
+
     function testForkRecoveryCannotGrantWethAllowance() public {
         require(_fork(), "authenticated fork RPC required");
         (EWBTokenBoundAccount account, address holder) = _setup(LIEN + 5 ether);

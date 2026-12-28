@@ -127,6 +127,7 @@ contract EWBFundedDelegatorMainnetFork {
 
     uint256 private constant FORK_BLOCK = 26_706_000;
     uint256 private constant DRAW_USDC = 10_000_000_000;
+    uint256 private constant CAP_USDC = 20_000_000_000;
     uint256 private constant USDC_UNIT = 1_000_000;
     uint256 private constant TARGET_HEALTH_FACTOR = 2e18;
     uint256 private constant HEALTH_FACTOR_BUFFER_BPS = 100;
@@ -188,7 +189,7 @@ contract EWBFundedDelegatorMainnetFork {
         require(delegatee.USDC_DEBT() == USDC_VARIABLE_DEBT, "delegatee debt-token mismatch");
         require(delegatee.owner() == BALLET, "delegatee owner mismatch");
         require(delegatee.recipient() == BALLET, "delegatee recipient mismatch");
-        require(delegatee.borrowCap() == DRAW_USDC, "delegatee cap mismatch");
+        require(delegatee.borrowCap() == CAP_USDC, "delegatee cap mismatch");
 
         gasStart = gasleft();
         vm.prank(DELEGATOR);
@@ -306,7 +307,7 @@ contract EWBFundedDelegatorMainnetFork {
         EWBAtomicDrawdownDelegatee delegatee = new EWBAtomicDrawdownDelegatee(BALLET, BALLET);
         vm.expectPartialRevert(EWBAtomicDrawdownDelegatee.BorrowCapExceeded.selector);
         vm.prank(BALLET);
-        delegatee.borrowAndForward(DELEGATOR, DRAW_USDC + 1);
+        delegatee.borrowAndForward(DELEGATOR, CAP_USDC + 1);
     }
 
     function testRejectsPostBorrowHealthBelowContractFloor() public {

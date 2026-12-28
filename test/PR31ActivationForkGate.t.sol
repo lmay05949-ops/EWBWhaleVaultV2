@@ -89,7 +89,8 @@ contract ActivationGateForkTest {
     VmPR31 private constant vm = VmPR31(address(uint160(uint256(keccak256("hevm cheat code")))));
     uint256 private constant PINNED_BLOCK = 26_727_996;
     uint256 private constant TERM = 730 days;
-    uint256 private constant DRAW = 10_000e6;
+    uint256 private constant DRAW = 20_000e6;
+    uint256 private constant MAX_AGGREGATE_OUTSTANDING = 20_000e6;
     uint256 private constant MIN_HF = 2e18;
     bytes32 private constant CERTIFIED_RUNTIME =
         0xfb7a7b30869efd1d498eac6ee17402930a5fd42d0dd017496fa4e609537909ce;
@@ -313,7 +314,10 @@ contract ActivationGateForkTest {
         IPR31Delegatee d = IPR31Delegatee(delegatee);
         require(d.owner() == BALLET && d.recipient() == BALLET && d.POOL() == POOL
                 && d.USDC() == USDC && d.USDC_DEBT() == DEBT, "delegatee route or custody mismatch");
-        require(d.borrowCap() >= d.totalOutstanding() && d.borrowCap() - d.totalOutstanding() >= DRAW, "delegatee cap too small");
+        require(d.borrowCap() <= MAX_AGGREGATE_OUTSTANDING
+                && d.totalOutstanding() <= d.borrowCap()
+                && d.borrowCap() - d.totalOutstanding() >= DRAW,
+            "delegatee cap or outstanding mismatch");
         address reserve = _checkFunding(delegator, delegatee);
         IPR31Token usdc = IPR31Token(USDC);
         IPR31Debt debt = IPR31Debt(DEBT);

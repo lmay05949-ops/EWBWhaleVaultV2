@@ -8,7 +8,7 @@ Nothing is deployed, signed or broadcast. Financial HOLD.
   account and delegator; binds the deed and Whale V1 lock over rights 761 and
   871, checks the exact tranche delegation, borrows USDC variable (mode 2) on
   behalf of Ballet and forwards the USDC to Ballet in the same transaction.
-  500,000 USDC non-revolving facility cap; first draw 10,000 USDC.
+  20,000 USDC non-revolving facility cap; first draw 10,000 USDC.
 - `contracts/EWBTwoRightDeedBinding.sol` — interfaces imported by the wrapper
   and the companion deed-binding module.
 - `verification/` — ABI, creation bytecode, runtime bytecode template,

@@ -112,6 +112,10 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m unittest discover -s test -p 'test_erc6551_runtime_gate.py' -v
+      - name: Run independent delegatee gate regression
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s test -p 'test_erc6551_delegatee_gate.py' -v
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
@@ -120,6 +124,40 @@ jobs:
           set -euo pipefail
           forge build
           forge test --list --match-contract '^ActivationGateForkTest$'
+      - name: Run non-fork 730-day lock and 20k cap regression
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          forge test --match-contract '^(ThreeRightsRemediationTest|EWBFinanceIntegrationTest)$' --json > /tmp/unit-hardening.json
+          python3 - <<'PY'
+          import json
+          data=json.load(open('/tmp/unit-hardening.json'))
+          required={
+            'ThreeRightsRemediationTest': {
+              'testUnlockEnforcesRecordedExpiry()',
+              'testZeroExpiryLockNeverElapses()',
+              'testUnlockRejectsUnauthorizedCallerAfterExpiry()',
+              'testUnlockRefusedWhileDebtOutstanding()',
+              'testMaturityDoesNotReleaseWhileSecuredDebtStands()',
+              'testFrozenRights636And640RemainExcluded()',
+            },
+            'EWBFinanceIntegrationTest': {
+              'testSeparateLocksFinancedSeparatelyAndUnlockGuarded()',
+            },
+          }
+          saw={}
+          for suite,result in data.items():
+              name=suite.split(':')[-1]
+              if name in required:
+                  saw.setdefault(name,{}).update(result.get('test_results',{}))
+          for suite,names in required.items():
+              if suite not in saw or not names.issubset(saw[suite]):
+                  raise SystemExit('FAIL_CLOSED: missing unit hardening tests for '+suite)
+              if not all(saw[suite][n].get('status')=='Success' for n in names):
+                  raise SystemExit('FAIL_CLOSED: failed unit hardening test in '+suite)
+          print('PASS: 730-day expiry, secured-debt guard and frozen-ID unit regression')
+          PY
   fork-preflight:
     needs: verifier-regression
     runs-on: ubuntu-latest
@@ -213,6 +251,22 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/verify-activation-runtime.py
+      - name: Independently verify proposed delegatee runtime, ABI, access controls and Aave delegation
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
+          LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
+          LIVE_DELEGATEE_RUNTIME_SHA256: ${{ vars.LIVE_DELEGATEE_RUNTIME_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          python3 scripts/verify-delegatee-runtime.py
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
@@ -272,6 +326,52 @@ jobs:
               raise SystemExit('FAIL_CLOSED: missing, skipped or failed activation tests')
           print('PASS: activation suite executed; financial HOLD')
           PY
+      - name: Run authenticated Mainnet fork drawdown and lien hardening regression
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          FORK_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
+          FORK_BLOCK_NUMBER: "26727996"
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          forge test --fork-url "$MAINNET_FORK_RPC" --fork-block-number "$FORK_BLOCK_NUMBER" --match-contract '^(EWBDrawdownDelegateeForkTest|EWBLienSafetyForkTest)$' --json > /tmp/hardening-fork.json
+          python3 - <<'PY'
+          import json
+          data=json.load(open('/tmp/hardening-fork.json'))
+          required={
+            'EWBDrawdownDelegateeForkTest': {
+              'testCapCeilingIsTwentyThousandAndOwnerCannotRaiseIt()',
+              'testForkRepeatedBorrowingCannotExceedAggregateCap()',
+              'testForkDelegateeBorrowRevertsAboveCap()',
+              'testForkDelegateeBorrowAndRepay()',
+            },
+            'EWBLienSafetyForkTest': {
+              'testForkLenderRecoveryLimitedToLien()',
+              'testForkOnlyControllerCanRecoverOrReleaseLien()',
+              'testForkExistingWethAllowanceBlocked()',
+              'testForkNewWethAllowanceDuringLienReverts()',
+              'testForkRecoveryCannotGrantWethAllowance()',
+            },
+          }
+          saw={}
+          for suite,result in data.items():
+              name=suite.split(':')[-1]
+              if name in required:
+                  saw.setdefault(name,{}).update(result.get('test_results',{}))
+          for suite,names in required.items():
+              if suite not in saw or not names.issubset(saw[suite]):
+                  raise SystemExit('FAIL_CLOSED: missing authenticated fork hardening tests for '+suite)
+              if not all(saw[suite][n].get('status')=='Success' for n in names):
+                  raise SystemExit('FAIL_CLOSED: failed authenticated fork hardening test in '+suite)
+          print('PASS: authenticated Mainnet fork drawdown and lien hardening regression; financial HOLD')
+          PY
       - name: Require read-only lender funding and reserve evidence at pinned block
         env:
           MAINNET_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
@@ -301,8 +401,8 @@ jobs:
           assert r['liveDelegatee'].lower()==os.environ['LIVE_DELEGATEE'].lower()
           assert r['beneficiary'].lower()=='0xc82a59594560a3010f336ebe2e9cc4794dcd46cf'
           assert int(r['suppliedWethCollateralWei'])>0
-          assert int(r['delegationAllowance'])>=10000000000
-          assert int(r['aaveUsdcReserveLiquidity'])>=10000000000
+          assert int(r['delegationAllowance'])>=20000000000
+          assert int(r['aaveUsdcReserveLiquidity'])>=20000000000
           assert int(r['postBorrowHealthFactor'])>=2000000000000000000
           print('PASS: pinned funding prerequisites verified; not current drawdown authorisation')
           PY

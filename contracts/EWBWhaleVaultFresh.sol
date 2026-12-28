@@ -449,20 +449,19 @@ contract EWBWhaleVaultFresh {
         _onLock(lockId, faceETH);
     }
 
-    /// @notice Unlock a lock and free its token IDs. Refused while the credit
-    ///         bridge records any outstanding debt on the lock; a failing
-    ///         bridge read or callback reverts the unlock instead of being
-    ///         swallowed.
-    /// @dev KNOWN GAP: the 730-day expiry is NOT enforced here. This function
-    ///      never reads lock.expiresAt; it only checks lockedAt, active and
-    ///      bridge debt, then calls _onUnlock. Expiry is recorded in the lock
-    ///      and used only by liquidate(). The owner can unlock before expiry
-    ///      whenever bridge debt is zero. Do not treat unlockMintingRights as
-    ///      730-day enforcement until an expiry check is added.
+    /// @notice Unlock a lock and free its token IDs. Refused before the lock's
+    ///         recorded expiry (a zero expiry is indefinite and never elapses)
+    ///         and while the credit bridge records any outstanding debt on the
+    ///         lock; a failing bridge read or callback reverts the unlock
+    ///         instead of being swallowed. Maturity alone never releases the
+    ///         collateral while secured debt remains outstanding.
     function unlockMintingRights(uint256 lockId) external onlyOwner {
         Lock storage lock = _locks[lockId];
         if (lock.lockedAt == 0) revert LockNotFound(lockId);
         if (!lock.active) revert LockNotActive(lockId);
+        if (lock.expiresAt == 0 || block.timestamp < lock.expiresAt) {
+            revert LockNotExpired(lockId, lock.expiresAt);
+        }
 
         uint256 debt = _debtOf(lockId);
         if (debt != 0) revert DebtOutstanding(lockId, debt);

@@ -39,7 +39,7 @@ contract EWBDeedCreditHandshake {
     uint256 public constant RIGHT_A = 761;
     uint256 public constant RIGHT_B = 871;
     uint256 public constant FACE = 630 ether;
-    uint256 public constant FACILITY_CAP = 500_000e6;
+    uint256 public constant FACILITY_CAP = 20_000e6;
     uint256 public constant INITIAL_DRAW = 10_000e6;
     uint256 public constant TERM = 730 days;
     uint256 public constant MIN_HF = 2e18;
@@ -307,7 +307,7 @@ contract EWBDeedCreditHandshake {
 
     /// @notice One Ballet transaction per tranche after binding and provider
     /// acceptance. First tranche exactly 10,000; later tranches flexible within
-    /// the signed, non-revolving 500,000 USDC cumulative cap. Repayment never
+    /// the signed, non-revolving 20,000 USDC cumulative cap. Repayment never
     /// replenishes the cap. Provider may revoke allowance or cancel unused credit.
     function borrowAndForward(uint256 amount) external {
         if (msg.sender != BALLET) revert Unauthorized();

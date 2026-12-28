@@ -47,12 +47,44 @@ def spec():
         "kind": "NON_EXECUTABLE_REQUIREMENTS",
         "target": None,
         "targetVerified": False,
-        "facilityValueUsdc": "500000000000",
+        "facilityValueUsdc": "20000000000",
+        "maxAggregateOutstandingUsdc": "20000000000",
         "drawdownUsdc": "20000000000",
         "recipient": OWNER,
         "settlementAccountId": "5919",
         "settlementAccount": None,
         "settlementAccountVerified": False,
+        "delegateeVerification": {
+            "proposedDelegatee": "0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D",
+            "observedBlock": 26728949,
+            "runtimeCodeBytes": 8069,
+            "runtimeKeccak256": "0xb38cb7608c88db044069f0c9c58ea3f681075de885f601c49bad82cc7d786dab",
+            "runtimeSha256HexText": "cdbe5d7e0b12bb802dc88e814797c9883752133cde5447759ae9a03cccbf3dce",
+            "verifiedName": "EWBMintingRightsVault",
+            "abiMatch": False,
+            "missingFunctions": [
+                "POOL()", "recipient()", "USDC_DEBT()", "borrowCap()",
+                "totalOutstanding()", "outstanding(address)", "borrowFor(address,uint256)"
+            ],
+            "accessControl": {
+                "owner": OWNER,
+                "whaleVault": "0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529",
+                "paused": False,
+                "deltaVault": "0xb4145e014A8338531f136FE73ECFed0dd452BA57"
+            },
+            "aaveDelegation": {
+                "debtToken": "0x72E95b8931767C79bA4EeE721354d6E99a61D004",
+                "borrowAllowanceFromBallet": "10000000000",
+                "borrowAllowanceFromSettlementAccount": "0",
+                "delegateeCollateralBase": "0",
+                "delegateeDebtBase": "0",
+                "settlementAccountCollateralBase": "0"
+            },
+            "accepted": False,
+            "verdict": "NOT_A_DRAWDOWN_DELEGATEE",
+            "reason": "EWBMintingRightsVault borrows on behalf of itself and exposes no borrowFor, borrowCap, totalOutstanding, recipient, POOL or USDC_DEBT; the live 10,000 USDC delegation is from Ballet, not the #5919 account, and has no 20,000 USDC settlement-account delegation.",
+            "verificationScript": "scripts/verify-delegatee-runtime.py"
+        },
         "wiring20k": {
             "kind": "UNSIGNED_REVIEW_SPEC_ONLY",
             "sourceAccount": "0xf7Cb755354D758d15860ead4965da7095bFc6EE9",

@@ -1,9 +1,12 @@
-# ERC-6551 lien setup and 10,000 USDC drawdown build
+# ERC-6551 lien setup and 20,000 USDC drawdown build
 
 Status: **HOLD.** The workflow `erc6551-lien-setup-build.yml` builds and reads
 only. Nothing is signed, deployed, funded, transferred or broadcast. No
 contract source is changed; the certified account source (`e4cb562`) is
-checked unchanged on every run.
+checked unchanged on every run. The 500,000 USDC facility cap is retired; this
+route is capped at a maximum aggregate outstanding principal of 20,000 USDC
+(`20000000000`). The proposed delegatee `0x2E4C…2738D` is verified fail-closed
+by `scripts/verify-delegatee-runtime.py` (see `docs/EWB-ERC6551-DRAWDOWN-HARDENING.md`).
 
 ## What the workflow reads and builds
 
@@ -44,7 +47,7 @@ Outputs (artifact `ewb-erc6551-lien-setup`):
    and `recipient()` equal to the #5919 settlement account, delegator Aave
    account data read (collateral, debt, available borrows, threshold, LTV,
    health factor), aWETH collateral held, `borrowAllowance(delegator,
-   delegatee) >= 10,000 USDC`, Aave USDC price and reserve liquidity read,
+   delegatee) >= 20,000 USDC`, Aave USDC price and reserve liquidity read,
    post-borrow health factor >= `min_health_factor`, Aave `borrow` simulation
    from the delegatee, and delegatee simulation (`borrowAndForward` or
    `borrowFor`). The unsigned transaction sends from Ballet to the delegatee;

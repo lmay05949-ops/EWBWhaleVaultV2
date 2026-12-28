@@ -1,4 +1,4 @@
-# EWB private credit agreement — 500,000 USDC cumulative facility (HOLD)
+# EWB private credit agreement — 20,000 USDC cumulative facility (HOLD)
 
 Draft source only. No deployed handshake, signed agreement, verified lender
 authorization, live funding or legal enforcement is established by this branch.
@@ -12,7 +12,7 @@ This section supersedes older route descriptions and artifact limitations below.
   now permits Ballet as provider. No new V1 borrower is assumed.
 - Exact tranche delegation is mandatory in Ballet mode. Initial amount is
   10000000000 (10,000 USDC); each later draw requires its own exact allowance.
-  The 500000000000 lifetime cap remains non-revolving.
+  The 20000000000 lifetime cap remains non-revolving.
 - `bindAndDrawAsBallet(Agreement)` lets Ballet accept its own deed commitment
   and draw atomically after delegation; it does not establish independent
   lender consent. Selector 0xc0f7bc13. All steps revert together.
@@ -30,7 +30,7 @@ This section supersedes older route descriptions and artifact limitations below.
 
 ## Confirmed requested scope (27 Dec 2026)
 - Ethereum Mainnet; Aave V3 USDC variable debt (interestRateMode 2).
-- 500,000 USDC non-revolving cumulative cap (500000000000 base units).
+- 20,000 USDC non-revolving cumulative cap (20000000000 base units).
 - First tranche exactly 10,000 USDC (10000000000); subsequent amounts and
   dates not specified. The draft enforces first draw and cumulative cap only;
   later amounts are flexible within remaining cap and actual approved allowance,
@@ -88,7 +88,7 @@ current executable instruction. The main origination register's separate
    Allowance must cover the requested draw and not exceed remaining facility.
    Ballet mode requires exact tranche delegation; external providers may grant up to the remaining cap. No delegation is
    fabricated by this agreement. Initial acceptance verifies only the initial
-   draw's capacity, not a funded commitment of 500,000 USDC.
+   draw's capacity, not a funded commitment of 20,000 USDC.
 5. Each separate Ballet-authorized borrowAndForward(amount) rechecks security,
    actual allowance, available borrows, projected
    HF >= 2.0 including existing debt, and actual post-borrow HF >= 2.0. It
@@ -225,7 +225,7 @@ the borrow path.
 - Guards move into the wrapper / Ballet: lock over 761 and 871 on Whale V1 with
   Epic tier 0, face 630 ETH, active expiry ≥ 730 days (`_security`); pre- and
   post-borrow HF ≥ 2.0 with projected HF ≥ 2.0 (`_credit`, `_borrowAndForward`);
-  124% book coverage and the non-revolving 500,000 USDC cap; Aave's own LTV and
+  124% book coverage and the non-revolving 20,000 USDC cap; Aave's own LTV and
   liquidation threshold now apply to Ballet's account, which carries the debt and
   liquidation risk directly. HOLD; nothing signed, deployed or sent.
 
@@ -235,8 +235,8 @@ the borrow path.
 Flow: Ballet (delegator, Aave debt account) → deployed `EWBDeedCreditHandshake`
 wrapper (checks deed, locked rights 761/871 and exact delegation) → Aave V3 Pool
 (borrows USDC variable mode 2, `onBehalfOf = Ballet`) → 10,000 USDC transferred to
-the Ballet wallet in the same transaction. The 500,000 USDC facility is a
-non-revolving ceiling: after the first 10,000 draw, `remainingFacility` is 490,000.
+the Ballet wallet in the same transaction. The 20,000 USDC facility is a
+non-revolving ceiling: after the first 10,000 draw, `remainingFacility` is 10,000.
 
 1. Confirm the deed lock on Whale V1 `0x7048…07529` over 761 and 871 (Epic tier 0,
    locked, face 630 ETH, expiry ≥ 730 days). At block 26,721,306: `lockCount` 0,

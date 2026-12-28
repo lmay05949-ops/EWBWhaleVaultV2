@@ -124,7 +124,7 @@ jobs:
           SALT = "0x" + "00" * 32
           OLD_IMPL = "0xed7f0308a6e687b09f9b508e0f79902bd0aea401"
           ZERO = "0x" + "00" * 20
-          DRAW = 10_000 * 10**6
+          DRAW = 20_000 * 10**6
           ADDR = re.compile(r"0x[0-9a-fA-F]{40}")
 
           def env(name):
@@ -637,7 +637,7 @@ jobs:
               if allowance_vals is None:
                   drawdown_blockers.append("USDC delegation allowance unavailable: %s" % allowance_err)
               elif allowance_vals[0] < DRAW:
-                  drawdown_blockers.append("USDC borrowAllowance(delegator, delegatee) is below 10,000 USDC")
+                  drawdown_blockers.append("USDC borrowAllowance(delegator, delegatee) is below 20,000 USDC")
               debt_vals, debt_err = try_uints(USDC_DEBT, "balanceOf(address)(uint256)", delegator, count=1)
               financing["existingUsdcDebt"] = (str(debt_vals[0]) if debt_vals is not None else None)
               price_vals, price_err = try_uints(AAVE_ORACLE, "getAssetPrice(address)(uint256)", USDC, count=1)
@@ -649,7 +649,7 @@ jobs:
                   financing["amountUsdBase"] = str(amount_usd_base)
                   coll, debt, avail, threshold, ltv, hf_before = acct_vals
                   if avail < amount_usd_base:
-                      drawdown_blockers.append("available borrows are below the 10,000 USDC value")
+                      drawdown_blockers.append("available borrows are below the 20,000 USDC value")
                   weighted = (coll * threshold) // 10000
                   new_debt = debt + amount_usd_base
                   hf_after = (weighted * 10**18) // new_debt if new_debt > 0 else None
@@ -670,7 +670,7 @@ jobs:
                   if liq_vals is None:
                       drawdown_blockers.append("USDC liquidity unavailable: %s" % liq_err)
                   elif liq_vals[0] < DRAW:
-                      drawdown_blockers.append("USDC reserve liquidity is below 10,000 USDC")
+                      drawdown_blockers.append("USDC reserve liquidity is below 20,000 USDC")
               if is_addr(delegatee):
                   ok_b, out_b, err_b = try_call(POOL, "borrow(address,uint256,uint256,uint16,address)", USDC, DRAW, "2", "0", delegator, from_=delegatee)
                   financing["aaveBorrowSimulation"] = {"ok": ok_b, "error": None if ok_b else err_b}
@@ -687,7 +687,7 @@ jobs:
           drawdown_tx = None
           if not drawdown_blockers and chosen_call is not None:
               drawdown_tx = {
-                  "id": "drawdown-10000-usdc",
+                  "id": "drawdown-20000-usdc",
                   "chainId": 1,
                   "from": OWNER,
                   "to": delegatee,
@@ -712,7 +712,7 @@ jobs:
               "sourceCommit": source_commit,
               "from": OWNER,
               "nonce": nonce,
-              "drawdown": "10000 USDC",
+              "drawdown": "20000 USDC",
               "amountUsdc": str(DRAW),
               "settlement": settlement,
               "delegator": delegator or None,
