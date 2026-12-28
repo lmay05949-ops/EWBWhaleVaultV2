@@ -452,7 +452,10 @@ contract EWBFinanceIntegrationTest {
         require(loan1 == 1 && loan2 == 2, "separate loans");
 
         // The observation lock reaches the 730-day-style recorded expiry;
-        // unlocked rights still require maturity and zero secured debt.
+        // unlocked rights still require maturity and zero secured debt. Keep
+        // the ETH/USD feed fresh across the warp so the bridge debt read works.
+        vm.prank(OWNER);
+        oracle.setChainlinkMaxAge(365 days + 1);
         vm.warp(EXPIRY);
 
         // The unfinanced right unlocks freely after maturity.
