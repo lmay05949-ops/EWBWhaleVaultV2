@@ -280,6 +280,19 @@ jobs:
               lien_section["note"] = "Supply lien_controller on workflow_dispatch to append WETH funding and setLien for #5919; it must not be the owner wallet. #761/#871 accounts cannot setLien before minting because owner() calls ownerOf and the tokens are unminted."
           txns.extend(lien_section["transactions"])
 
+          facility_usdc = 500_000 * 10**6
+          drawdown_usdc = 10_000 * 10**6
+          drawdown_wiring = None
+          if impl_verified:
+              drawdown_wiring = {
+                  "gate": "open",
+                  "facilityValueUsdc": str(facility_usdc),
+                  "drawdownValueUsdc": str(drawdown_usdc),
+                  "recipient": OWNER,
+                  "settlementAccount": accounts[5919],
+                  "note": "Wired only while the deployment gate is open; still unsigned and requires the approved delegator/delegatee funding route.",
+              }
+
           payload = {
               "status": "UNSIGNED ACTIVATION PAYLOAD - no signing, no broadcast",
               "chainId": 1,
@@ -296,6 +309,8 @@ jobs:
               "runtimeSha256": runtime_sha,
               "accounts": {str(k): v for k, v in accounts.items()},
               "v2TiersLocked": tiers_locked,
+              "facilityValueUsdc": str(facility_usdc),
+              "drawdownWiring": drawdown_wiring,
               "lendingAddresses": lending,
               "lienEnforcement": lien_section,
               "transactions": txns,
@@ -303,6 +318,7 @@ jobs:
                   "Send only this sequence from the owner wallet 0xc82A...46cf on chain 1.",
                   "Re-read cast nonce immediately before each signature; nonces shown assume every earlier step is mined in order.",
                   "Implementation deployment is separate: when deploymentGate.accountsAllowed is false only the deployment transaction is emitted; re-run this workflow after it mines so the runtime bytecode is verified before any createAccount transaction is emitted.",
+                  "Drawdown wiring is emitted only while deploymentGate.accountsAllowed is true; facility value is 500,000 USDC and the drawdown value is 10,000 USDC.",
                   "Existing inert accounts 0xf3ba...d601 (#5919), 0xdd09...cf30 (#761), 0x282f...f642 (#871) point at codeless implementation 0x0651...25dc and are replaced by these.",
                   "No signing, funding, lien, lock or broadcast happens here.",
               ],
