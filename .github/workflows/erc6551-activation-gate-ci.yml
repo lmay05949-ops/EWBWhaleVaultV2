@@ -73,7 +73,7 @@ jobs:
           for key in ("fail", "cancelled", "skipped", "todo"):
               if count(key) != 0:
                   raise SystemExit("FAIL_CLOSED: nonzero " + key)
-          if re.search(r"#\s*(SKIP|TODO)\b", log, re.I):
+          if re.search(r"^\s*(?:not )?ok\s+\d+\b[^\n]*#\s*(?:SKIP|TODO)\b", log, re.I | re.M):
               raise SystemExit("FAIL_CLOSED: skipped or todo test")
           names = ["fabricated_attestation_digests", "null_controller_with_eight_pass", "unauthorized_claim_lien_destination", "invalid_create_account_selector", "unknown_nested_property", "hex_encoded_frozen_token_ids", "negative_or_unsafe_nonce", "missing_explicit_signing_export_flags", "premature_rights_release_not_reverted", "stale_fork_block_hash", "missing_candidate_specific_evidence", "inconsistent_funding_or_drawdown_simulation"]
           passed = re.findall(r"^ok \d+ - (.+)$", log, re.M)
