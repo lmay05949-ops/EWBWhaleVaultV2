@@ -726,6 +726,10 @@ jobs:
               ],
           }
 
+          # Review quarantine: never serialize executable transactions.
+          print("FAIL_CLOSED [publication]: review branch publication disabled")
+          raise SystemExit(1)
+
           outputs = {
               "implementation-deployment-unsigned.json": stage_a,
               "accounts-unsigned.json": stage_b,
