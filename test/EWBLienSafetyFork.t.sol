@@ -358,4 +358,19 @@ contract EWBLienSafetyForkTest {
             require(account.lienWETH() == 0, "lien not cleared by the WETH claim");
         }
     }
+
+    function testForkRecoveryCannotGrantWethAllowance() public {
+        require(_fork(), "authenticated fork RPC required");
+        (EWBTokenBoundAccount account, address holder) = _setup(LIEN + 5 ether);
+        vm.prank(holder);
+        account.setLien(CONTROLLER, uint128(LIEN));
+        vm.prank(CONTROLLER);
+        (bool ok, bytes4 selector) = _callAccount(account,
+            abi.encodeWithSelector(EWBTokenBoundAccount.claimLien.selector, WETH, uint256(0),
+                abi.encodeWithSelector(IWETH9Lien.approve.selector, SPENDER, type(uint256).max)));
+        require(!ok && selector == EWBTokenBoundAccount.WethAllowanceLocked.selector, "recovery approval allowed");
+        require(account.lienWETH() == LIEN && account.lienController() == CONTROLLER, "lien changed");
+        require(IWETH9Lien(WETH).allowance(address(account), SPENDER) == 0, "allowance changed");
+        require(IWETH9Lien(WETH).balanceOf(address(account)) == LIEN + 5 ether, "balance changed");
+    }
 }

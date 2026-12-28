@@ -607,9 +607,19 @@ contract EWBLifecycleTest {
 
         // Default; the lender takes its lien from the account.
         uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
+        vault.releaseAccountLien(lockId);
+        require(EWBTokenBoundAccount(payable(account)).lienWETH() == 22 ether, "financed lien intact");
+        require(bridge.outstandingDebt(lockId) == 10_000e6, "debt intact");
         vm.warp(NOW + LOCK_TERM + 1);
         bridge.markDefault(loanId);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Defaulted, "defaulted");
+
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
+        vault.releaseAccountLien(lockId);
+        require(EWBTokenBoundAccount(payable(account)).lienWETH() == 22 ether, "defaulted lien intact");
 
         vm.prank(OWNER);
         vault.claimAccountLien(
@@ -624,7 +634,7 @@ contract EWBLifecycleTest {
         require(LifeMockWETH(WETH).balanceOf(account) == 12 ether, "remaining backing");
 
         vm.prank(OWNER);
-        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LienNotSet.selector);
+        vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
         vault.releaseAccountLien(lockId);
 
         // The bridge writes off and resolves; then the unlock is allowed
