@@ -101,6 +101,12 @@ class ReviewGateTests(unittest.TestCase):
         self.assertEqual(r["accountActivationGate"]["frozenRights"],[636,640])
         self.assertEqual(r["accountActivationGate"]["lockDurationSeconds"],63072000)
         self.assertEqual(r["lienEnforcement"]["claimLien"],"FAIL_CLOSED")
+        w=r["drawdownWiringSpec"]["wiring20k"]
+        self.assertEqual(w["sourceAccount"],"0xf7Cb755354D758d15860ead4965da7095bFc6EE9")
+        self.assertEqual(w["targetDelegatee"],"0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D")
+        self.assertEqual(w["amountUsdc"],"20000000000")
+        self.assertEqual(w["classification"],"APPROVE_DELEGATION_CAP_NOT_FUNDED_BALANCE")
+        self.assertIsNone(w["settlementRecipient"])
 
     def test_tracked_payload_quarantined(self):
         tracked=json.loads((ROOT/"deploy/erc6551-activation-unsigned.json").read_text())

@@ -51,7 +51,27 @@
     "recipient": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
     "settlementAccountId": "5919",
     "settlementAccount": null,
-    "settlementAccountVerified": false
+    "settlementAccountVerified": false,
+    "wiring20k": {
+      "kind": "UNSIGNED_REVIEW_SPEC_ONLY",
+      "sourceAccount": "0xf7Cb755354D758d15860ead4965da7095bFc6EE9",
+      "sourceTokenId": "5919",
+      "sourceOwnerRequired": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+      "targetDelegatee": "0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D",
+      "amountUsdc": "20000000000",
+      "classification": "APPROVE_DELEGATION_CAP_NOT_FUNDED_BALANCE",
+      "debtToken": "0x72E95b8931767C79bA4eEe721354d6E99a61D004",
+      "innerCalldata": "0xc04a8a100000000000000000000000002e4c26b33ae96823e1c37cdbcb28df0169a2738d00000000000000000000000000000000000000000000000000000004a817c800",
+      "wrappedInExecute": true,
+      "executePreviewOnly": true,
+      "settlementRecipient": null,
+      "settlementDecision": "UNRESOLVED: whether 20,000 USDC stays at the delegatee or returns to Ballet 0xc82A...46cf",
+      "preconditions": [
+        "implementation 0x21d225a0AADD360d41E79a1D527f5f3348E7D13F runtime bytecode matches certified hash",
+        "#5919 account owner() is Ballet 0xc82A...46cf",
+        "WETH collateral supplied on behalf of the delegator before any drawdown"
+      ]
+    }
   },
   "drawdownWiring": null,
   "lienEnforcement": {
