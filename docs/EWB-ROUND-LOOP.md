@@ -73,10 +73,13 @@ otherwise returns):
 
 | Field | Value |
 | --- | --- |
-| Fork run | pending the first CI run on `feat/round-loop` |
-| Block | pending |
-| Test | `testForkRoundLoopAgainstLiveOracle` |
-| Result | pending |
+| Fork run | GitHub Actions run 52223267068, job 161493927168, branch `feat/round-loop` (commit `c19e210`) |
+| Block | **26,726,384** (the workflow pins the fork at latest − 10; `FORK_BLOCK_NUMBER: 26726384` in the run env) |
+| Test | `testForkRoundLoopAgainstLiveOracle` — PASS |
+| Unit tests | 7 of 7 PASS in `EWBRoundLoopTest`; full suite 156 passed, 0 failed, 3 skipped (159 total) |
+| Oracle read | live `EWBGorillaOracle` floor and ETH/USD on the fork, face set to the live floor |
+| USDC | mock USDC on the fork, real USDC contract checked for code only |
+| Result | PASS (fork-only simulation; nothing signed or sent) |
 
 ### What is not covered
 
