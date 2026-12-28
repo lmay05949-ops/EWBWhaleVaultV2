@@ -86,28 +86,62 @@ jobs:
           PY
   fork-preflight:
     needs: verifier-regression
+    if: github.ref == 'refs/heads/fix/erc6551-activation-gate' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    environment: mainnet-fork-readonly
+    env:
+      PUBLISH_BATCH: "false"
+      FAIL_CLOSED: "true"
     steps:
       - uses: actions/checkout@v4
-      - name: Require authenticated RPC and pinned block
+        with:
+          persist-credentials: false
+      - name: Fail-closed RPC and pinned-block preflight
         env:
           MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
           FORK_BLOCK_NUMBER: ${{ vars.FORK_BLOCK_NUMBER }}
+          FORK_BLOCK_HASH: ${{ vars.FORK_BLOCK_HASH }}
+        shell: bash
         run: |
           set -euo pipefail
+          test "$PUBLISH_BATCH" = false
           test -n "$MAINNET_FORK_RPC" || { echo "FAIL_CLOSED: missing RPC"; exit 1; }
           [[ "$FORK_BLOCK_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "FAIL_CLOSED: invalid pinned block"; exit 1; }
+          [[ "$FORK_BLOCK_HASH" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "FAIL_CLOSED: missing or invalid pinned block hash"; exit 1; }
+          python3 - <<'PY'
+          import json, os, urllib.request
+          def rpc(method, params):
+              req = urllib.request.Request(os.environ["MAINNET_FORK_RPC"], data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(), headers={"Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      obj = json.load(response)
+                  if obj.get("error") or obj.get("result") is None:
+                      raise ValueError()
+                  return obj["result"]
+              except Exception:
+                  raise SystemExit("FAIL_CLOSED: RPC request failed: " + method)
+          if rpc("eth_chainId", []) != "0x1":
+              raise SystemExit("FAIL_CLOSED: not Ethereum Mainnet")
+          number = int(os.environ["FORK_BLOCK_NUMBER"])
+          block = rpc("eth_getBlockByNumber", [hex(number), False])
+          if block.get("number") != hex(number) or str(block.get("hash", "")).lower() != os.environ["FORK_BLOCK_HASH"].lower():
+              raise SystemExit("FAIL_CLOSED: pinned block number/hash mismatch")
+          print("PASS: Mainnet pinned block number and hash verified; financial HOLD")
+          PY
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
-      - name: Verify pinned fork and required test suite
+      - name: Verify required fork test suite
         env:
           MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
           FORK_BLOCK_NUMBER: ${{ vars.FORK_BLOCK_NUMBER }}
+          FORK_BLOCK_HASH: ${{ vars.FORK_BLOCK_HASH }}
         run: |
           set -euo pipefail
+          test "$PUBLISH_BATCH" = false
           test "$(cast chain-id --rpc-url "$MAINNET_FORK_RPC")" = 1
-          cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_FORK_RPC" >/dev/null
+          ACTUAL_HASH="$(cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_FORK_RPC" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["hash"])')"
+          test "${ACTUAL_HASH,,}" = "${FORK_BLOCK_HASH,,}" || { echo "FAIL_CLOSED: fork hash changed"; exit 1; }
           forge test --list --match-contract '^ActivationGateForkTest$' | tee /tmp/activation-tests.txt
-          grep -q 'ActivationGateForkTest' /tmp/activation-tests.txt
+          grep -q 'ActivationGateForkTest' /tmp/activation-tests.txt || { echo "FAIL_CLOSED: required fork suite missing"; exit 1; }
           forge test --fork-url "$MAINNET_FORK_RPC" --fork-block-number "$FORK_BLOCK_NUMBER" --match-contract '^ActivationGateForkTest$'
