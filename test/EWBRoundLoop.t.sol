@@ -521,7 +521,7 @@ contract EWBRoundLoopTest {
 contract EWBRoundLoopForkTest {
     VmRoundLoop private constant vm = VmRoundLoop(0x7109709ECfa91a80626fF3989D68f67F5b1DD12D);
 
-    address private constant EWB_ORACLE = 0x5a82A37899219F58cBD21d7F1873554eb5A21bEe;
+    address private constant EWB_ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
     address private constant EWB_NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address private constant USDC_MAINNET = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address private constant BORROWER = address(0xB0B);
