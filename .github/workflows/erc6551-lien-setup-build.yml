@@ -3,18 +3,37 @@ name: ERC6551 lien setup build
 on:
   workflow_dispatch:
     inputs:
-      lien_controller:
-        description: "Lien controller address (may call releaseLien/claimLien)"
+      implementation:
+        description: "Deployed EWBTokenBoundAccount implementation address (runtime bytecode verified before account creation)"
         required: false
-        default: "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
+        default: ""
+      lien_controller:
+        description: "Explicit lien controller address (enforcing vault or lender; must not be the owner wallet)"
+        required: true
       lien_weth:
-        description: "Lien amount in WETH wei (default 315 ETH, the Epic face)"
+        description: "Lien amount in WETH wei"
         required: false
         default: "315000000000000000000"
       token_ids:
-        description: "Token IDs to create ERC-6551 accounts for (space/comma separated; 5919 first)"
+        description: "Token IDs for ERC-6551 account creation (unminted rights stay unminted)"
         required: false
         default: "5919 761 871"
+      delegator:
+        description: "Existing funded Aave delegator address (onBehalfOf)"
+        required: false
+        default: ""
+      delegatee:
+        description: "Deployed delegatee contract address"
+        required: false
+        default: ""
+      settlement:
+        description: "USDC settlement recipient (must be the verified #5919 account)"
+        required: false
+        default: ""
+      min_health_factor:
+        description: "Minimum health factor (1e18 = 1.0) before and after the draw"
+        required: false
+        default: "2000000000000000000"
   push:
     branches:
       - review/erc6551-account-build-20261228
@@ -72,20 +91,21 @@ jobs:
           test "$(wc -c < lien-setup/runtime.hex)" -gt 2
           (cd lien-setup && sha256sum creation.hex runtime.hex abi.json EWBTokenBoundAccount.sol certified-source-sha256.txt source-commit.txt HOLD.txt > build-sha256.txt)
           cat lien-setup/build-sha256.txt
-      - name: Prepare unsigned ERC-6551 account and lien setup payload
+      - name: Prepare pinned, unsigned setup and drawdown payloads
         shell: bash
         env:
-          LIEN_CONTROLLER: ${{ inputs.lien_controller || '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf' }}
+          IMPLEMENTATION: ${{ inputs.implementation }}
+          LIEN_CONTROLLER: ${{ inputs.lien_controller }}
           LIEN_WETH: ${{ inputs.lien_weth || '315000000000000000000' }}
           TOKEN_IDS: ${{ inputs.token_ids || '5919 761 871' }}
+          DELEGATOR: ${{ inputs.delegator }}
+          DELEGATEE: ${{ inputs.delegatee }}
+          SETTLEMENT: ${{ inputs.settlement }}
+          MIN_HEALTH_FACTOR: ${{ inputs.min_health_factor || '2000000000000000000' }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json
-          import os
-          import pathlib
-          import re
-          import subprocess
+          import hashlib, json, os, pathlib, re, subprocess
           from datetime import datetime, timezone
 
           RPC = "https://ethereum-rpc.publicnode.com"
@@ -94,330 +114,634 @@ jobs:
           REGISTRY = "0x000000006551c19487814612e58FE06813775758"
           WETH = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
           USDC = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+          USDC_DEBT = "0x72E95b8931767C79bA4eEe721354d6E99a61D004"
+          POOL = "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2"
+          DATA_PROVIDER = "0x0a16f2FCC0D44FaE41cc54e079281D84A363bECD"
+          AAVE_ORACLE = "0x54586bE62E3c3580375aE3723C145253060Ca0C2"
+          AWETH = "0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8"
           SALT = "0x" + "00" * 32
           OLD_IMPL = "0xed7f0308a6e687b09f9b508e0f79902bd0aea401"
-          COLLECTION_OWNER = "0xCbe253E5363C13bff96974BDA6fA0cc25D949696"
-          CONTROLLER = os.environ["LIEN_CONTROLLER"]
-          LIEN_WETH = int(os.environ["LIEN_WETH"])
-          TOKEN_IDS = [int(x) for x in os.environ["TOKEN_IDS"].replace(",", " ").split()]
+          ZERO = "0x" + "00" * 20
+          DRAW = 10_000 * 10**6
+          ADDR = re.compile(r"0x[0-9a-fA-F]{40}")
 
-          def run(args):
-              p = subprocess.run(args, capture_output=True, text=True)
-              if p.returncode != 0:
-                  raise RuntimeError(" ".join(args) + " -> " + (p.stderr.strip() or p.stdout.strip()))
-              return p.stdout.strip()
+          def env(name):
+              return os.environ.get(name, "").strip()
 
-          def run_opt(args):
-              p = subprocess.run(args, capture_output=True, text=True)
-              return p.stdout.strip() if p.returncode == 0 else None
+          def is_addr(value):
+              return bool(value) and re.fullmatch(r"0x[0-9a-fA-F]{40}", value) is not None
 
-          def address_of(text):
-              found = re.findall(r"0x[0-9a-fA-F]{40}", text or "")
-              return found[-1] if found else None
+          def norm(hexstr):
+              return (hexstr or "").lower().replace("0x", "")
 
-          def uint_of(text):
-              m = re.search(r"\d+", text or "")
-              return int(m.group(0)) if m else None
+          def sh(args):
+              p = subprocess.run(["cast", *args], capture_output=True, text=True)
+              return p.returncode == 0, p.stdout.strip(), (p.stderr.strip() or p.stdout.strip())
 
-          def call_uint(to, sig, *args):
-              out = run_opt(["cast", "call", to, sig, *[str(a) for a in args], "--rpc-url", RPC])
-              return uint_of(out) if out is not None else None
+          def must(args):
+              ok, out, err = sh(args)
+              if not ok:
+                  raise RuntimeError("cast " + " ".join(args) + " failed: " + err)
+              return out
 
-          block = int(run(["cast", "block-number", "--rpc-url", RPC]))
-          chain_id = int(run(["cast", "chain-id", "--rpc-url", RPC]))
+          def rpc_opt_args():
+              return ["--rpc-url", RPC]
+
+          block = int(must(["block-number", *rpc_opt_args()]))
+          chain_id = int(must(["chain-id", *rpc_opt_args()]))
           if chain_id != 1:
-              raise SystemExit(f"expected chain 1, read {chain_id}")
-          nonce = int(run(["cast", "nonce", "--rpc-url", RPC, OWNER]))
-          gas_price = run_opt(["cast", "gas-price", "--rpc-url", RPC])
+              raise SystemExit("expected chain 1, read %d" % chain_id)
+          nonce = int(must(["nonce", *rpc_opt_args(), "--block", str(block), OWNER]))
+          gas_price = must(["gas-price", *rpc_opt_args()])
+
+          def run_at(args):
+              return must([*args, "--rpc-url", RPC, "--block", str(block)])
+
+          def try_at(args):
+              return sh([*args, "--rpc-url", RPC, "--block", str(block)])
+
+          def call_at(to, sig, *args, from_=None):
+              cmd = ["call"]
+              if from_:
+                  cmd += ["--from", from_]
+              return [*cmd, to, sig, *[str(a) for a in args]]
+
+          def try_call(to, sig, *args, from_=None):
+              return try_at(call_at(to, sig, *args, from_=from_))
+
+          def call_val(to, sig, *args):
+              return run_at(call_at(to, sig, *args))
+
+          def code_at(addr):
+              out = run_at(["code", addr])
+              if not re.fullmatch(r"0x[0-9a-fA-F]*", out):
+                  raise RuntimeError("cast code returned unexpected output for " + addr + ": " + out)
+              return out
+
+          def parse_uints(out):
+              vals = []
+              for line in [l.strip() for l in out.splitlines() if l.strip()]:
+                  if re.fullmatch(r"\d+", line):
+                      vals.append(int(line))
+                  elif re.fullmatch(r"0x[0-9a-fA-F]+", line):
+                      vals.append(int(line, 16))
+              return vals
+
+          def one_uint(to, sig, *args):
+              vals = parse_uints(call_val(to, sig, *args))
+              if len(vals) != 1:
+                  raise RuntimeError("expected one uint from %s %s, got %r" % (to, sig, vals))
+              return vals[0]
+
+          def try_uints(to, sig, *args, count):
+              ok, out, err = try_call(to, sig, *args)
+              if not ok:
+                  return None, err
+              vals = parse_uints(out)
+              if len(vals) < count:
+                  return None, "short return from %s %s: %r" % (to, sig, out)
+              return vals[:count], None
+
+          def try_addr(to, sig, *args):
+              ok, out, err = try_call(to, sig, *args)
+              if not ok:
+                  return None, err
+              addrs = ADDR.findall(out)
+              return (addrs[-1] if addrs else None), (None if addrs else "no address in " + repr(out))
+
+          def owner_of(token_id):
+              ok, out, err = try_call(NFT, "ownerOf(uint256)(address)", token_id)
+              if ok:
+                  addrs = ADDR.findall(out)
+                  if not addrs:
+                      raise RuntimeError("ownerOf returned no address for " + str(token_id))
+                  return addrs[-1], True
+              low = err.lower()
+              if "nonexistent" in low or "does not exist" in low:
+                  return None, False
+              raise RuntimeError("ownerOf(" + str(token_id) + ") RPC error: " + err)
+
+          def token_binding(account):
+              ok, out, err = try_call(account, "token()(uint256,address,uint256)")
+              if not ok:
+                  return None, err
+              lines = [l.strip() for l in out.splitlines() if l.strip()]
+              if len(lines) < 3:
+                  return None, "short token() return: " + repr(out)
+              try:
+                  return {"chainId": int(lines[0]), "tokenContract": lines[1], "tokenId": int(lines[2])}, None
+              except Exception:
+                  return None, "token() parse failed: " + repr(out)
+
+          def calldata(sig, *args):
+              return must(["calldata", sig, *[str(a) for a in args]])
+
+          def estimate_call(to, sig, *args):
+              ok, out, err = try_at(["estimate", "--from", OWNER, to, sig, *[str(a) for a in args]])
+              return int(out) if ok and out.isdigit() else None
+
+          def estimate_create(data):
+              ok, out, err = try_at(["estimate", "--from", OWNER, "--create", data])
+              return int(out) if ok and out.isdigit() else None
+
+          implementation_input = env("IMPLEMENTATION")
+          controller = env("LIEN_CONTROLLER")
+          lien_weth = int(env("LIEN_WETH") or "315000000000000000000")
+          token_ids = [int(x) for x in (env("TOKEN_IDS") or "5919 761 871").replace(",", " ").split()]
+          delegator = env("DELEGATOR")
+          delegatee = env("DELEGATEE")
+          settlement_input = env("SETTLEMENT")
+          min_hf = int(env("MIN_HEALTH_FACTOR") or "2000000000000000000")
+          read_at = datetime.now(timezone.utc).isoformat()
+
+          if implementation_input and not is_addr(implementation_input):
+              raise SystemExit("implementation input is not an address")
+          if not token_ids or 5919 not in token_ids:
+              raise SystemExit("token_ids must include 5919")
 
           creation = pathlib.Path("lien-setup/creation.hex").read_text().strip()
           runtime = pathlib.Path("lien-setup/runtime.hex").read_text().strip()
           source_commit = pathlib.Path("lien-setup/source-commit.txt").read_text().strip()
+          predicted_addrs = ADDR.findall(must(["compute-address", "--nonce", str(nonce), OWNER]))
+          if not predicted_addrs:
+              raise RuntimeError("cast compute-address returned no address")
+          predicted_impl = predicted_addrs[-1]
 
-          impl = address_of(run(["cast", "compute-address", "--nonce", str(nonce), OWNER]))
-          if impl is None:
-              raise SystemExit("could not compute the implementation address")
+          if implementation_input:
+              impl = implementation_input
+              impl_source = "input"
+          else:
+              impl = predicted_impl
+              impl_source = "predicted from live nonce at block %d" % block
+          impl_code = code_at(impl)
+          impl_has_code = norm(impl_code) != ""
+          runtime_match = impl_has_code and norm(impl_code) == norm(runtime)
+          impl_verified = bool(implementation_input) and runtime_match
+          impl_blockers = []
+          if implementation_input:
+              if not impl_has_code:
+                  impl_blockers.append("implementation has no code at block %d" % block)
+              elif not runtime_match:
+                  impl_blockers.append("deployed runtime bytecode does not match the compiled certified EWBTokenBoundAccount")
+          elif impl_has_code:
+              impl_blockers.append("predicted implementation address already has code; supply implementation explicitly")
 
-          def estimate(*args):
-              out = run_opt(["cast", "estimate", *args, "--rpc-url", RPC])
-              return int(out) if out and out.isdigit() else None
+          eth_raw = must(["rpc", *rpc_opt_args(), "eth_getBalance", OWNER, hex(block)])
+          if eth_raw.startswith('"'):
+              eth_raw = json.loads(eth_raw)
+          owner_eth = int(eth_raw, 16)
+          owner_weth = one_uint(WETH, "balanceOf(address)(uint256)", OWNER)
+          owner_usdc = one_uint(USDC, "balanceOf(address)(uint256)", OWNER)
+          old_code = code_at(OLD_IMPL)
+          old_account_addrs = ADDR.findall(call_val(
+              REGISTRY, "account(address,bytes32,uint256,address,uint256)(address)",
+              OLD_IMPL, SALT, "1", NFT, "5919",
+          ))
+          old_account = old_account_addrs[-1] if old_account_addrs else None
+          old_account_code = code_at(old_account) if old_account else None
+          account5919_addrs = ADDR.findall(call_val(
+              REGISTRY, "account(address,bytes32,uint256,address,uint256)(address)",
+              impl, SALT, "1", NFT, "5919",
+          ))
+          if len(account5919_addrs) != 1:
+              raise RuntimeError("registry account read failed for #5919")
+          account5919 = account5919_addrs[0]
 
-          deploy_gas = estimate("--from", OWNER, "--create", creation)
+          stage_a = {
+              "status": "IMPLEMENTATION_VERIFIED" if impl_verified else ("IMPLEMENTATION_NOT_VERIFIED" if implementation_input else "UNSIGNED_DEPLOYMENT_PAYLOAD"),
+              "chainId": 1,
+              "block": block,
+              "readAt": read_at,
+              "rpc": RPC,
+              "sourceCommit": source_commit,
+              "from": OWNER,
+              "nonce": nonce,
+              "implementation": impl,
+              "implementationSource": impl_source,
+              "predictedImplementation": predicted_impl,
+              "implementationCode": impl_code,
+              "runtimeVerified": impl_verified,
+              "runtimeSha256": hashlib.sha256(runtime.encode()).hexdigest(),
+              "creationSha256": hashlib.sha256(creation.encode()).hexdigest(),
+              "blockers": impl_blockers,
+              "transactions": [],
+              "notes": [
+                  "Implementation deployment is separate from registry account creation.",
+                  "Verify the deployed runtime bytecode before creating accounts.",
+                  "Unsigned only; nothing signed, sent or broadcast.",
+                  "No Reown, WalletConnect, DEX, mock funding or automatic broadcast.",
+              ],
+          }
+          if not implementation_input and not impl_has_code:
+              stage_a["transactions"].append({
+                  "id": "deploy-account-implementation",
+                  "chainId": 1,
+                  "from": OWNER,
+                  "to": None,
+                  "nonce": nonce,
+                  "value": "0x0",
+                  "data": creation,
+                  "gasLimit": estimate_create(creation),
+                  "gasPrice": gas_price,
+                  "predictedContractAddress": predicted_impl,
+              })
 
           tokens = []
-          for tid in TOKEN_IDS:
-              account = address_of(run([
-                  "cast", "call", REGISTRY,
-                  "account(address,bytes32,uint256,address,uint256)(address)",
-                  impl, SALT, "1", NFT, str(tid), "--rpc-url", RPC,
-              ]))
-              simulated = address_of(run([
-                  "cast", "call", REGISTRY,
-                  "createAccount(address,bytes32,uint256,address,uint256)(address)",
-                  impl, SALT, "1", NFT, str(tid), "--from", OWNER, "--rpc-url", RPC,
-              ]))
-              create_data = run([
-                  "cast", "calldata", "createAccount(address,bytes32,uint256,address,uint256)",
-                  impl, SALT, "1", NFT, str(tid),
-              ])
-              create_gas = estimate(
-                  REGISTRY, "createAccount(address,bytes32,uint256,address,uint256)",
-                  impl, SALT, "1", NFT, str(tid), "--from", OWNER,
-              )
-              owner_p = subprocess.run([
-                  "cast", "call", NFT, "ownerOf(uint256)(address)", str(tid), "--rpc-url", RPC,
-              ], capture_output=True, text=True)
-              if owner_p.returncode == 0:
-                  holder = address_of(owner_p.stdout)
-                  minted = holder is not None
-                  owner_note = None
-              else:
-                  holder = None
-                  minted = False
-                  owner_note = (owner_p.stderr.strip() or owner_p.stdout.strip() or "ownerOf reverted")
-              tokens.append({
-                  "tokenId": tid,
-                  "account": account,
-                  "simulatedCreateAccount": simulated,
-                  "createAccountData": create_data,
-                  "createAccountGas": create_gas,
-                  "minted": minted,
-                  "owner": holder,
-                  "ownerOfNote": owner_note,
-              })
+          account_blockers = list(impl_blockers)
+          if not impl_verified:
+              account_blockers.append("implementation runtime bytecode must be verified at one pinned block before account creation")
+          planned = nonce
+          account_txs = []
+          if impl_verified:
+              for tid in token_ids:
+                  addrs = ADDR.findall(call_val(
+                      REGISTRY, "account(address,bytes32,uint256,address,uint256)(address)",
+                      impl, SALT, "1", NFT, str(tid),
+                  ))
+                  if len(addrs) != 1:
+                      raise RuntimeError("registry account() read failed for token " + str(tid))
+                  account = addrs[0]
+                  code = code_at(account)
+                  exists = norm(code) != ""
+                  holder, minted = owner_of(tid)
+                  info = {
+                      "tokenId": tid,
+                      "account": account,
+                      "code": code,
+                      "exists": exists,
+                      "bound": None,
+                      "owner": None,
+                      "ownerOf": holder,
+                      "minted": minted,
+                  }
+                  if exists:
+                      binding, bind_err = token_binding(account)
+                      if binding is None:
+                          account_blockers.append("account %s exists but token() is unreadable: %s" % (account, bind_err))
+                      else:
+                          info["tokenRead"] = binding
+                          bound = (binding["chainId"] == 1 and binding["tokenContract"].lower() == NFT.lower() and binding["tokenId"] == tid)
+                          info["bound"] = bound
+                          if not bound:
+                              account_blockers.append("existing account %s token() does not bind to (1, NFT, %d)" % (account, tid))
+                      owner_addr, owner_err = try_addr(account, "owner()(address)")
+                      info["owner"] = owner_addr
+                      if owner_addr is None:
+                          account_blockers.append("existing account %s owner() is unreadable: %s" % (account, owner_err))
+                  else:
+                      ok, sim_out, sim_err = try_call(
+                          REGISTRY, "createAccount(address,bytes32,uint256,address,uint256)(address)",
+                          impl, SALT, "1", NFT, str(tid), from_=OWNER,
+                      )
+                      sim_addrs = ADDR.findall(sim_out) if ok else []
+                      sim_addr = sim_addrs[-1] if sim_addrs else None
+                      if not ok or sim_addr is None or sim_addr.lower() != account.lower():
+                          account_blockers.append("registry createAccount simulation failed for #%d: %s" % (tid, sim_err))
+                      account_txs.append({
+                          "id": "create-account-%d" % tid,
+                          "chainId": 1,
+                          "from": OWNER,
+                          "to": REGISTRY,
+                          "nonce": planned,
+                          "value": "0x0",
+                          "data": calldata("createAccount(address,bytes32,uint256,address,uint256)", impl, SALT, "1", NFT, str(tid)),
+                          "gasLimit": estimate_call(REGISTRY, "createAccount(address,bytes32,uint256,address,uint256)", impl, SALT, "1", NFT, str(tid)),
+                          "gasPrice": gas_price,
+                          "expectedAccount": account,
+                          "simulatedAccount": sim_addr,
+                      })
+                      planned += 1
+                  tokens.append(info)
 
-          owner_eth = int(run(["cast", "balance", OWNER, "--rpc-url", RPC]).split()[0])
-          owner_weth = call_uint(WETH, "balanceOf(address)(uint256)", OWNER)
-          owner_usdc = call_uint(USDC, "balanceOf(address)(uint256)", OWNER)
-          impl_code = run_opt(["cast", "code", impl, "--rpc-url", RPC]) or "0x"
-          old_impl_code = run_opt(["cast", "code", OLD_IMPL, "--rpc-url", RPC]) or "0x"
-          old_account = address_of(run_opt([
-              "cast", "call", REGISTRY,
-              "account(address,bytes32,uint256,address,uint256)(address)",
-              OLD_IMPL, SALT, "1", NFT, "5919", "--rpc-url", RPC,
-          ]) or "")
-          old_account_code = run_opt(["cast", "code", old_account, "--rpc-url", RPC]) if old_account else None
-
-          if len(TOKEN_IDS) == 0:
-              raise SystemExit("no token IDs supplied")
-          primary = next((t for t in tokens if t["tokenId"] == 5919), tokens[0])
-          primary_account = primary["account"]
-
-          weth_transfer_data = run([
-              "cast", "calldata", "transfer(address,uint256)", primary_account, str(LIEN_WETH),
-          ])
-          set_lien_data = run([
-              "cast", "calldata", "setLien(address,uint128)", CONTROLLER, str(LIEN_WETH),
-          ])
-
-          steps = []
-          planned_nonce = nonce
-          steps.append({
-              "id": "deploy-account-implementation",
-              "title": "Deploy EWBTokenBoundAccount implementation",
-              "chainId": 1,
-              "from": OWNER,
-              "to": None,
-              "nonce": planned_nonce,
-              "value": "0x0",
-              "data": creation,
-              "gasLimit": deploy_gas,
-              "gasPrice": gas_price,
-              "predictedContractAddress": impl,
-              "dataSha256": __import__("hashlib").sha256(creation.encode()).hexdigest(),
-              "runtimeSha256": __import__("hashlib").sha256(runtime.encode()).hexdigest(),
-              "preconditions": [
-                  "Owner wallet 0xc82A...46cf signs with the live nonce shown here.",
-                  "Implementation address has no code at the snapshot." if impl_code == "0x" else "Implementation address already has code; re-read nonce before signing.",
-              ],
-              "simulation": "gas estimated with cast estimate --create" if deploy_gas else "gas estimate unavailable",
-          })
-          planned_nonce += 1
-
-          for t in tokens:
-              steps.append({
-                  "id": f"create-account-{t['tokenId']}",
-                  "title": f"Create ERC-6551 account for EWB #{t['tokenId']}",
-                  "chainId": 1,
-                  "from": OWNER,
-                  "to": REGISTRY,
-                  "nonce": planned_nonce,
-                  "value": "0x0",
-                  "data": t["createAccountData"],
-                  "gasLimit": t["createAccountGas"],
-                  "gasPrice": gas_price,
-                  "expectedAccount": t["account"],
-                  "simulatedAccount": t["simulatedCreateAccount"],
-                  "preconditions": [
-                      "Deploy the account implementation first (step 1).",
-                      "createAccount does not require the NFT to be minted.",
-                      "Simulation at the snapshot returned the expected account." if t["simulatedCreateAccount"] == t["account"] else "Simulation result differs from account(); re-read before signing.",
-                  ],
-              })
-              planned_nonce += 1
-
-          funding_ready = (owner_weth is not None and owner_weth >= LIEN_WETH)
-          steps.append({
-              "id": "fund-account-weth",
-              "title": f"Fund #5919 account with {LIEN_WETH} wei WETH for the lien",
-              "chainId": 1,
-              "from": OWNER,
-              "to": WETH,
-              "nonce": planned_nonce,
-              "value": "0x0",
-              "data": weth_transfer_data,
-              "gasLimit": None,
-              "gasPrice": gas_price,
-              "preconditions": [
-                  "Account for #5919 exists (step 2).",
-                  "Owner wallet holds at least the lien amount of WETH; live read: %s wei WETH." % owner_weth,
-                  "Any address holding WETH may send this transfer; the owner must not have a WETH allowance live from the account.",
-              ],
-              "readyAtSnapshot": funding_ready,
-              "blockedReason": None if funding_ready else "owner WETH balance is below the lien amount at the snapshot",
-          })
-          planned_nonce += 1
-
-          steps.append({
-              "id": "set-lien-5919",
-              "title": "Set the lender lien on the #5919 account (setLien)",
-              "chainId": 1,
-              "from": OWNER,
-              "to": primary_account,
-              "nonce": planned_nonce,
-              "value": "0x0",
-              "data": set_lien_data,
-              "gasLimit": None,
-              "gasPrice": gas_price,
-              "lienController": CONTROLLER,
-              "lienWETH": str(LIEN_WETH),
-              "simulateAfter": "account deployed and funded with at least lienWETH",
-              "preconditions": [
-                  "Account for #5919 exists and its implementation has code (steps 1-2).",
-                  "Account holds at least lienWETH WETH (step 5).",
-                  "Caller is ownerOf(5919), the account owner(); live read at snapshot: %s." % (primary["owner"] or "unavailable"),
-                  "No WETH allowance granted through the account is non-zero.",
-                  "Lien controller is %s and can releaseLien/claimLien; confirm this is the intended lender or vault." % CONTROLLER,
-              ],
-          })
-          planned_nonce += 1
-
-          for t in tokens:
-              if t["tokenId"] == primary["tokenId"]:
-                  continue
-              transfer_data = run([
-                  "cast", "calldata", "safeTransferFrom(address,address,uint256)",
-                  OWNER, t["account"], str(t["tokenId"]),
-              ])
-              ready = bool(t["minted"] and t["owner"] and t["owner"].lower() == OWNER.lower())
-              steps.append({
-                  "id": f"move-token-{t['tokenId']}-to-account",
-                  "title": f"Move EWB #{t['tokenId']} into its ERC-6551 account",
-                  "chainId": 1,
-                  "from": OWNER,
-                  "to": NFT,
-                  "nonce": planned_nonce,
-                  "value": "0x0",
-                  "data": transfer_data,
-                  "gasLimit": None,
-                  "gasPrice": gas_price,
-                  "expectedAccount": t["account"],
-                  "preconditions": [
-                      "Token is minted to the owner wallet; only the collection owner %s can mint." % COLLECTION_OWNER,
-                      "Account exists (registry createAccount step).",
-                  ],
-                  "readyAtSnapshot": ready,
-                  "blockedReason": None if ready else (
-                      "token is unminted at the snapshot (ownerOf reverts)" if not t["minted"] else "token owner differs from 0xc82A...46cf"
-                  ),
-              })
-              planned_nonce += 1
-
-          blockers = []
-          if impl_code != "0x":
-              blockers.append("computed implementation address already has code; re-read the nonce before signing")
-          if old_impl_code == "0x" and old_account:
-              blockers.append(
-                  f"the confirmed #5919 registry transaction created {old_account} against implementation {OLD_IMPL}, which has no code and is the CREATE address for nonce 709 that was spent on that registry transaction; the new implementation and a new #5919 account are required"
-              )
-          for t in tokens:
-              if not t["minted"]:
-                  blockers.append(f"token #{t['tokenId']} is unminted; moving it into its account needs the collection owner ({COLLECTION_OWNER}) to mint it to 0xc82A...46cf first")
-          if not funding_ready:
-              blockers.append(f"owner wallet holds {owner_weth} wei WETH at the snapshot; the #5919 account needs at least {LIEN_WETH} wei WETH before setLien")
-
-          payload = {
-              "status": "UNSIGNED LIEN SETUP PAYLOAD - no signing, no broadcast",
+          stage_b = {
+              "status": "UNSIGNED_ACCOUNTS_PAYLOAD" if impl_verified else "PENDING_IMPLEMENTATION",
               "chainId": 1,
               "block": block,
-              "readAt": datetime.now(timezone.utc).isoformat(),
+              "readAt": read_at,
               "rpc": RPC,
-              "owner": OWNER,
-              "collection": NFT,
-              "registry": REGISTRY,
-              "weth": WETH,
-              "usdc": USDC,
               "sourceCommit": source_commit,
-              "inputs": {
-                  "lienController": CONTROLLER,
-                  "lienWeth": str(LIEN_WETH),
-                  "tokenIds": TOKEN_IDS,
-              },
-              "snapshotReads": {
-                  "nonce": nonce,
-                  "implementationPredicted": impl,
-                  "implementationCode": impl_code,
-                  "oldImplementation": OLD_IMPL,
-                  "oldImplementationCode": old_impl_code,
-                  "oldAccountFor5919": old_account,
-                  "oldAccountCode": old_account_code,
-                  "ownerEthWei": owner_eth,
-                  "ownerWethWei": owner_weth,
-                  "ownerUsdcUnits": owner_usdc,
-                  "tokens": tokens,
-              },
-              "steps": steps,
-              "blockers": blockers,
-              "readbackAfterSigning": [
-                  "cast code <implementation> --rpc-url https://ethereum-rpc.publicnode.com",
-                  "cast call <account> 'token()(uint256,address,uint256)' --rpc-url https://ethereum-rpc.publicnode.com",
-                  "cast call <account> 'owner()(address)' --rpc-url https://ethereum-rpc.publicnode.com",
-                  "cast call <account> 'lienController()(address)' --rpc-url https://ethereum-rpc.publicnode.com",
-                  "cast call <account> 'lienWETH()(uint128)' --rpc-url https://ethereum-rpc.publicnode.com",
-                  "cast call 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2 'balanceOf(address)(uint256)' <account> --rpc-url https://ethereum-rpc.publicnode.com",
-                  "cast call 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4 'ownerOf(uint256)(address)' 5919 --rpc-url https://ethereum-rpc.publicnode.com",
-              ],
+              "implementation": impl,
+              "runtimeVerified": impl_verified,
+              "from": OWNER,
+              "nonce": nonce,
+              "tokens": tokens,
+              "transactions": account_txs,
+              "blockers": account_blockers,
               "notes": [
-                  "Nonces are planned in order from the live nonce; re-read cast nonce before each signature.",
-                  "setLien is one-time per lien; only the lien controller can release it or claim WETH up to lienWETH.",
-                  "The old #5919 account 0xf3baa4238626760c07f6f36139b1b60a0a24d601 points at implementation 0xed7f...a401 which has no code; do not fund it.",
-                  "Nothing is signed, sent, funded, locked or moved by this workflow.",
-                  "FINANCIAL HOLD remains in force.",
+                  "Registry transactions are separate from implementation deployment.",
+                  "createAccount does not require the token to be minted; no NFT is transferred into its own ERC-6551 account.",
+                  "Unminted rights #761 and #871 stay with the existing minting-rights architecture.",
+                  "Registry simulation is a pre-check only; code, token() and owner() are verified on chain.",
+                  "Unsigned only; nothing signed, sent or broadcast.",
               ],
           }
-          out = pathlib.Path("lien-setup/lien-setup-unsigned.json")
-          out.write_text(json.dumps(payload, indent=2) + "\n")
+
+          controller_valid = is_addr(controller) and controller.lower() != ZERO.lower()
+          controller_ok = controller_valid and controller.lower() != OWNER.lower()
+          controller_code = code_at(controller) if controller_valid else None
+          primary = next((t for t in tokens if t["tokenId"] == 5919), None)
+          primary_exists = bool(primary and primary["exists"])
+          primary_bound = bool(primary and primary["bound"] is True)
+          primary_owner = primary["owner"] if primary else None
+          holder5919, minted5919 = owner_of(5919)
+          weth_balance_5919 = one_uint(WETH, "balanceOf(address)(uint256)", account5919)
+          existing_lien_controller = None
+          existing_lien_weth = None
+          spender_count = None
+          lien_blockers = list(impl_blockers)
+          if not controller_valid:
+              lien_blockers.append("explicit lien controller address is required; no default is assumed")
+          elif controller.lower() == OWNER.lower():
+              lien_blockers.append("lien controller equals the owner/borrower wallet; supply the enforcing vault or lender address")
+          if not impl_verified:
+              lien_blockers.append("implementation runtime bytecode is not verified")
+          elif not primary_exists:
+              lien_blockers.append("the verified #5919 account is not deployed yet; create it in the accounts stage first")
+          elif not primary_bound:
+              lien_blockers.append("the #5919 account token() binding is not verified")
+          elif primary_owner is None or primary_owner.lower() != OWNER.lower():
+              lien_blockers.append("the #5919 account owner() is not the holder wallet 0xc82A...46cf")
+          if impl_verified and primary_exists and primary_bound:
+              lc_addr, lc_err = try_addr(account5919, "lienController()(address)")
+              lw_vals, lw_err = try_uints(account5919, "lienWETH()(uint128)", count=1)
+              if lc_addr is None or lw_vals is None:
+                  lien_blockers.append("could not read existing lien state: %s %s" % (lc_err, lw_err))
+              else:
+                  existing_lien_controller = lc_addr
+                  existing_lien_weth = lw_vals[0]
+              sc_vals, sc_err = try_uints(account5919, "wethSpenderCount()(uint256)", count=1)
+              if sc_vals is not None:
+                  spender_count = sc_vals[0]
+          lien_txs = []
+          lien_exists = False
+          if impl_verified and controller_ok and primary_exists and primary_bound and primary_owner and primary_owner.lower() == OWNER.lower() and holder5919 and holder5919.lower() == OWNER.lower():
+              if existing_lien_weth not in (None, 0):
+                  if existing_lien_controller.lower() != controller.lower() or existing_lien_weth < lien_weth:
+                      lien_blockers.append("existing lien controller or amount differs from the requested lien")
+                  else:
+                      lien_exists = True
+              else:
+                  if spender_count not in (None, 0):
+                      lien_blockers.append("the account has recorded WETH spenders; allowances must be zero before setLien")
+                  planned = nonce
+                  if weth_balance_5919 < lien_weth:
+                      deficit = lien_weth - weth_balance_5919
+                      if owner_weth < deficit:
+                          lien_blockers.append("owner wallet holds %d wei WETH; the account needs %d more wei WETH before setLien" % (owner_weth, deficit))
+                      lien_txs.append({
+                          "id": "fund-account-weth",
+                          "chainId": 1,
+                          "from": OWNER,
+                          "to": WETH,
+                          "nonce": planned,
+                          "value": "0x0",
+                          "data": calldata("transfer(address,uint256)", account5919, deficit),
+                          "gasLimit": estimate_call(WETH, "transfer(address,uint256)", account5919, deficit),
+                          "gasPrice": gas_price,
+                      })
+                      planned += 1
+                  lien_txs.append({
+                      "id": "set-lien-5919",
+                      "chainId": 1,
+                      "from": OWNER,
+                      "to": account5919,
+                      "nonce": planned,
+                      "value": "0x0",
+                      "data": calldata("setLien(address,uint128)", controller, lien_weth),
+                      "gasLimit": estimate_call(account5919, "setLien(address,uint128)", controller, lien_weth),
+                      "gasPrice": gas_price,
+                      "lienController": controller,
+                      "lienWETH": str(lien_weth),
+                  })
+          stage_c = {
+              "status": "UNSIGNED_LIEN_PAYLOAD" if (lien_txs and not lien_blockers) else ("LIEN_EXISTS" if (lien_exists and not lien_blockers) else "PENDING"),
+              "chainId": 1,
+              "block": block,
+              "readAt": read_at,
+              "rpc": RPC,
+              "sourceCommit": source_commit,
+              "from": OWNER,
+              "nonce": nonce,
+              "tokenId": 5919,
+              "account": account5919,
+              "accountCode": code_at(account5919),
+              "holder": holder5919,
+              "wethBalance": str(weth_balance_5919),
+              "existingLien": {"controller": existing_lien_controller, "weth": existing_lien_weth, "wethSpenderCount": spender_count},
+              "lienController": controller,
+              "lienControllerCode": controller_code,
+              "lienWeth": str(lien_weth),
+              "transactions": lien_txs,
+              "blockers": lien_blockers,
+              "notes": [
+                  "The lien controller is explicit; it must be the enforcing vault or lender, never defaulted to the owner wallet.",
+                  "Only the lien controller can releaseLien or claimLien; setLien is one-time per lien.",
+                  "Unsigned only; nothing signed, sent or broadcast.",
+              ],
+          }
+
+          drawdown_blockers = []
+          settlement = settlement_input or account5919
+          if not is_addr(settlement):
+              drawdown_blockers.append("settlement is not an address")
+          elif settlement.lower() != account5919.lower():
+              drawdown_blockers.append("settlement must be the verified #5919 account %s" % account5919)
+          if not impl_verified:
+              drawdown_blockers.append("implementation runtime bytecode is not verified")
+          if not primary_exists or not primary_bound:
+              drawdown_blockers.append("the #5919 account is not deployed and bound to token 5919")
+          if not controller_ok:
+              drawdown_blockers.append("an explicit, non-owner lien controller is required")
+          if impl_verified and primary_exists and primary_bound:
+              lc_now, _ = try_addr(account5919, "lienController()(address)")
+              lw_now, _ = try_uints(account5919, "lienWETH()(uint128)", count=1)
+              if lc_now is None or lw_now is None or lw_now[0] == 0:
+                  drawdown_blockers.append("the #5919 ERC-6551 lien is not set")
+              else:
+                  if controller_valid and lc_now.lower() != controller.lower():
+                      drawdown_blockers.append("the #5919 lien controller does not match the supplied controller")
+                  if lw_now[0] < lien_weth:
+                      drawdown_blockers.append("the #5919 lien amount is below the supplied lien amount")
+                  if weth_balance_5919 < lw_now[0]:
+                      drawdown_blockers.append("the #5919 account WETH balance is below its lien amount")
+          if not is_addr(delegator):
+              drawdown_blockers.append("delegator address input is required")
+          if not is_addr(delegatee):
+              drawdown_blockers.append("delegatee address input is required")
+          financing = {}
+          chosen_call = None
+          if is_addr(delegatee):
+              dcode = code_at(delegatee)
+              financing["delegateeCodeBytes"] = len(norm(dcode)) // 2
+              if not norm(dcode):
+                  drawdown_blockers.append("delegatee has no code at block %d" % block)
+              d_owner, d_owner_err = try_addr(delegatee, "owner()(address)")
+              d_recipient, d_recipient_err = try_addr(delegatee, "recipient()(address)")
+              financing["delegateeOwner"] = d_owner
+              financing["delegateeRecipient"] = d_recipient
+              if d_owner is None:
+                  drawdown_blockers.append("delegatee owner() is unreadable: %s" % d_owner_err)
+              elif d_owner.lower() != OWNER.lower():
+                  drawdown_blockers.append("delegatee owner() is not the Ballet signing wallet %s" % OWNER)
+              if d_recipient is None:
+                  drawdown_blockers.append("delegatee recipient() is unreadable: %s" % d_recipient_err)
+              elif settlement and d_recipient.lower() != settlement.lower():
+                  drawdown_blockers.append("delegatee recipient() %s is not the settlement account %s" % (d_recipient, settlement))
+          if is_addr(delegator):
+              acct_vals, acct_err = try_uints(POOL, "getUserAccountData(address)(uint256,uint256,uint256,uint256,uint256,uint256)", delegator, count=6)
+              if acct_vals is None:
+                  financing["aave"] = {"ok": False, "error": acct_err}
+                  drawdown_blockers.append("delegator Aave account data unavailable: %s" % acct_err)
+              else:
+                  coll, debt, avail, threshold, ltv, hf_before = acct_vals
+                  financing["aave"] = {
+                      "collateralBase": str(coll),
+                      "debtBase": str(debt),
+                      "availableBorrowsBase": str(avail),
+                      "liquidationThreshold": str(threshold),
+                      "ltv": str(ltv),
+                      "healthFactorBefore": str(hf_before),
+                  }
+                  if coll == 0:
+                      drawdown_blockers.append("delegator has no Aave collateral")
+                  if hf_before < min_hf:
+                      drawdown_blockers.append("delegator health factor before the draw is below the minimum")
+              aweth_vals, aweth_err = try_uints(AWETH, "balanceOf(address)(uint256)", delegator, count=1)
+              financing["aEthWETH"] = (str(aweth_vals[0]) if aweth_vals is not None else None)
+              if aweth_vals is None:
+                  drawdown_blockers.append("delegator aWETH balance unavailable: %s" % aweth_err)
+              elif aweth_vals[0] == 0:
+                  drawdown_blockers.append("delegator holds no aWETH collateral")
+              delegatee_arg = delegatee if is_addr(delegatee) else ZERO
+              allowance_vals, allowance_err = try_uints(USDC_DEBT, "borrowAllowance(address,address)(uint256)", delegator, delegatee_arg, count=1)
+              financing["borrowAllowance"] = (str(allowance_vals[0]) if allowance_vals is not None else None)
+              if allowance_vals is None:
+                  drawdown_blockers.append("USDC delegation allowance unavailable: %s" % allowance_err)
+              elif allowance_vals[0] < DRAW:
+                  drawdown_blockers.append("USDC borrowAllowance(delegator, delegatee) is below 10,000 USDC")
+              debt_vals, debt_err = try_uints(USDC_DEBT, "balanceOf(address)(uint256)", delegator, count=1)
+              financing["existingUsdcDebt"] = (str(debt_vals[0]) if debt_vals is not None else None)
+              price_vals, price_err = try_uints(AAVE_ORACLE, "getAssetPrice(address)(uint256)", USDC, count=1)
+              financing["usdcPrice"] = (str(price_vals[0]) if price_vals is not None else None)
+              if price_vals is None or price_vals[0] == 0:
+                  drawdown_blockers.append("Aave USDC price unavailable: %s" % price_err)
+              elif acct_vals is not None:
+                  amount_usd_base = (DRAW * price_vals[0]) // 10**6
+                  financing["amountUsdBase"] = str(amount_usd_base)
+                  coll, debt, avail, threshold, ltv, hf_before = acct_vals
+                  if avail < amount_usd_base:
+                      drawdown_blockers.append("available borrows are below the 10,000 USDC value")
+                  weighted = (coll * threshold) // 10000
+                  new_debt = debt + amount_usd_base
+                  hf_after = (weighted * 10**18) // new_debt if new_debt > 0 else None
+                  financing["healthFactorAfter"] = (str(hf_after) if hf_after is not None else None)
+                  if hf_after is None or hf_after < min_hf:
+                      drawdown_blockers.append("post-borrow health factor is below the minimum")
+              ok3, out3, err3 = try_call(DATA_PROVIDER, "getReserveTokensAddresses(address)(address,address,address)", USDC)
+              a_tokens = ADDR.findall(out3) if ok3 else []
+              if len(a_tokens) < 3:
+                  drawdown_blockers.append("USDC reserve tokens unavailable: %s" % (err3 or out3))
+              else:
+                  financing["usdcAToken"] = a_tokens[0]
+                  financing["usdcVariableDebtToken"] = a_tokens[2]
+                  if a_tokens[2].lower() != USDC_DEBT.lower():
+                      drawdown_blockers.append("USDC variable debt token mismatch")
+                  liq_vals, liq_err = try_uints(USDC, "balanceOf(address)(uint256)", a_tokens[0], count=1)
+                  financing["usdcLiquidity"] = (str(liq_vals[0]) if liq_vals is not None else None)
+                  if liq_vals is None:
+                      drawdown_blockers.append("USDC liquidity unavailable: %s" % liq_err)
+                  elif liq_vals[0] < DRAW:
+                      drawdown_blockers.append("USDC reserve liquidity is below 10,000 USDC")
+              if is_addr(delegatee):
+                  ok_b, out_b, err_b = try_call(POOL, "borrow(address,uint256,uint256,uint16,address)", USDC, DRAW, "2", "0", delegator, from_=delegatee)
+                  financing["aaveBorrowSimulation"] = {"ok": ok_b, "error": None if ok_b else err_b}
+                  if not ok_b:
+                      drawdown_blockers.append("Aave borrow simulation from the delegatee failed: %s" % err_b)
+                  for sig_name in ("borrowAndForward(address,uint256)", "borrowFor(address,uint256)"):
+                      ok_d, out_d, err_d = try_call(delegatee, sig_name, delegator, DRAW, from_=OWNER)
+                      financing[sig_name] = {"ok": ok_d, "error": None if ok_d else err_d}
+                      if ok_d:
+                          chosen_call = sig_name
+                          break
+                  if chosen_call is None:
+                      drawdown_blockers.append("delegatee draw simulation failed for borrowAndForward and borrowFor")
+          drawdown_tx = None
+          if not drawdown_blockers and chosen_call is not None:
+              drawdown_tx = {
+                  "id": "drawdown-10000-usdc",
+                  "chainId": 1,
+                  "from": OWNER,
+                  "to": delegatee,
+                  "nonce": nonce,
+                  "value": "0x0",
+                  "data": calldata(chosen_call, delegator, DRAW),
+                  "gasLimit": estimate_call(delegatee, chosen_call, delegator, DRAW),
+                  "gasPrice": gas_price,
+                  "function": chosen_call,
+                  "args": [delegator, str(DRAW)],
+                  "settlement": settlement,
+                  "debtAccount": delegator,
+                  "amountUsdc": str(DRAW),
+                  "minHealthFactor": str(min_hf),
+              }
+          stage_d = {
+              "status": "UNSIGNED_DRAWDOWN_PAYLOAD" if drawdown_tx else "BLOCKED",
+              "chainId": 1,
+              "block": block,
+              "readAt": read_at,
+              "rpc": RPC,
+              "sourceCommit": source_commit,
+              "from": OWNER,
+              "nonce": nonce,
+              "drawdown": "10000 USDC",
+              "amountUsdc": str(DRAW),
+              "settlement": settlement,
+              "delegator": delegator or None,
+              "delegatee": delegatee or None,
+              "minHealthFactor": str(min_hf),
+              "financingChecks": financing,
+              "blockers": drawdown_blockers,
+              "transactions": [drawdown_tx] if drawdown_tx else [],
+              "notes": [
+                  "Debt is booked on the delegator (onBehalfOf); settlement is to the verified #5919 account.",
+                  "Unsigned only; Ballet remains the sole signer.",
+                  "No Reown, WalletConnect, DEX, mock funding or automatic broadcast.",
+              ],
+          }
+
+          outputs = {
+              "implementation-deployment-unsigned.json": stage_a,
+              "accounts-unsigned.json": stage_b,
+              "lien-unsigned.json": stage_c,
+              "drawdown-unsigned.json": stage_d,
+          }
+          for name, obj in outputs.items():
+              (pathlib.Path("lien-setup") / name).write_text(json.dumps(obj, indent=2) + "\n")
+
           summary = {
-              "status": payload["status"],
               "block": block,
               "nonce": nonce,
-              "implementationPredicted": impl,
-              "oldAccountFor5919": old_account,
-              "oldImplementationCode": old_impl_code,
-              "accounts": {str(t["tokenId"]): t["account"] for t in tokens},
-              "minted": {str(t["tokenId"]): t["minted"] for t in tokens},
               "ownerEthWei": owner_eth,
               "ownerWethWei": owner_weth,
-              "lienController": CONTROLLER,
-              "lienWeth": str(LIEN_WETH),
-              "blockers": blockers,
-              "steps": [{"id": s["id"], "nonce": s["nonce"], "to": s["to"], "readyAtSnapshot": s.get("readyAtSnapshot")} for s in steps],
+              "ownerUsdcUnits": owner_usdc,
+              "implementation": impl,
+              "implementationVerified": impl_verified,
+              "runtimeMatch": runtime_match,
+              "account5919": account5919,
+              "oldImplementationCode": old_code,
+              "oldAccountFor5919": old_account,
+              "tokens": [{"tokenId": t["tokenId"], "account": t["account"], "exists": t["exists"], "ownerOf": t["ownerOf"], "minted": t["minted"]} for t in tokens],
+              "stages": {
+                  "deployment": {"status": stage_a["status"], "transactions": len(stage_a["transactions"]), "blockers": stage_a["blockers"]},
+                  "accounts": {"status": stage_b["status"], "transactions": len(stage_b["transactions"]), "blockers": stage_b["blockers"]},
+                  "lien": {"status": stage_c["status"], "transactions": len(stage_c["transactions"]), "blockers": stage_c["blockers"]},
+                  "drawdown": {"status": stage_d["status"], "transactions": len(stage_d["transactions"]), "blockers": stage_d["blockers"]},
+              },
           }
-          print("=== unsigned lien setup payload (summary) ===")
+          print("=== pinned unsigned setup summary ===")
           print(json.dumps(summary, indent=2))
-          print("payload: lien-setup/lien-setup-unsigned.json")
           PY
-          (cd lien-setup && sha256sum lien-setup-unsigned.json >> build-sha256.txt)
+          (cd lien-setup && sha256sum implementation-deployment-unsigned.json accounts-unsigned.json lien-unsigned.json drawdown-unsigned.json >> build-sha256.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: ewb-erc6551-lien-setup
