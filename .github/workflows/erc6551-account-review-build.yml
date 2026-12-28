@@ -1,0 +1,46 @@
+name: ERC6551 account review build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - review/erc6551-account-build-20261228
+    paths:
+      - ".github/workflows/erc6551-account-review-build.yml"
+      - "contracts/EWBTokenBoundAccount.sol"
+
+permissions:
+  contents: read
+
+jobs:
+  review-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Compile and package review artifact only
+        shell: bash
+        run: |
+          set -euo pipefail
+          forge --version
+          forge build --force
+          mkdir -p review-account
+          target=contracts/EWBTokenBoundAccount.sol:EWBTokenBoundAccount
+          forge inspect "$target" bytecode | tr -d '\n' > review-account/creation.hex
+          forge inspect "$target" deployedBytecode | tr -d '\n' > review-account/runtime.hex
+          forge inspect "$target" abi --json > review-account/abi.json
+          forge config --json > review-account/foundry-config.json
+          cp contracts/EWBTokenBoundAccount.sol review-account/
+          git rev-parse HEAD > review-account/source-commit.txt
+          printf '%s\n' 'REVIEW ONLY. No signing, deployment, or collateral transfer authorization. Pending enforcement review.' > review-account/HOLD.txt
+          (cd review-account && sha256sum creation.hex runtime.hex abi.json EWBTokenBoundAccount.sol foundry-config.json source-commit.txt HOLD.txt > sha256.txt)
+          test "$(wc -c < review-account/creation.hex)" -gt 2
+          test "$(wc -c < review-account/runtime.hex)" -gt 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ewb-erc6551-account-review-only
+          path: review-account/
+          if-no-files-found: error
