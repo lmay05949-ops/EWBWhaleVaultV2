@@ -123,6 +123,42 @@ contract EWBCreditBridge {
         bool defaulted;
     }
 
+    /// @notice One funding round: the eight steps the bridge runs per round are
+    ///         (1) verify the lock and (2) its oracle valuation, (3) confirm the
+    ///         facility's USDC balance, (4) release the approved USDC,
+    ///         (5) record the borrower obligation, (6) receive repayment,
+    ///         (7) reconcile USDC and outstanding debt, and (8) permit another
+    ///         round only when the collateral and debt checks pass. A round is
+    ///         opened by `finance` (steps 1-5 in one transaction), closed by
+    ///         repayment, recovery or write-off (step 6), reconciled by
+    ///         `reconcileRound` or automatically when the next round opens
+    ///         (step 7), and the next round is gated by `nextRoundAllowed`
+    ///         (step 8). Nothing here moves ETH or collateral.
+    enum RoundState {
+        None,
+        Open,
+        Reconciled
+    }
+
+    struct Round {
+        uint256 roundId;
+        uint256 lockId;
+        uint256 loanId;
+        address borrower;
+        uint256 principalUsdc;
+        uint256 faceValueETH;
+        uint256 faceValueUSD;
+        uint256 floorETH;
+        uint256 ethUsd;
+        uint256 maxCreditUsdc;
+        uint256 facilityUsdcBefore;
+        uint256 openedAt;
+        uint256 reconciledAt;
+        uint256 facilityUsdcAtReconcile;
+        uint256 totalOutstandingAtReconcile;
+        RoundState state;
+    }
+
     address public owner;
     address public vault;
     address public oracle;
@@ -139,6 +175,11 @@ contract EWBCreditBridge {
     mapping(uint256 => Loan) private _loans;
     mapping(uint256 => uint256) public outstandingByLock;
     mapping(uint256 => uint256) public lastLoanByLock;
+
+    uint256 public roundCount;
+    mapping(uint256 => Round) private _rounds;
+    mapping(uint256 => uint256) public lastRoundByLock;
+    mapping(uint256 => uint256) public roundsByLock;
 
     /// @notice The face the vault's onLock callback notified for a lock; cleared
     ///         by onUnlock. Zero when no lock callback is recorded.
@@ -171,6 +212,21 @@ contract EWBCreditBridge {
         uint256 amountUsdc,
         uint256 outstandingUsdc,
         bool recovered
+    );
+    event RoundOpened(
+        uint256 indexed roundId,
+        uint256 indexed loanId,
+        uint256 indexed lockId,
+        address borrower,
+        uint256 principalUsdc,
+        uint256 maxCreditUsdc,
+        uint256 facilityUsdcBefore
+    );
+    event RoundReconciled(
+        uint256 indexed roundId,
+        uint256 indexed lockId,
+        uint256 facilityUsdc,
+        uint256 totalOutstandingUsdc
     );
     event Defaulted(uint256 indexed loanId, uint256 indexed lockId, uint256 outstandingUsdc);
     event WrittenOff(uint256 indexed loanId, uint256 indexed lockId, uint256 amountUsdc);
@@ -218,6 +274,10 @@ contract EWBCreditBridge {
     error TierNotAssigned(uint256 tokenId);
     error InvalidTier(uint8 tier);
     error VaultReportFailed(uint256 lockId);
+    error RoundNotFound(uint256 roundId);
+    error RoundAlreadyReconciled(uint256 roundId);
+    error RoundNotClosed(uint256 roundId, uint256 outstandingUsdc);
+    error RoundDebtOutstanding(uint256 lockId, uint256 outstandingUsdc);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -344,7 +404,19 @@ contract EWBCreditBridge {
             if (openLoanId != 0 && !_loans[openLoanId].closed) {
                 revert LockAlreadyFinanced(lockId, openLoanId);
             }
+            if (outstandingByLock[lockId] != 0) {
+                revert LockAlreadyFinanced(lockId, openLoanId);
+            }
         }
+
+        // Step 7 of the previous round and step 8 of the loop: another round
+        // opens only when no debt stands on the lock and the previous round is
+        // reconciled. `_reconcilePreviousRound` reverts otherwise.
+        _reconcilePreviousRound(lockId);
+
+        // Step 3: the facility's USDC balance before the release, recorded on
+        // the round so the page can show it was confirmed for this principal.
+        uint256 facilityUsdcBefore = IERC20BridgeView(usdc).balanceOf(fundingAddress);
 
         (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd) =
             _draw(lockId, borrower, principalUsdc);
@@ -371,6 +443,43 @@ contract EWBCreditBridge {
         outstandingByLock[lockId] += principalUsdc;
         totalPrincipalUsdc += principalUsdc;
         totalOutstandingUsdc += principalUsdc;
+
+        // Step 5: the borrower obligation is recorded on chain in the loan and
+        // as this round's record; the round is Open until it is reconciled.
+        {
+            uint256 maxCreditUsdc = _maxCreditUsdc(faceETH, ethUsd);
+            roundCount += 1;
+            uint256 roundId = roundCount;
+            _rounds[roundId] = Round({
+                roundId: roundId,
+                lockId: lockId,
+                loanId: loanId,
+                borrower: borrower,
+                principalUsdc: principalUsdc,
+                faceValueETH: faceETH,
+                faceValueUSD: faceUSD,
+                floorETH: floorETH,
+                ethUsd: ethUsd,
+                maxCreditUsdc: maxCreditUsdc,
+                facilityUsdcBefore: facilityUsdcBefore,
+                openedAt: block.timestamp,
+                reconciledAt: 0,
+                facilityUsdcAtReconcile: 0,
+                totalOutstandingAtReconcile: 0,
+                state: RoundState.Open
+            });
+            lastRoundByLock[lockId] = roundId;
+            roundsByLock[lockId] += 1;
+            emit RoundOpened(
+                roundId,
+                loanId,
+                lockId,
+                borrower,
+                principalUsdc,
+                maxCreditUsdc,
+                facilityUsdcBefore
+            );
+        }
 
         if (_isLifecycleVault()) {
             _report(
@@ -643,6 +752,148 @@ contract EWBCreditBridge {
         return _maxCreditUsdc(faceETH, ethUsd);
     }
 
+    // ── Round loop: eight steps, read-only views and the reconcile step ──
+
+    /// @notice Step 1 and 2 of the loop: the lock as the vault records it and
+    ///         the oracle valuation the bridge enforces (LTV credit limit
+    ///         included). Reverts with the bridge's own reason when the lock,
+    ///         the vault or the oracle does not pass. A view only.
+    function verifyLock(uint256 lockId)
+        external
+        view
+        returns (
+            uint256 faceETH,
+            uint256 faceUSD,
+            uint256 floorETH,
+            uint256 ethUsd,
+            uint256 maxCreditUsdc
+        )
+    {
+        (faceETH, faceUSD, floorETH, ethUsd) = _value(lockId);
+        maxCreditUsdc = _maxCreditUsdc(faceETH, ethUsd);
+    }
+
+    /// @notice Step 3: the facility's USDC balance at the funding address.
+    function facilityUsdc() external view returns (uint256) {
+        if (usdc == address(0) || fundingAddress == address(0)) revert NotConfigured();
+        return IERC20BridgeView(usdc).balanceOf(fundingAddress);
+    }
+
+    /// @notice Step 8: whether this lock may open another round now: no USDC
+    ///         outstanding on the lock, its last loan closed, and the lock and
+    ///         oracle valuation still passing. A view only.
+    function nextRoundAllowed(uint256 lockId) public view returns (bool) {
+        if (outstandingByLock[lockId] != 0) return false;
+        uint256 openLoanId = lastLoanByLock[lockId];
+        if (openLoanId != 0 && !_loans[openLoanId].closed) return false;
+        try this.verifyLock(lockId) returns (
+            uint256 faceETH,
+            uint256 faceUSD,
+            uint256 floorETH,
+            uint256 ethUsd,
+            uint256 maxCreditUsdc
+        ) {
+            faceETH;
+            faceUSD;
+            floorETH;
+            ethUsd;
+            maxCreditUsdc;
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    /// @notice One round's state as recorded: 0 None, 1 Open, 2 Reconciled.
+    function roundState(uint256 roundId) external view returns (uint8) {
+        Round storage round = _rounds[roundId];
+        if (round.roundId == 0) revert RoundNotFound(roundId);
+        return uint8(round.state);
+    }
+
+    /// @notice Step 7: reconcile a closed round's USDC and outstanding debt.
+    ///         Owner-only. Refused while any USDC is outstanding on the round's
+    ///         loan or on its lock. The facility balance and the total
+    ///         outstanding USDC are recorded on the round as read at this block.
+    ///         A round opened again by `finance` is reconciled there first, so
+    ///         no round can be skipped.
+    function reconcileRound(uint256 roundId) external onlyOwner {
+        Round storage round = _rounds[roundId];
+        if (round.roundId == 0) revert RoundNotFound(roundId);
+        if (round.state == RoundState.Reconciled) revert RoundAlreadyReconciled(roundId);
+        Loan storage loan = _loans[round.loanId];
+        if (!loan.closed || loan.outstandingUsdc != 0) {
+            revert RoundNotClosed(roundId, loan.outstandingUsdc);
+        }
+        if (outstandingByLock[round.lockId] != 0) {
+            revert RoundDebtOutstanding(round.lockId, outstandingByLock[round.lockId]);
+        }
+        _markReconciled(round);
+    }
+
+    /// @notice The eight round steps for one round, each true only when its
+    ///         on-chain condition holds: 1 lock verified, 2 oracle valuation
+    ///         verified, 3 facility USDC confirmed, 4 USDC released, 5 borrower
+    ///         obligation recorded, 6 repayment received, 7 reconciled, 8 next
+    ///         round permitted.
+    function roundProgress(uint256 roundId) external view returns (bool[8] memory steps) {
+        Round storage round = _rounds[roundId];
+        if (round.roundId == 0) revert RoundNotFound(roundId);
+        Loan storage loan = _loans[round.loanId];
+        steps[0] = round.faceValueETH != 0 && round.faceValueUSD != 0;
+        steps[1] = round.floorETH != 0 && round.ethUsd != 0 && round.maxCreditUsdc != 0;
+        steps[2] =
+            round.principalUsdc != 0 && round.facilityUsdcBefore >= round.principalUsdc;
+        steps[3] = loan.fundedAt != 0 && loan.principalUsdc == round.principalUsdc;
+        steps[4] = round.borrower != address(0) && loan.borrower == round.borrower;
+        steps[5] = loan.closed || loan.repaidUsdc != 0 || loan.recoveredUsdc != 0;
+        steps[6] = round.state == RoundState.Reconciled;
+        steps[7] = nextRoundAllowed(round.lockId);
+    }
+
+    /// @notice One round as recorded, for the read-only round page.
+    function getRound(uint256 roundId)
+        external
+        view
+        returns (
+            uint256 lockId,
+            uint256 loanId,
+            address borrower,
+            uint256 principalUsdc,
+            uint256 faceValueETH,
+            uint256 faceValueUSD,
+            uint256 floorETH,
+            uint256 ethUsd,
+            uint256 maxCreditUsdc,
+            uint256 facilityUsdcBefore,
+            uint256 openedAt,
+            uint256 reconciledAt,
+            uint256 facilityUsdcAtReconcile,
+            uint256 totalOutstandingAtReconcile,
+            uint8 state
+        )
+    {
+        Round storage round = _rounds[roundId];
+        if (round.roundId == 0) revert RoundNotFound(roundId);
+        return (
+            round.lockId,
+            round.loanId,
+            round.borrower,
+            round.principalUsdc,
+            round.faceValueETH,
+            round.faceValueUSD,
+            round.floorETH,
+            round.ethUsd,
+            round.maxCreditUsdc,
+            round.facilityUsdcBefore,
+            round.openedAt,
+            round.reconciledAt,
+            round.facilityUsdcAtReconcile,
+            round.totalOutstandingAtReconcile,
+            uint8(round.state)
+        );
+    }
+
     // ── Internals ────────────────────────────────────────────────────────
 
     function _requireConfigured() private view {
@@ -889,6 +1140,39 @@ contract EWBCreditBridge {
             abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.LOCK_TERM.selector)
         );
         return ok && data.length >= 32 && abi.decode(data, (uint256)) > 0;
+    }
+
+    /// @dev Step 7/8 gate: reconcile the lock's previous round before another
+    ///      round opens, and refuse while that round still carries debt.
+    function _reconcilePreviousRound(uint256 lockId) private {
+        uint256 roundId = lastRoundByLock[lockId];
+        if (roundId == 0) return;
+        Round storage round = _rounds[roundId];
+        if (round.state == RoundState.Reconciled) return;
+        Loan storage loan = _loans[round.loanId];
+        if (!loan.closed || loan.outstandingUsdc != 0) {
+            revert RoundDebtOutstanding(lockId, loan.outstandingUsdc);
+        }
+        if (outstandingByLock[lockId] != 0) {
+            revert RoundDebtOutstanding(lockId, outstandingByLock[lockId]);
+        }
+        _markReconciled(round);
+    }
+
+    /// @dev Record the reconciliation of one closed round at this block: the
+    ///      facility's USDC balance and the total USDC outstanding are read and
+    ///      stored, and the round becomes Reconciled.
+    function _markReconciled(Round storage round) private {
+        round.state = RoundState.Reconciled;
+        round.reconciledAt = block.timestamp;
+        round.facilityUsdcAtReconcile = IERC20BridgeView(usdc).balanceOf(fundingAddress);
+        round.totalOutstandingAtReconcile = totalOutstandingUsdc;
+        emit RoundReconciled(
+            round.roundId,
+            round.lockId,
+            round.facilityUsdcAtReconcile,
+            round.totalOutstandingAtReconcile
+        );
     }
 
     /// @dev Report to the lifecycle vault and revert if it refuses, so the

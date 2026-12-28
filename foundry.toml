@@ -15,5 +15,6 @@ via_ir = false
 fs_permissions = [
   { access = "read", path = "./unsigned-review.json" },
   { access = "read-write", path = "./funded-fork-result.json" },
-  { access = "read-write", path = "./live-readiness-result.json" }
+  { access = "read-write", path = "./live-readiness-result.json" },
+  { access = "read-write", path = "./round-loop-fork-result.json" }
 ]
