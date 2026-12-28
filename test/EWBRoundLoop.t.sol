@@ -519,16 +519,17 @@ contract EWBRoundLoopForkTest {
         uint256 ethUsd = IEWBGorillaOracleBridgeView(EWB_ORACLE).getETHUSDPrice();
         require(floor != 0 && ethUsd != 0, "live oracle unreadable");
 
-        // The live oracle's manual floor ages out in 7 days; move the fork
-        // clock inside the window only when the live floor is stale, so the
+        // The live oracle's manual floor ages out in 7 days. Move the fork
+        // clock only forward, and only to the floor's window start, so the
         // fork timestamp is never moved backwards past the live Chainlink
-        // feed update.
+        // feed update (the oracle subtracts updatedAt from block.timestamp).
         if (IEWBGorillaOracleBridgeView(EWB_ORACLE).useManualFloor()) {
             uint256 setAt = IEWBGorillaOracleBridgeView(EWB_ORACLE).manualFloorSetAt();
             uint256 maxAge = IEWBGorillaOracleBridgeView(EWB_ORACLE).manualFloorMaxAge();
             require(setAt != 0 && maxAge > 2 hours, "live manual floor has no window");
-            if (block.timestamp < setAt || block.timestamp - setAt > maxAge) {
-                vm.warp(setAt + 1 hours);
+            uint256 target = setAt + 1 hours;
+            if (target > block.timestamp) {
+                vm.warp(target);
             }
         }
 
