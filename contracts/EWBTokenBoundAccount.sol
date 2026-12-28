@@ -34,12 +34,15 @@ interface IERC6551Executable {
 
 interface IERC20LienView {
     function balanceOf(address account) external view returns (uint256);
+    function allowance(address owner, address spender) external view returns (uint256);
 }
 
 contract EWBTokenBoundAccount {
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     bytes4 private constant MAGIC_IS_VALID_SIGNER = 0x523e3260;
     bytes4 private constant MAGIC_ERC1271 = 0x1626ba7e;
+    bytes4 private constant SELECTOR_APPROVE = 0x095ea7b3;
+    bytes4 private constant SELECTOR_INCREASE_ALLOWANCE = 0x39509351;
     uint256 private constant OP_CALL = 0;
 
     uint256 public state;
@@ -65,6 +68,16 @@ contract EWBTokenBoundAccount {
     address public lienController;
     uint128 public lienWETH;
 
+    /// @notice Every spender the account has ever approved on WETH, recorded
+    ///         when the approval call goes out through `execute` or
+    ///         `claimLien` (the only paths by which this account can call
+    ///         WETH). `setLien` refuses while any recorded spender still has a
+    ///         non-zero allowance, and while the lien is set `execute` refuses
+    ///         any new WETH approval, so no allowance can pull WETH below the
+    ///         lien after the balance check.
+    address[] private _wethSpenders;
+    mapping(address => bool) private _wethSpenderKnown;
+
     bool private _entered;
 
     event SignerSet(address indexed previousSigner, address indexed newSigner);
@@ -79,6 +92,9 @@ contract EWBTokenBoundAccount {
     error ZeroLien();
     error LienTooLarge(uint256 amount, uint256 balance);
     error LienProtected(uint256 balanceWETH, uint256 lienWETH);
+    error WethAllowanceActive(address spender, uint256 allowance);
+    error WethAllowanceLocked(address spender);
+    error AboveLien(uint256 taken, uint256 lien);
     error Reentrant();
 
     modifier nonReentrant() {
@@ -102,6 +118,15 @@ contract EWBTokenBoundAccount {
         if (wethAmount == 0) revert ZeroLien();
         uint256 balance = IERC20LienView(WETH).balanceOf(address(this));
         if (wethAmount > balance) revert LienTooLarge(wethAmount, balance);
+        // An allowance granted before the lien could pull the WETH out after
+        // the lien is set, so every spender this account has approved must
+        // have its allowance back at zero first (an existing-allowance bypass).
+        uint256 spendersLength = _wethSpenders.length;
+        for (uint256 i = 0; i < spendersLength; i++) {
+            address spender = _wethSpenders[i];
+            uint256 allowed = IERC20LienView(WETH).allowance(address(this), spender);
+            if (allowed != 0) revert WethAllowanceActive(spender, allowed);
+        }
         lienController = controller;
         lienWETH = wethAmount;
         emit LienSet(controller, wethAmount);
@@ -118,15 +143,20 @@ contract EWBTokenBoundAccount {
     }
 
     /// @notice The lien controller takes the lien and makes one call (for
-    ///         example the account's WETH `withdraw`), bumping `state` and
-    ///         releasing the lien in the same call. Only the lien controller
-    ///         may call it.
+    ///         example the account's WETH `transfer` or `withdraw`), bumping
+    ///         `state` and releasing the lien in the same call. Only the lien
+    ///         controller may call it, and the value taken out of the account
+    ///         in this call — WETH balance decrease plus ETH sent — may not
+    ///         exceed the lien amount.
     function claimLien(address to, uint256 value, bytes calldata data)
         external
         nonReentrant
         returns (bytes memory result)
     {
         if (msg.sender != lienController) revert NotLienController();
+        uint256 lien = lienWETH;
+        uint256 wethBefore = IERC20LienView(WETH).balanceOf(address(this));
+        uint256 ethBefore = address(this).balance;
         lienController = address(0);
         lienWETH = 0;
         emit LienReleased();
@@ -142,6 +172,15 @@ contract EWBTokenBoundAccount {
                 revert(add(result, 32), mload(result))
             }
         }
+
+        if (to == WETH && _isApproval(data)) _trackSpender(_approvalSpender(data));
+
+        uint256 wethAfter = IERC20LienView(WETH).balanceOf(address(this));
+        uint256 ethAfter = address(this).balance;
+        uint256 wethOut = wethBefore > wethAfter ? wethBefore - wethAfter : 0;
+        uint256 ethOut = ethBefore > ethAfter ? ethBefore - ethAfter : 0;
+        uint256 taken = wethOut + ethOut;
+        if (taken > lien) revert AboveLien(taken, lien);
     }
 
     /// @notice Name a signer. Callable only by the current holder, so a
@@ -200,6 +239,13 @@ contract EWBTokenBoundAccount {
         if (!_isValidSigner(msg.sender)) revert NotOwner();
         if (operation != OP_CALL) revert OnlyCall();
 
+        // While the lien is set, no WETH allowance may be granted: an
+        // allowance given now would let its spender pull WETH below the lien
+        // after this call's balance check.
+        if (lienWETH != 0 && to == WETH && _isApproval(data)) {
+            revert WethAllowanceLocked(_approvalSpender(data));
+        }
+
         unchecked {
             ++state;
         }
@@ -211,6 +257,8 @@ contract EWBTokenBoundAccount {
                 revert(add(result, 32), mload(result))
             }
         }
+
+        if (to == WETH && _isApproval(data)) _trackSpender(_approvalSpender(data));
 
         uint256 lien = lienWETH;
         if (lien != 0) {
@@ -264,6 +312,32 @@ contract EWBTokenBoundAccount {
         return interfaceId == 0x01ffc9a7 // ERC-165
             || interfaceId == 0x6faff5f1 // IERC6551Account
             || interfaceId == 0x51945447; // IERC6551Executable
+    }
+
+    /// @notice The recorded WETH spenders of this account, for reads and tests.
+    function wethSpenderCount() external view returns (uint256) {
+        return _wethSpenders.length;
+    }
+
+    function wethSpenderAt(uint256 index) external view returns (address) {
+        return _wethSpenders[index];
+    }
+
+    function _isApproval(bytes calldata data) private pure returns (bool) {
+        if (data.length < 4) return false;
+        bytes4 sel = bytes4(data[0:4]);
+        return sel == SELECTOR_APPROVE || sel == SELECTOR_INCREASE_ALLOWANCE;
+    }
+
+    function _approvalSpender(bytes calldata data) private pure returns (address) {
+        if (data.length < 36) return address(0);
+        return abi.decode(data[4:36], (address));
+    }
+
+    function _trackSpender(address spender) private {
+        if (spender == address(0) || _wethSpenderKnown[spender]) return;
+        _wethSpenderKnown[spender] = true;
+        _wethSpenders.push(spender);
     }
 
     function _ownerOf(address tokenContract, uint256 tokenId)
