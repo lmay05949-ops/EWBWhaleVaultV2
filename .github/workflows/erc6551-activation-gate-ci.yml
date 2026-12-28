@@ -104,6 +104,10 @@ jobs:
                   raise SystemExit("FAIL_CLOSED: missing negative group " + name)
           print("PASS: synthetic regression coverage only; financial HOLD")
           PY
+      - name: Run activation generator gate regression
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s test -p 'test_erc6551_activation_review.py' -v
   fork-preflight:
     needs: verifier-regression
     runs-on: ubuntu-latest
