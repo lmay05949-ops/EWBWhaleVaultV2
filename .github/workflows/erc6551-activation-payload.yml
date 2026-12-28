@@ -3,6 +3,10 @@ name: Build ERC-6551 activation payload
 on:
   workflow_dispatch:
     inputs:
+      implementation:
+        description: "Deployed EWBTokenBoundAccount address (runtime must match certified bytecode before accounts are emitted)"
+        required: false
+        default: ""
       lien_controller:
         description: "Explicit ERC-6551 lien controller (enforcing vault or lender; not the owner wallet)"
         required: false
@@ -34,6 +38,7 @@ jobs:
       - name: Build unsigned activation payload
         shell: bash
         env:
+          IMPLEMENTATION: ${{ inputs.implementation }}
           LIEN_CONTROLLER: ${{ inputs.lien_controller }}
           LIEN_WETH: ${{ inputs.lien_weth || '315000000000000000000' }}
         run: |
@@ -49,6 +54,7 @@ jobs:
           WETH = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
           SALT = "0x" + "00" * 32
           ADDR = re.compile(r"0x[0-9a-fA-F]{40}")
+          implementation_input = os.environ.get("IMPLEMENTATION", "").strip()
           controller = os.environ.get("LIEN_CONTROLLER", "").strip()
           lien_weth = int(os.environ.get("LIEN_WETH") or "315000000000000000000")
           lending = {
@@ -102,7 +108,37 @@ jobs:
           impl_addrs = ADDR.findall(must(["compute-address", "--nonce", str(nonce), OWNER]))
           if not impl_addrs:
               raise SystemExit("could not compute implementation address")
-          impl = impl_addrs[-1]
+          predicted_impl = impl_addrs[-1]
+          if implementation_input:
+              if not re.fullmatch(r"0x[0-9a-fA-F]{40}", implementation_input):
+                  raise SystemExit("implementation input is not an address")
+              impl = implementation_input
+          else:
+              impl = predicted_impl
+          deployed_code = clean_token(must(["code", "--rpc-url", RPC, "--block", str(block), impl]))
+          deployed_code_norm = deployed_code.lower().replace("0x", "")
+          impl_has_code = deployed_code_norm != ""
+          runtime_matches = impl_has_code and deployed_code_norm == runtime.lower().replace("0x", "")
+          impl_verified = runtime_matches
+          deployment_gate = {
+              "block": block,
+              "nonce": nonce,
+              "owner": OWNER,
+              "implementation": impl,
+              "implementationSource": "input" if implementation_input else "predicted from nonce",
+              "predictedImplementation": predicted_impl,
+              "deployedCodeBytes": len(deployed_code_norm) // 2,
+              "hasCode": impl_has_code,
+              "expectedRuntimeSha256": runtime_sha,
+              "runtimeMatchesCertified": runtime_matches,
+              "accountsAllowed": impl_verified,
+              "checks": {
+                  "certifiedCreationHash": creation_sha == "77cbc46abd0bcb8af9a8c9b3ba6194a836dd8cbd1b991f3ed2ed79be662f2419",
+                  "certifiedRuntimeHash": runtime_sha == "fb7a7b30869efd1d498eac6ee17402930a5fd42d0dd017496fa4e609537909ce",
+                  "implementationHasCode": impl_has_code,
+                  "deployedRuntimeMatchesCertified": runtime_matches,
+              },
+          }
 
           def cast_call(to, sig, *args, block_=True):
               cmd = ["call", "--rpc-url", RPC]
@@ -149,46 +185,48 @@ jobs:
 
           txns = []
           n = nonce
-          txns.append({
-              "id": "deploy-implementation",
-              "chainId": 1,
-              "from": OWNER,
-              "to": None,
-              "nonce": n,
-              "value": "0x0",
-              "data": creation,
-              "gasLimit": estimate_create(creation),
-              "gasPrice": gas_price,
-              "predictedContractAddress": impl,
-          })
-          n += 1
-          for tid in tokens:
-              txns.append({
-                  "id": "create-account-%d" % tid,
-                  "chainId": 1,
-                  "from": OWNER,
-                  "to": REGISTRY,
-                  "nonce": n,
-                  "value": "0x0",
-                  "data": calldata("createAccount(address,bytes32,uint256,address,uint256)", impl, SALT, "1", NFT, tid),
-                  "gasLimit": estimate(REGISTRY, "createAccount(address,bytes32,uint256,address,uint256)", impl, SALT, "1", NFT, tid),
-                  "gasPrice": gas_price,
-                  "expectedAccount": accounts[tid],
-              })
-              n += 1
-          if not tiers_locked:
-              txns.append({
-                  "id": "set-tiers-761-871-epic",
-                  "chainId": 1,
-                  "from": OWNER,
-                  "to": V2,
-                  "nonce": n,
-                  "value": "0x0",
-                  "data": calldata("setTokenTiers(uint256[],uint8[])", "[761,871]", "[0,0]"),
-                  "gasLimit": estimate(V2, "setTokenTiers(uint256[],uint8[])", "[761,871]", "[0,0]"),
-                  "gasPrice": gas_price,
-              })
-              n += 1
+          if not impl_verified:
+              if not implementation_input and not impl_has_code:
+                  txns.append({
+                      "id": "deploy-implementation",
+                      "chainId": 1,
+                      "from": OWNER,
+                      "to": None,
+                      "nonce": n,
+                      "value": "0x0",
+                      "data": creation,
+                      "gasLimit": estimate_create(creation),
+                      "gasPrice": gas_price,
+                      "predictedContractAddress": predicted_impl,
+                  })
+          else:
+              for tid in tokens:
+                  txns.append({
+                      "id": "create-account-%d" % tid,
+                      "chainId": 1,
+                      "from": OWNER,
+                      "to": REGISTRY,
+                      "nonce": n,
+                      "value": "0x0",
+                      "data": calldata("createAccount(address,bytes32,uint256,address,uint256)", impl, SALT, "1", NFT, tid),
+                      "gasLimit": estimate(REGISTRY, "createAccount(address,bytes32,uint256,address,uint256)", impl, SALT, "1", NFT, tid),
+                      "gasPrice": gas_price,
+                      "expectedAccount": accounts[tid],
+                  })
+                  n += 1
+              if not tiers_locked:
+                  txns.append({
+                      "id": "set-tiers-761-871-epic",
+                      "chainId": 1,
+                      "from": OWNER,
+                      "to": V2,
+                      "nonce": n,
+                      "value": "0x0",
+                      "data": calldata("setTokenTiers(uint256[],uint8[])", "[761,871]", "[0,0]"),
+                      "gasLimit": estimate(V2, "setTokenTiers(uint256[],uint8[])", "[761,871]", "[0,0]"),
+                      "gasPrice": gas_price,
+                  })
+                  n += 1
 
           lien_section = {
               "account5919": accounts[5919],
@@ -201,7 +239,7 @@ jobs:
               and controller.lower() != OWNER.lower()
               and controller.lower() != "0x" + "00" * 20
           )
-          if controller_valid:
+          if controller_valid and impl_verified:
               account = accounts[5919]
               weth_bal_vals = call_uint(WETH, "balanceOf(address)", account)
               owner_weth_vals = call_uint(WETH, "balanceOf(address)", OWNER)
@@ -250,7 +288,8 @@ jobs:
               "owner": OWNER,
               "nonce": nonce,
               "implementation": impl,
-              "implementationHasCode": bool(clean_token(must(["code", "--rpc-url", RPC, "--block", str(block), impl])) != "0x"),
+              "implementationHasCode": impl_has_code,
+              "deploymentGate": deployment_gate,
               "creationBytes": (len(creation) - 2) // 2,
               "creationSha256": creation_sha,
               "runtimeBytes": (len(runtime) - 2) // 2,
@@ -263,7 +302,7 @@ jobs:
               "notes": [
                   "Send only this sequence from the owner wallet 0xc82A...46cf on chain 1.",
                   "Re-read cast nonce immediately before each signature; nonces shown assume every earlier step is mined in order.",
-                  "Do not send any transaction if predictedContractAddress already has code or the nonce moved.",
+                  "Implementation deployment is separate: when deploymentGate.accountsAllowed is false only the deployment transaction is emitted; re-run this workflow after it mines so the runtime bytecode is verified before any createAccount transaction is emitted.",
                   "Existing inert accounts 0xf3ba...d601 (#5919), 0xdd09...cf30 (#761), 0x282f...f642 (#871) point at codeless implementation 0x0651...25dc and are replaced by these.",
                   "No signing, funding, lien, lock or broadcast happens here.",
               ],
@@ -271,7 +310,7 @@ jobs:
           path = pathlib.Path("deploy/erc6551-activation-unsigned.json")
           path.parent.mkdir(parents=True, exist_ok=True)
           path.write_text(json.dumps(payload, indent=2) + "\n")
-          print(json.dumps({k: payload[k] for k in ("block", "nonce", "implementation", "implementationHasCode", "accounts", "v2TiersLocked")}, indent=2))
+          print(json.dumps({k: payload[k] for k in ("block", "nonce", "implementation", "implementationHasCode", "deploymentGate", "accounts", "v2TiersLocked")}, indent=2))
           print("wrote", path)
           PY
       - name: Commit the unsigned payload
