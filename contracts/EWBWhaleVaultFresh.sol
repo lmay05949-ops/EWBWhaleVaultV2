@@ -453,6 +453,12 @@ contract EWBWhaleVaultFresh {
     ///         bridge records any outstanding debt on the lock; a failing
     ///         bridge read or callback reverts the unlock instead of being
     ///         swallowed.
+    /// @dev KNOWN GAP: the 730-day expiry is NOT enforced here. This function
+    ///      never reads lock.expiresAt; it only checks lockedAt, active and
+    ///      bridge debt, then calls _onUnlock. Expiry is recorded in the lock
+    ///      and used only by liquidate(). The owner can unlock before expiry
+    ///      whenever bridge debt is zero. Do not treat unlockMintingRights as
+    ///      730-day enforcement until an expiry check is added.
     function unlockMintingRights(uint256 lockId) external onlyOwner {
         Lock storage lock = _locks[lockId];
         if (lock.lockedAt == 0) revert LockNotFound(lockId);
