@@ -59,7 +59,7 @@ contract EWBLienSafetyForkTest {
 
     address private constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     address private constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
-    address private constant REGISTRY = 0x000000006551c19487814612e058FE06813775758;
+    address private constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
     uint256 private constant TOKEN_ID = 636;
     uint256 private constant LIEN = 22 ether;
 
