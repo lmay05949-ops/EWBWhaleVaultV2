@@ -685,8 +685,12 @@ contract EWBWhaleVaultLifecycle {
 
     /// @notice Release the account's lien before the right is unlocked (the
     ///         repayment path). Owner-only; refused when no lien is set.
-    function releaseAccountLien(uint256 lockId) external onlyOwner {
+    function releaseAccountLien(uint256 lockId) external onlyOwner nonReentrant {
         Lock storage lock = _locks[lockId];
+        if (lock.state != State.Repaid && lock.state != State.Resolved) {
+            revert LockNotInState(lockId, uint8(lock.state));
+        }
+        _requireNoBridgeDebt(lockId);
         if (lock.account == address(0)) revert LockNotInState(lockId, uint8(lock.state));
         if (IAccountLienLifecycle(lock.account).lienWETH() == 0) revert LienNotSet();
         IAccountLienLifecycle(lock.account).releaseLien();
