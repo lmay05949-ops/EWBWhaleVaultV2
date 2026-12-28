@@ -549,14 +549,16 @@ contract EWBRoundLoopForkTest {
         bridge.setFundingAddress(FUNDING);
         bridge.setMaxPerLockUsdc(1_000_000_000 * ONE_USDC);
 
-        (uint256 faceETH, uint256 faceUSD, uint256 floorRead, uint256 ethUsdRead, uint256 maxCredit) =
-            bridge.verifyLock(1);
-        require(faceETH == floor, "face");
-        require(faceUSD != 0, "face usd");
-        require(floorRead == floor && ethUsdRead == ethUsd, "live valuation");
-        require(maxCredit != 0, "zero credit at live floor");
-
-        uint256 principal = maxCredit;
+        uint256 principal;
+        {
+            (uint256 faceETH, uint256 faceUSD, uint256 floorRead, uint256 ethUsdRead, uint256 maxCredit) =
+                bridge.verifyLock(1);
+            require(faceETH == floor, "face");
+            require(faceUSD != 0, "face usd");
+            require(floorRead == floor && ethUsdRead == ethUsd, "live valuation");
+            require(maxCredit != 0, "zero credit at live floor");
+            principal = maxCredit;
+        }
         usdc.mint(FUNDING, principal);
         vm.prank(FUNDING);
         usdc.approve(address(bridge), type(uint256).max);
@@ -564,12 +566,13 @@ contract EWBRoundLoopForkTest {
         require(bridge.nextRoundAllowed(1), "round allowed before finance");
 
         // Round 1: steps 1-5.
-        uint256 loanId = bridge.finance(1, BORROWER, principal);
-        require(loanId == 1, "fork loan id");
+        require(bridge.finance(1, BORROWER, principal) == 1, "fork loan id");
         require(usdc.balanceOf(BORROWER) == principal, "usdc delivered");
-        bool[8] memory steps = bridge.roundProgress(1);
-        require(steps[0] && steps[1] && steps[2] && steps[3] && steps[4], "steps 1-5");
-        require(!steps[5] && !steps[6] && !steps[7], "steps 6-8 before repayment");
+        {
+            bool[8] memory steps = bridge.roundProgress(1);
+            require(steps[0] && steps[1] && steps[2] && steps[3] && steps[4], "steps 1-5");
+            require(!steps[5] && !steps[6] && !steps[7], "steps 6-8 before repayment");
+        }
 
         // Round 1: step 6 repayment, step 7 reconcile, step 8 next round.
         usdc.mint(BORROWER, principal);
@@ -578,16 +581,21 @@ contract EWBRoundLoopForkTest {
         vm.prank(BORROWER);
         bridge.repay(1, principal);
         bridge.reconcileRound(1);
-        steps = bridge.roundProgress(1);
-        require(steps[5] && steps[6] && steps[7], "steps 6-8 complete");
+        {
+            bool[8] memory steps = bridge.roundProgress(1);
+            require(steps[5] && steps[6] && steps[7], "steps 6-8 complete");
+        }
 
         // Round 2 opens after the first is reconciled.
         usdc.mint(FUNDING, principal);
-        uint256 secondLoan = bridge.finance(1, BORROWER, principal / 2);
-        require(secondLoan == 2, "fork second loan");
+        require(bridge.finance(1, BORROWER, principal / 2) == 2, "fork second loan");
         require(bridge.roundsByLock(1) == 2, "two rounds run");
 
-        // Record the run: block, values, tests and what is not covered.
+        _writeResult(floor, ethUsd, principal);
+    }
+
+    /// @dev Record the run: block, values, test name and what is not covered.
+    function _writeResult(uint256 floor, uint256 ethUsd, uint256 principal) private {
         string memory key = "roundLoopFork";
         key = vm.serializeBool(key, "simulationOnly", true);
         key = vm.serializeBool(key, "nothingSignedOrSent", true);
@@ -597,12 +605,8 @@ contract EWBRoundLoopForkTest {
         key = vm.serializeString(key, "githubActionsRunId", vm.envOr("GITHUB_RUN_ID", string("local")));
         key = vm.serializeUint(key, "forkBlockNumber", block.number);
         key = vm.serializeUint(key, "chainId", block.chainid);
-        key = vm.serializeString(
-            key,
-            "tests",
-            "testForkRoundLoopAgainstLiveOracle"
-        );
-        key = vm.serializeString(key, "oracle", "EWBGorillaOracle 0x5a82A37899219F58cBD21d7F1873554eb5A21bEe");
+        key = vm.serializeString(key, "tests", "testForkRoundLoopAgainstLiveOracle");
+        key = vm.serializeString(key, "oracle", "EWBGorillaOracle 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe");
         key = vm.serializeString(key, "collection", "EWB NFT 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4");
         key = vm.serializeUint(key, "liveFloorETH", floor);
         key = vm.serializeUint(key, "liveEthUsd", ethUsd);
