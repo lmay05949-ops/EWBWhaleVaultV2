@@ -973,6 +973,8 @@ contract ThreeRightsRemediationTest {
         _prepare(1120, 1);
         uint256 lockId = _lockOne(1120, "22 ETH right");
 
+        // Maturity is reached, but secured debt still blocks release.
+        vm.warp(EXPIRY);
         bridge.setDeployed(lockId, 5 ether);
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultFresh.DebtOutstanding.selector);
@@ -999,6 +1001,78 @@ contract ThreeRightsRemediationTest {
         vault.unlockMintingRights(lockId);
     }
 
+    function testUnlockEnforcesRecordedExpiry() public {
+        _prepare(1121, 1);
+        uint256 lockId = _lockOne(1121, "22 ETH right");
+
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.LockNotExpired.selector);
+        vault.unlockMintingRights(lockId);
+
+        vm.warp(EXPIRY - 1);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.LockNotExpired.selector);
+        vault.unlockMintingRights(lockId);
+        require(vault.isMintingRightLocked(1121), "premature unlock changed state");
+
+        vm.warp(EXPIRY);
+        vm.prank(OWNER);
+        vault.unlockMintingRights(lockId);
+        require(!vault.isMintingRightLocked(1121), "token still locked at expiry");
+        require(vault.totalLockedFaceETH() == 0, "face not released at expiry");
+    }
+
+    function testZeroExpiryLockNeverElapses() public {
+        _prepare(1122, 1);
+        uint256 lockId = _lockOneAt(1122, 0);
+
+        vm.warp(NOW + 800 days);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.LockNotExpired.selector);
+        vault.unlockMintingRights(lockId);
+        require(vault.isMintingRightLocked(1122), "indefinite lock unlocked");
+    }
+
+    function testUnlockRejectsUnauthorizedCallerAfterExpiry() public {
+        _prepare(1123, 1);
+        uint256 lockId = _lockOne(1123, "22 ETH right");
+        vm.warp(EXPIRY);
+
+        vm.prank(OTHER);
+        vm.expectRevert(EWBWhaleVaultFresh.NotOwner.selector);
+        vault.unlockMintingRights(lockId);
+        require(vault.isMintingRightLocked(1123), "unauthorized unlock changed state");
+    }
+
+    function testMaturityDoesNotReleaseWhileSecuredDebtStands() public {
+        _prepare(1124, 1);
+        uint256 lockId = _lockOne(1124, "22 ETH right");
+        bridge.setDeployed(lockId, 5 ether);
+
+        vm.warp(EXPIRY);
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.DebtOutstanding.selector);
+        vault.unlockMintingRights(lockId);
+        require(vault.isMintingRightLocked(1124), "maturity unlocked a debt-backed right");
+
+        bridge.setDeployed(lockId, 0);
+        vm.prank(OWNER);
+        vault.unlockMintingRights(lockId);
+        require(!vault.isMintingRightLocked(1124), "debt-cleared right remained locked");
+    }
+
+    function testFrozenRights636And640RemainExcluded() public {
+        uint256[] memory ids = new uint256[](2);
+        ids[0] = 636;
+        ids[1] = 640;
+        vm.prank(OWNER);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.ExcludedTokenId.selector);
+        vault.lockMintingRights(ids, "frozen ids", EXPIRY);
+        vm.expectPartialRevert(EWBWhaleVaultFresh.ExcludedTokenId.selector);
+        vault.calculateFaceValue(ids);
+        require(vault.lockCount() == 0 && vault.totalLockedFaceETH() == 0, "frozen ids changed state");
+    }
+
     function testBridgeFailuresAreSurfacedNotSwallowed() public {
         _prepare(1130, 1);
 
@@ -1008,6 +1082,7 @@ contract ThreeRightsRemediationTest {
 
         bridge.setFailures(false, true, false, false);
         uint256 lockId = _lockOne(1130, "onLock ok, onUnlock failure");
+        vm.warp(EXPIRY);
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultFresh.CreditBridgeCallFailed.selector);
         vault.unlockMintingRights(lockId);

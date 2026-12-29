@@ -340,7 +340,60 @@ contract EWBDrawdownDelegateeForkTest {
 
         EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
         vm.expectPartialRevert(EWBDrawdownDelegatee.BorrowCapExceeded.selector);
-        delegatee.borrowFor(address(0xBEEF), 10_000e6 + 1);
+        delegatee.borrowFor(address(0xBEEF), 20_000e6 + 1);
+    }
+
+    function testCapCeilingIsTwentyThousandAndOwnerCannotRaiseIt() public {
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
+        require(delegatee.borrowCap() == 20_000e6, "default cap is not 20,000 USDC");
+        require(
+            delegatee.MAX_AGGREGATE_OUTSTANDING_USDC() == 20_000e6,
+            "aggregate ceiling is not 20,000 USDC"
+        );
+
+        delegatee.setBorrowCap(20_000e6);
+        require(delegatee.borrowCap() == 20_000e6, "ceiling not settable");
+        delegatee.setBorrowCap(15_000e6);
+        require(delegatee.borrowCap() == 15_000e6, "cap not lowerable");
+
+        vm.expectPartialRevert(EWBDrawdownDelegatee.BorrowCapAboveMaximum.selector);
+        delegatee.setBorrowCap(20_000e6 + 1);
+        vm.expectRevert(EWBDrawdownDelegatee.ZeroAmount.selector);
+        delegatee.setBorrowCap(0);
+    }
+
+    function testForkRepeatedBorrowingCannotExceedAggregateCap() public {
+        _fork();
+        if (block.chainid != 1) return;
+
+        (address account, address holder) = _setupAccountWithWeth(40 ether);
+        EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
+        _approveDelegation(account, holder, address(delegatee), type(uint256).max);
+
+        delegatee.borrowFor(account, 10_000e6);
+        require(delegatee.outstanding(account) == 10_000e6, "first principal mismatch");
+        require(delegatee.totalOutstanding() == 10_000e6, "first aggregate mismatch");
+
+        delegatee.borrowFor(account, 10_000e6);
+        require(delegatee.outstanding(account) == 20_000e6, "second principal mismatch");
+        require(delegatee.totalOutstanding() == 20_000e6, "second aggregate mismatch");
+
+        vm.expectPartialRevert(EWBDrawdownDelegatee.BorrowCapExceeded.selector);
+        delegatee.borrowFor(account, 1);
+        require(delegatee.totalOutstanding() == 20_000e6, "cap bypassed by repeated borrowing");
+
+        // Repaying principal restores only the repaid amount of capacity.
+        address aUsdc = 0x98C23E9d8f34FEFb1B7BD6a91B7FF122F4e16F5c;
+        vm.prank(aUsdc);
+        IERC20Like6551(USDC).transfer(address(delegatee), 5_000e6);
+        delegatee.repayFor(account, 5_000e6);
+        require(delegatee.outstanding(account) == 15_000e6, "repaid principal not reduced");
+        require(delegatee.totalOutstanding() == 15_000e6, "aggregate not reduced by repayment");
+
+        delegatee.borrowFor(account, 5_000e6);
+        require(delegatee.totalOutstanding() == 20_000e6, "repaid capacity not restored");
+        vm.expectPartialRevert(EWBDrawdownDelegatee.BorrowCapExceeded.selector);
+        delegatee.borrowFor(account, 1);
     }
 
     function testForkDelegateeBorrowRevertsBelowHealthFloor() public {

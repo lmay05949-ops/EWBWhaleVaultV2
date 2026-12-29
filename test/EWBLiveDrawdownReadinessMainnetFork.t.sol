@@ -118,7 +118,7 @@ contract EWBLiveDrawdownReadinessMainnetFork {
     }
 
     uint256 private constant FORK_BLOCK = 26_706_000;
-    uint256 private constant DRAW_USDC = 10_000_000_000;
+    uint256 private constant DRAW_USDC = 20_000_000_000;
     uint256 private constant USDC_UNIT = 1_000_000;
     uint256 private constant TARGET_HEALTH_FACTOR = 2e18;
 
@@ -221,7 +221,7 @@ contract EWBLiveDrawdownReadinessMainnetFork {
             }
             if (m.availableBorrowsBase < m.drawValueBase) {
                 m.ready = false;
-                m.blocker = _append(m.blocker, "Aave borrowing capacity is below 10,000 USDC");
+                m.blocker = _append(m.blocker, "Aave borrowing capacity is below 20,000 USDC");
             }
             if (m.postBorrowHealthFactor < TARGET_HEALTH_FACTOR) {
                 m.ready = false;
@@ -229,11 +229,11 @@ contract EWBLiveDrawdownReadinessMainnetFork {
             }
             if (m.delegationAllowance < DRAW_USDC) {
                 m.ready = false;
-                m.blocker = _append(m.blocker, "Aave credit delegation is below 10,000 USDC");
+                m.blocker = _append(m.blocker, "Aave credit delegation is below 20,000 USDC");
             }
             if (m.borrowCap < m.outstanding || m.borrowCap - m.outstanding < DRAW_USDC) {
                 m.ready = false;
-                m.blocker = _append(m.blocker, "delegatee cap has less than 10,000 USDC remaining");
+                m.blocker = _append(m.blocker, "delegatee cap has less than 20,000 USDC remaining");
             }
             if (m.reserveLiquidity < DRAW_USDC) {
                 m.ready = false;

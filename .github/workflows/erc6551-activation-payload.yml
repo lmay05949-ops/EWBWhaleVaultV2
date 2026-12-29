@@ -1,0 +1,45 @@
+name: Build ERC-6551 activation payload (review only)
+on:
+  workflow_dispatch:
+    inputs:
+      implementation_candidate:
+        description: "Optional explicit implementation address to inspect (not activation approval)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+env:
+  PUBLISH_BATCH: "false"
+  FINANCIAL_STATUS: "HOLD"
+  SIGNING: "DISABLED"
+  BROADCAST: "DISABLED"
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Enforce review branch and locked policy
+        env:
+          RUN_REF: ${{ github.ref }}
+          RUN_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$RUN_REPO" = lmay05949-ops/EWBWhaleVaultV2
+          test "$RUN_REF" = refs/heads/fix/erc6551-activation-gate
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Inspect certified artifacts and read-only Mainnet state
+        env:
+          IMPLEMENTATION_CANDIDATE: ${{ inputs.implementation_candidate }}
+        run: |
+          set -euo pipefail
+          forge build --force
+          python3 scripts/erc6551-activation-review.py

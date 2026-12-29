@@ -76,7 +76,7 @@ repayment and default terms are not yet agreed or recorded.
 
 ## 4. What is established and what is not
 
-Established: 10,000 USDC initial drawdown, 500,000 USDC non-revolving cumulative
+Established: 10,000 USDC initial drawdown, 20,000 USDC non-revolving cumulative
 cap, 730-day security term, Ballet settlement, Aave native pricing/lending rules,
 one Ballet drawdown transaction (`bindAndDrawAsBallet`, selector `0xc0f7bc13`)
 after setup, right token IDs 761 and 871 named by the owner.

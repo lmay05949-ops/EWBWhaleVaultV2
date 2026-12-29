@@ -41,7 +41,7 @@ contract EWBTwoRightDeedBinding {
     uint256 public constant RIGHT_A = 761;
     uint256 public constant RIGHT_B = 871;
     uint256 public constant DECLARED_FACE_ETH = 630 ether;
-    uint256 public constant FACILITY_CAP_USDC = 500_000e6;
+    uint256 public constant FACILITY_CAP_USDC = 20_000e6;
     uint256 public constant INITIAL_DRAW_USDC = 10_000e6;
     uint256 public constant TERM = 730 days;
     bytes32 public immutable borrowerCodeHash;

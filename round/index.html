@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EWB Round Loop · read-only</title>
+<style>
+  :root { color-scheme: dark; --bg:#0b0d10; --panel:#12161b; --panel2:#171c22; --line:#232b34;
+    --text:#e6edf3; --muted:#93a1af; --ok:#7ee0a1; --unv:#f0b969; --bad:#ef7b7b; --acc:#7cb7ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  header, main { max-width:1100px; margin:0 auto; padding:16px; }
+  header { border-bottom:1px solid var(--line); }
+  h1 { font-size:20px; margin:0 0 4px; }
+  h2 { font-size:16px; margin:0 0 6px; }
+  .muted { color:var(--muted); }
+  .mono, code, td.addr { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12.5px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:12px 0 6px; }
+  button { background:var(--acc); color:#08121e; border:0; border-radius:8px; padding:9px 14px; font-weight:650; cursor:pointer; }
+  button:disabled { opacity:.55; cursor:default; }
+  input { background:#0d1525; border:1px solid var(--line); border-radius:8px; padding:8px 10px; color:var(--text); font:inherit; max-width:100%; width:100%; }
+  .field { min-width:min(420px,100%); }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; border:1px solid var(--line); background:var(--panel2); font-size:12px; }
+  .pill.ok { color:var(--ok); } .pill.unv { color:var(--unv); } .pill.bad { color:var(--bad); }
+  section.card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; margin:14px 0; }
+  table { width:100%; border-collapse:collapse; margin-top:8px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  td { overflow-wrap:anywhere; }
+  .scroll { max-height:520px; overflow:auto; border:1px solid var(--line); border-radius:8px; margin-top:8px; }
+  .ok { color:var(--ok); } .unv { color:var(--unv); } .bad { color:var(--bad); }
+  .note { font-size:12.5px; color:var(--muted); margin:6px 0 0; }
+  .kv { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px,1fr)); gap:8px; margin-top:10px; }
+  .kv div { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .kv b { display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600; }
+  .kv span { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:13px; word-break:break-all; }
+  .step { display:flex; gap:8px; align-items:baseline; padding:3px 0; }
+  .step .n { color:var(--muted); min-width:16px; }
+  @media (max-width:760px) {
+    thead { display:none; }
+    table, tbody, tr, td { display:block; width:100%; }
+    tbody tr { border:1px solid var(--line); border-radius:8px; margin:8px 0; background:var(--panel2); padding:4px 0; }
+    td { border:0; padding:5px 10px; }
+    td::before { content:attr(data-label); display:block; font-size:11px; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); font-weight:600; margin-bottom:2px; }
+    .scroll { overflow-x:hidden; }
+  }
+  a { color:var(--acc); }
+</style>
+</head>
+<body>
+<header>
+  <h1>EWB Round Loop · read-only</h1>
+  <p class="muted" style="margin:0">
+    Reads the eight-step round loop of one deployed <code>EWBCreditBridge</code> at one pinned Ethereum Mainnet block:
+    (1) the lock and (2) its oracle valuation, (3) the facility's USDC balance, (4) the approved USDC release, (5) the
+    borrower obligation recorded on chain, (6) repayment received, (7) reconciliation of USDC and outstanding debt, and
+    (8) the next round permitted only when the collateral and debt checks pass. Aave is not read. The 315 ETH face is a
+    recorded valuation, not redeemable ETH. No wallet, no approval, no signature, no transaction.
+  </p>
+  <div class="bar">
+    <label class="field" for="bridge-addr">EWBCreditBridge address
+      <input id="bridge-addr" type="text" spellcheck="false" autocomplete="off" placeholder="0x… (no address is hardcoded; the bridge is not deployed)">
+    </label>
+    <button id="run" type="button">Read rounds</button>
+  </div>
+  <div class="bar">
+    <span class="pill" id="rpc-pill">RPC: not read</span>
+    <span class="pill" id="pin-pill">Block: not pinned</span>
+    <span class="pill" id="time-pill">Block time: not read</span>
+    <span class="pill" id="code-pill">Bridge code: not read</span>
+  </div>
+  <p class="note" id="status">Enter the deployed bridge address and press Read rounds. Nothing is sent; these are eth_call reads only.</p>
+  <p class="note">
+    Each round is read with <code>getRound(roundId)</code>, <code>roundProgress(roundId)</code> and <code>roundState(roundId)</code>;
+    the live step checks read <code>verifyLock(lockId)</code>, <code>facilityUsdc()</code> and <code>nextRoundAllowed(lockId)</code>.
+    A failed or missing read prints <span class="unv">Unavailable</span>, never zero; a bridge with no code prints
+    <span class="unv">Not deployed</span>. Every read carries its source contract and raw return.
+  </p>
+</header>
+
+<main>
+  <section class="card" id="sec-steps">
+    <h2>1. The eight steps of one round</h2>
+    <div id="steps-list">
+      <div class="step"><span class="n">1</span><span>Verify the lock in the vault (active, tokens, face, not expired)</span></div>
+      <div class="step"><span class="n">2</span><span>Verify the oracle valuation and the LTV credit limit</span></div>
+      <div class="step"><span class="n">3</span><span>Confirm the facility's USDC balance at the funding address</span></div>
+      <div class="step"><span class="n">4</span><span>Release the approved USDC to the borrower</span></div>
+      <div class="step"><span class="n">5</span><span>Record the borrower obligation on chain (loan and round)</span></div>
+      <div class="step"><span class="n">6</span><span>Receive repayment (or recovery / write-off on default)</span></div>
+      <div class="step"><span class="n">7</span><span>Reconcile the facility's USDC and the outstanding debt</span></div>
+      <div class="step"><span class="n">8</span><span>Permit another round only when the collateral and debt checks pass</span></div>
+    </div>
+  </section>
+
+  <section class="card" id="sec-config">
+    <h2>2. Bridge configuration and totals</h2>
+    <div class="kv" id="cfg-kv"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-rounds">
+    <h2>3. Rounds recorded on chain</h2>
+    <div id="rounds-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+
+  <section class="card" id="sec-verify">
+    <h2>4. Verification of every read</h2>
+    <p class="note">Every call made on this page, with its source contract, selector, arguments, raw return, decoded value, status and the pinned block.</p>
+    <div class="scroll" id="ver-wrap"><p class="note">Not read yet.</p></div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  var RPC = 'https://ethereum-rpc.publicnode.com';
+  var $ = function (id) { return document.getElementById(id); };
+
+  var SEL = {
+    owner: '0x8da5cb5b', vault: '0xfbfa77cf', oracle: '0x7dc0d1d0', usdc: '0x3e413bee',
+    fundingAddress: '0xd3b7bfb4', ltvBps: '0x276b7377', maxPerLockUsdc: '0xf4dcda9a',
+    usdcDecimals: '0x7bf42165', paused: '0x5c975abb', loanCount: '0xce63094d',
+    totalOutstandingUsdc: '0xf0f58184', outstandingByLock: '0xb4091fd8', canUnlock: '0xd94a7af5',
+    roundCount: '0x127f0b3f', roundState: '0x45134a0d', getRound: '0x8f1327c0',
+    getRoundValuation: '0x9127a963', getRoundReconciliation: '0xcb90c5f1',
+    roundProgress: '0x6798623d', verifyLock: '0x4726ecd9', facilityUsdc: '0x39142b9c',
+    nextRoundAllowed: '0xbec28a84', roundsByLock: '0x89758f7b', lastRoundByLock: '0x2fbd2f1f'
+  };
+
+  var STEP_NAMES = [
+    '1 lock verified', '2 oracle valuation verified', '3 facility USDC confirmed', '4 USDC released',
+    '5 borrower obligation recorded', '6 repayment received', '7 reconciled', '8 next round permitted'
+  ];
+
+  var S = { reads: [], bridge: null, block: null, blockTime: null, at: null };
+
+  function pad(v) { return BigInt(v).toString(16).padStart(64, '0'); }
+  function padAddr(a) { return a.toLowerCase().replace(/^0x/, '').padStart(64, '0'); }
+  function hex(n) { return '0x' + BigInt(n).toString(16); }
+
+  function rpc(method, params) {
+    return fetch(RPC, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: method, params: params || [] })
+    }).then(function (r) { return r.json(); })
+      .then(function (j) { if (j.error) throw new Error(j.error.message || 'rpc error'); return j.result; });
+  }
+
+  function call(label, to, sel, args) {
+    var data = SEL[sel];
+    var text = sel + '(' + (args || []).map(function (a) { return a.text; }).join(', ') + ')';
+    (args || []).forEach(function (a) { data += a.hex; });
+    return rpc('eth_call', [{ to: to, data: data }, S.block]).then(function (raw) {
+      var rec = { label: label, to: to, call: text, data: data, raw: raw, status: 'read', decoded: '' };
+      S.reads.push(rec);
+      return { ok: true, raw: raw, rec: rec };
+    }).catch(function (e) {
+      S.reads.push({ label: label, to: to, call: text, data: data, raw: '', status: 'unavailable', decoded: '', error: String(e && e.message || e) });
+      return { ok: false, error: String(e && e.message || e) };
+    });
+  }
+
+  function words(raw) {
+    var h = String(raw || '').replace(/^0x/, '');
+    var out = [];
+    for (var i = 0; i + 64 <= h.length; i += 64) out.push(h.slice(i, i + 64));
+    return out;
+  }
+  function wordUint(raw, i) { var w = words(raw); if (!w[i]) return null; return BigInt('0x' + w[i]); }
+  function wordAddr(raw, i) { var w = words(raw); if (!w[i]) return null; return '0x' + w[i].slice(24); }
+  function unv(v) { return v === null || v === undefined || v === '' ? 'Unavailable' : String(v); }
+
+  function kv(box, k, v, cls) {
+    var d = document.createElement('div');
+    var b = document.createElement('b'); b.textContent = k;
+    var s = document.createElement('span'); s.textContent = v; if (cls) s.className = cls;
+    d.appendChild(b); d.appendChild(s); box.appendChild(d);
+  }
+
+  function renderVerification() {
+    var wrap = $('ver-wrap'); wrap.replaceChildren();
+    var table = document.createElement('table');
+    var head = document.createElement('tr');
+    ['#', 'Read', 'Source contract', 'Call', 'Raw return', 'Status'].forEach(function (h) {
+      var th = document.createElement('th'); th.textContent = h; head.appendChild(th);
+    });
+    table.appendChild(head);
+    S.reads.forEach(function (r, i) {
+      var tr = document.createElement('tr');
+      var cells = [
+        String(i + 1), r.label, r.to, r.call,
+        r.raw ? String(r.raw).slice(0, 140) : (r.error ? 'error: ' + r.error : ''),
+        r.status
+      ];
+      cells.forEach(function (c, k) {
+        var td = document.createElement('td'); td.textContent = c;
+        td.setAttribute('data-label', ['#', 'Read', 'Source contract', 'Call', 'Raw return', 'Status'][k]);
+        if (k === 5) td.className = r.status === 'read' ? 'ok' : 'unv';
+        tr.appendChild(td);
+      });
+      table.appendChild(tr);
+    });
+    wrap.appendChild(table);
+  }
+
+  function renderConfig(cfg) {
+    var box = $('cfg-kv'); box.replaceChildren();
+    kv(box, 'owner()', unv(cfg.owner), cfg.owner ? '' : 'unv');
+    kv(box, 'vault()', unv(cfg.vault), cfg.vault ? '' : 'unv');
+    kv(box, 'oracle()', unv(cfg.oracle), cfg.oracle ? '' : 'unv');
+    kv(box, 'usdc()', unv(cfg.usdc), cfg.usdc ? '' : 'unv');
+    kv(box, 'fundingAddress()', unv(cfg.fundingAddress), cfg.fundingAddress ? '' : 'unv');
+    kv(box, 'ltvBps()', unv(cfg.ltvBps), cfg.ltvBps === null ? 'unv' : '');
+    kv(box, 'maxPerLockUsdc()', unv(cfg.maxPerLockUsdc), cfg.maxPerLockUsdc === null ? 'unv' : '');
+    kv(box, 'usdcDecimals()', unv(cfg.usdcDecimals), cfg.usdcDecimals === null ? 'unv' : '');
+    kv(box, 'paused()', unv(cfg.paused), cfg.paused === null ? 'unv' : '');
+    kv(box, 'roundCount()', unv(cfg.roundCount), cfg.roundCount === null ? 'unv' : '');
+    kv(box, 'loanCount()', unv(cfg.loanCount), cfg.loanCount === null ? 'unv' : '');
+    kv(box, 'totalOutstandingUsdc()', unv(cfg.totalOutstandingUsdc), cfg.totalOutstandingUsdc === null ? 'unv' : '');
+  }
+
+  function renderRound(roundId, round, steps, state, live) {
+    var card = document.createElement('div');
+    card.style.cssText = 'background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:12px;margin:10px 0;';
+
+    var h = document.createElement('h3');
+    h.style.margin = '0 0 6px';
+    h.textContent = 'Round ' + roundId + ' · ' + (state === 2 ? 'Reconciled' : state === 1 ? 'Open' : 'Unavailable');
+    card.appendChild(h);
+
+    var box = document.createElement('div'); box.className = 'kv';
+    card.appendChild(box);
+    if (round) {
+      kv(box, 'lockId', String(round.lockId));
+      kv(box, 'loanId', String(round.loanId));
+      kv(box, 'borrower', round.borrower);
+      kv(box, 'principalUsdc (base units)', String(round.principalUsdc));
+      kv(box, 'faceValueETH (wei)', String(round.faceValueETH));
+      kv(box, 'faceValueUSD (8 decimals)', String(round.faceValueUSD));
+      kv(box, 'floorETH (wei)', String(round.floorETH));
+      kv(box, 'ethUsd (18 decimals)', String(round.ethUsd));
+      kv(box, 'maxCreditUsdc', String(round.maxCreditUsdc));
+      kv(box, 'facilityUsdcBefore', String(round.facilityUsdcBefore));
+      kv(box, 'openedAt', String(round.openedAt));
+      kv(box, 'reconciledAt', String(round.reconciledAt));
+      kv(box, 'facilityUsdcAtReconcile', String(round.facilityUsdcAtReconcile));
+      kv(box, 'totalOutstandingAtReconcile', String(round.totalOutstandingAtReconcile));
+    } else {
+      kv(box, 'getRound', 'Unavailable', 'unv');
+    }
+
+    var stepsBox = document.createElement('div');
+    stepsBox.style.marginTop = '10px';
+    STEP_NAMES.forEach(function (name, i) {
+      var line = document.createElement('div');
+      line.className = 'step';
+      var mark = document.createElement('span');
+      mark.className = 'n ' + (steps && steps[i] ? 'ok' : 'unv');
+      mark.textContent = steps && steps[i] ? '✓' : '·';
+      var txt = document.createElement('span');
+      txt.textContent = name + (steps && steps[i] ? ' — yes' : ' — not yet / unavailable');
+      line.appendChild(mark); line.appendChild(txt);
+      stepsBox.appendChild(line);
+    });
+    card.appendChild(stepsBox);
+
+    var liveBox = document.createElement('div'); liveBox.className = 'kv';
+    card.appendChild(liveBox);
+    if (round) {
+      kv(liveBox, 'live verifyLock(lockId)', live.verifyLock, live.verifyLock === 'Unavailable' ? 'unv' : 'ok');
+      kv(liveBox, 'live nextRoundAllowed(lockId)', live.nextRoundAllowed, live.nextRoundAllowed === 'Unavailable' ? 'unv' : '');
+      kv(liveBox, 'outstandingByLock(lockId)', live.outstanding, live.outstanding === 'Unavailable' ? 'unv' : '');
+      kv(liveBox, 'canUnlock(lockId)', live.canUnlock, live.canUnlock === 'Unavailable' ? 'unv' : '');
+    }
+    kv(liveBox, 'live facilityUsdc()', live.facilityUsdc, live.facilityUsdc === 'Unavailable' ? 'unv' : '');
+    return card;
+  }
+
+  function decodeRound(raw) {
+    var w = words(raw);
+    if (w.length < 6) return null;
+    return {
+      lockId: BigInt('0x' + w[0]), loanId: BigInt('0x' + w[1]), borrower: '0x' + w[2].slice(24),
+      principalUsdc: BigInt('0x' + w[3]), openedAt: BigInt('0x' + w[4]), state: Number(BigInt('0x' + w[5]))
+    };
+  }
+
+  function decodeValuation(raw) {
+    var w = words(raw);
+    if (w.length < 6) return null;
+    return {
+      faceValueETH: BigInt('0x' + w[0]), faceValueUSD: BigInt('0x' + w[1]), floorETH: BigInt('0x' + w[2]),
+      ethUsd: BigInt('0x' + w[3]), maxCreditUsdc: BigInt('0x' + w[4]), facilityUsdcBefore: BigInt('0x' + w[5])
+    };
+  }
+
+  function decodeReconciliation(raw) {
+    var w = words(raw);
+    if (w.length < 3) return null;
+    return {
+      reconciledAt: BigInt('0x' + w[0]), facilityUsdcAtReconcile: BigInt('0x' + w[1]),
+      totalOutstandingAtReconcile: BigInt('0x' + w[2])
+    };
+  }
+
+  function decodeSteps(raw) {
+    var w = words(raw);
+    if (w.length < 8) return null;
+    var out = [];
+    for (var i = 0; i < 8; i++) out.push(BigInt('0x' + w[i]) !== 0n);
+    return out;
+  }
+
+  async function readAll() {
+    var addr = $('bridge-addr').value.trim();
+    $('run').disabled = true;
+    $('status').textContent = 'Reading…';
+    S.reads = [];
+    S.bridge = addr;
+    try {
+      if (!/^0x[0-9a-fA-F]{40}$/.test(addr)) throw new Error('Enter a 0x… 40-hex bridge address.');
+      var blockHex = await rpc('eth_blockNumber', []);
+      S.block = blockHex;
+      var block = await rpc('eth_getBlockByNumber', [blockHex, false]);
+      S.blockTime = block && block.timestamp ? parseInt(block.timestamp, 16) : null;
+      var code = await rpc('eth_getCode', [addr, blockHex]);
+      $('pin-pill').textContent = 'Block: ' + parseInt(blockHex, 16);
+      $('time-pill').textContent = 'Block time: ' + (S.blockTime ? new Date(S.blockTime * 1000).toISOString() : 'Unavailable');
+      $('code-pill').textContent = 'Bridge code: ' + (code && code.length > 2 ? ((code.length - 2) / 2) + ' bytes' : 'Not deployed');
+
+      var cfg = {};
+      var names = ['owner', 'vault', 'oracle', 'usdc', 'fundingAddress', 'ltvBps', 'maxPerLockUsdc', 'usdcDecimals', 'paused', 'roundCount', 'loanCount', 'totalOutstandingUsdc'];
+      for (var i = 0; i < names.length; i++) {
+        var n = names[i];
+        var r = await call('bridge.' + n + '()', addr, n, []);
+        if (!r.ok) { cfg[n] = null; continue; }
+        if (n === 'owner' || n === 'vault' || n === 'oracle' || n === 'usdc' || n === 'fundingAddress') {
+          cfg[n] = wordAddr(r.raw, 0);
+        } else if (n === 'paused') {
+          cfg[n] = wordUint(r.raw, 0) === 1n ? 'true' : 'false';
+        } else {
+          var u = wordUint(r.raw, 0);
+          cfg[n] = u === null ? null : u.toString();
+        }
+      }
+      renderConfig(cfg);
+
+      var wrap = $('rounds-wrap'); wrap.replaceChildren();
+      if (!code || code.length <= 2) {
+        var nd = document.createElement('p'); nd.className = 'note unv';
+        nd.textContent = 'Not deployed: the address has no code at block ' + parseInt(blockHex, 16) + '.';
+        wrap.appendChild(nd);
+      } else {
+        var count = cfg.roundCount === null ? null : Number(cfg.roundCount);
+        if (count === null) {
+          var uc = document.createElement('p'); uc.className = 'note unv';
+          uc.textContent = 'roundCount() is Unavailable at this address: the deployed bridge may predate the round loop.';
+          wrap.appendChild(uc);
+        } else if (count === 0) {
+          var zero = document.createElement('p'); zero.className = 'note';
+          zero.textContent = 'No round has been opened on this bridge yet (roundCount = 0).';
+          wrap.appendChild(zero);
+        } else {
+          var facRes = await call('bridge.facilityUsdc()', addr, 'facilityUsdc', []);
+          var facilityUsdc = facRes.ok ? String(wordUint(facRes.raw, 0)) : 'Unavailable';
+          for (var rid = 1; rid <= count; rid++) {
+            var arg = [{ text: 'uint256', hex: pad(rid) }];
+            var gr = await call('bridge.getRound(' + rid + ')', addr, 'getRound', arg);
+            var gv = await call('bridge.getRoundValuation(' + rid + ')', addr, 'getRoundValuation', arg);
+            var gc = await call('bridge.getRoundReconciliation(' + rid + ')', addr, 'getRoundReconciliation', arg);
+            var pr = await call('bridge.roundProgress(' + rid + ')', addr, 'roundProgress', arg);
+            var sr = await call('bridge.roundState(' + rid + ')', addr, 'roundState', arg);
+            var round = gr.ok ? decodeRound(gr.raw) : null;
+            var val = gv.ok ? decodeValuation(gv.raw) : null;
+            var rec = gc.ok ? decodeReconciliation(gc.raw) : null;
+            if (round && val) {
+              round.faceValueETH = val.faceValueETH; round.faceValueUSD = val.faceValueUSD;
+              round.floorETH = val.floorETH; round.ethUsd = val.ethUsd;
+              round.maxCreditUsdc = val.maxCreditUsdc; round.facilityUsdcBefore = val.facilityUsdcBefore;
+            }
+            if (round && rec) {
+              round.reconciledAt = rec.reconciledAt;
+              round.facilityUsdcAtReconcile = rec.facilityUsdcAtReconcile;
+              round.totalOutstandingAtReconcile = rec.totalOutstandingAtReconcile;
+            }
+            var steps = pr.ok ? decodeSteps(pr.raw) : null;
+            var state = sr.ok ? Number(wordUint(sr.raw, 0)) : null;
+            var live = { facilityUsdc: facilityUsdc, verifyLock: 'Unavailable', nextRoundAllowed: 'Unavailable', outstanding: 'Unavailable', canUnlock: 'Unavailable' };
+            if (round) {
+              var lockArg = [{ text: 'uint256', hex: pad(round.lockId) }];
+              var vl = await call('bridge.verifyLock(' + round.lockId + ')', addr, 'verifyLock', lockArg);
+              if (vl.ok) {
+                var wv = words(vl.raw);
+                live.verifyLock = wv.length >= 5
+                  ? ('face ' + BigInt('0x' + wv[0]) + ' wei · floor ' + BigInt('0x' + wv[2]) + ' wei · ethUsd ' + BigInt('0x' + wv[3]) + ' · max credit ' + BigInt('0x' + wv[4]) + ' USDC units')
+                  : 'Unavailable';
+              }
+              var nr = await call('bridge.nextRoundAllowed(' + round.lockId + ')', addr, 'nextRoundAllowed', lockArg);
+              live.nextRoundAllowed = nr.ok ? (wordUint(nr.raw, 0) === 1n ? 'true' : 'false') : 'Unavailable';
+              var od = await call('bridge.outstandingByLock(' + round.lockId + ')', addr, 'outstandingByLock', lockArg);
+              live.outstanding = od.ok ? String(wordUint(od.raw, 0)) : 'Unavailable';
+              var cu = await call('bridge.canUnlock(' + round.lockId + ')', addr, 'canUnlock', lockArg);
+              live.canUnlock = cu.ok ? (wordUint(cu.raw, 0) === 1n ? 'true' : 'false') : 'Unavailable';
+            }
+            wrap.appendChild(renderRound(rid, round, steps, state, live));
+          }
+        }
+      }
+      renderVerification();
+      $('status').textContent = 'Read ' + S.reads.length + ' calls at block ' + parseInt(blockHex, 16) + '. Nothing was signed or sent.';
+    } catch (e) {
+      $('status').textContent = 'Read failed: ' + (e && e.message ? e.message : e);
+      renderVerification();
+    } finally {
+      $('run').disabled = false;
+    }
+  }
+
+  $('run').addEventListener('click', readAll);
+  $('rpc-pill').textContent = 'RPC: ' + RPC;
+})();
+</script>
+</body>
+</html>

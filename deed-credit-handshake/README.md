@@ -8,7 +8,7 @@ Nothing is deployed, signed or broadcast. Financial HOLD.
   account and delegator; binds the deed and Whale V1 lock over rights 761 and
   871, checks the exact tranche delegation, borrows USDC variable (mode 2) on
   behalf of Ballet and forwards the USDC to Ballet in the same transaction.
-  500,000 USDC non-revolving facility cap; first draw 10,000 USDC.
+  20,000 USDC non-revolving facility cap; first draw 10,000 USDC.
 - `contracts/EWBTwoRightDeedBinding.sol` — interfaces imported by the wrapper
   and the companion deed-binding module.
 - `verification/` — ABI, creation bytecode, runtime bytecode template,
@@ -22,3 +22,7 @@ Nothing is deployed, signed or broadcast. Financial HOLD.
 
 Source of record (private repository): `lmay05949-ops/EWB-Lock-Adapter`,
 branch `feat/deed-credit-handshake`.
+
+Process (do not skip): `docs/EWB-RouteOne-Loop-Checklist.md` — the full Route One
+drawdown loop with every step, the fixed addresses, the 20 WETH over-collateral
+choice and the facts that must never be forgotten. Start there each time.

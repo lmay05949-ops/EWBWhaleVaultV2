@@ -321,7 +321,7 @@ contract EWBRouteOneFundingWrapper {
 
     /// @notice One Ballet transaction per tranche after binding and provider
     /// acceptance. First tranche exactly 10,000; later tranches flexible within
-    /// the signed, non-revolving 500,000 USDC cumulative cap. Repayment never
+    /// the signed 20,000 USDC policy cap; this wrapper draws once. Repayment never
     /// replenishes the cap. Provider may revoke allowance or cancel unused credit.
     function borrowAndForward(uint256 amount) external {
         if (msg.sender != BALLET) revert Unauthorized();

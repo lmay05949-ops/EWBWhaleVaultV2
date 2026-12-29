@@ -1,6 +1,6 @@
 {
   "status": "COMPILED_SOURCE_ONLY_NOT_SIGNABLE",
-  "sourceChangedAfterCompile": "OracleUnavailable requirement (EWBGorillaOracle floor/ETH-USD) added to EWBDeedCreditHandshake.sol after this package was compiled; recompile and refresh ABI, creation, runtime template and Standard-Json input before deployment or Etherscan verification.",
+  "sourceChangedAfterCompile": "Facility cap retired from 500,000 to 20,000 USDC and OracleUnavailable requirement (EWBGorillaOracle floor/ETH-USD) added after this package was compiled; recompile and refresh ABI, creation, runtime template and Standard-Json input before deployment or Etherscan verification.",
   "contract": "contracts/EWBDeedCreditHandshake.sol:EWBDeedCreditHandshake",
   "chainId": 1,
   "compiler": "v0.8.19+commit.7dd6d404",
@@ -52,8 +52,8 @@
   "providerSignature": null,
   "verificationPage": "https://etherscan.io/verifyContract",
   "warning": "Creation hex is compiler output without constructor arguments. Runtime hex is a template before immutables are filled. Neither is a transaction. Do not deploy or sign until all prerequisites and real simulation are verified. Etherscan verification requires deployed address and actual constructor args.",
-  "facilityCapUsdc": "500000",
-  "facilityCapBaseUnits": "500000000000",
+  "facilityCapUsdc": "20000",
+  "facilityCapBaseUnits": "20000000000",
   "wrapperLtvGate": false,
   "bookCoverageGate": false,
   "minimumHealthFactor": "2.0",

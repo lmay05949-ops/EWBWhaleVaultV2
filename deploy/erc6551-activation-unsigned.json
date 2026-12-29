@@ -1,0 +1,125 @@
+{
+  "status": "BLOCKED_DRY_RUN",
+  "reason": "Historical executable payload superseded on PR #31; not a fresh on-chain reading.",
+  "chainId": 1,
+  "owner": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "publishBatch": false,
+  "financialStatus": "HOLD",
+  "signingEnabled": false,
+  "broadcastEnabled": false,
+  "deploymentGate": {
+    "implementationVerified": false,
+    "deploymentAllowed": false,
+    "accountsAllowed": false,
+    "checks": {
+      "certifiedCreationHash": null,
+      "certifiedRuntimeHash": null,
+      "implementationHasCode": null,
+      "deployedRuntimeMatchesCertified": null
+    }
+  },
+  "accountActivationGate": {
+    "accountsAllowed": false,
+    "authorityVerified": false,
+    "authenticatedForkCertified": false,
+    "frozenRights": [
+      636,
+      640
+    ],
+    "lockDurationSeconds": 63072000,
+    "reviewAccountIds": [
+      5919,
+      761,
+      871
+    ]
+  },
+  "financialGate": {
+    "drawdownAllowed": false,
+    "fundingVerified": false,
+    "lienEnforcementVerified": false,
+    "separateApproval": false
+  },
+  "drawdownWiringSpec": {
+    "kind": "NON_EXECUTABLE_REQUIREMENTS",
+    "target": null,
+    "targetVerified": false,
+    "facilityValueUsdc": "20000000000",
+    "maxAggregateOutstandingUsdc": "20000000000",
+    "drawdownUsdc": "20000000000",
+    "recipient": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "settlementAccountId": "5919",
+    "settlementAccount": null,
+    "settlementAccountVerified": false,
+    "delegateeVerification": {
+      "proposedDelegatee": "0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D",
+      "observedBlock": 26728949,
+      "runtimeCodeBytes": 8069,
+      "runtimeKeccak256": "0xb38cb7608c88db044069f0c9c58ea3f681075de885f601c49bad82cc7d786dab",
+      "runtimeSha256HexText": "cdbe5d7e0b12bb802dc88e814797c9883752133cde5447759ae9a03cccbf3dce",
+      "verifiedName": "EWBMintingRightsVault",
+      "abiMatch": false,
+      "missingFunctions": [
+        "POOL()",
+        "recipient()",
+        "USDC_DEBT()",
+        "borrowCap()",
+        "totalOutstanding()",
+        "outstanding(address)",
+        "borrowFor(address,uint256)"
+      ],
+      "accessControl": {
+        "owner": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+        "whaleVault": "0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529",
+        "paused": false,
+        "deltaVault": "0xb4145e014A8338531f136FE73ECFed0dd452BA57"
+      },
+      "aaveDelegation": {
+        "debtToken": "0x72E95b8931767C79bA4EeE721354d6E99a61D004",
+        "borrowAllowanceFromBallet": "10000000000",
+        "borrowAllowanceFromSettlementAccount": "0",
+        "delegateeCollateralBase": "0",
+        "delegateeDebtBase": "0",
+        "settlementAccountCollateralBase": "0"
+      },
+      "accepted": false,
+      "verdict": "NOT_A_DRAWDOWN_DELEGATEE",
+      "reason": "EWBMintingRightsVault borrows on behalf of itself and exposes no borrowFor, borrowCap, totalOutstanding, recipient, POOL or USDC_DEBT; the live 10,000 USDC delegation is from Ballet, not the #5919 account, and has no 20,000 USDC settlement-account delegation.",
+      "verificationScript": "scripts/verify-delegatee-runtime.py"
+    },
+    "wiring20k": {
+      "kind": "UNSIGNED_REVIEW_SPEC_ONLY",
+      "sourceAccount": "0xf7Cb755354D758d15860ead4965da7095bFc6EE9",
+      "sourceTokenId": "5919",
+      "sourceOwnerRequired": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+      "targetDelegatee": "0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D",
+      "amountUsdc": "20000000000",
+      "classification": "APPROVE_DELEGATION_CAP_NOT_FUNDED_BALANCE",
+      "capIsSingleApproval": true,
+      "backingBasis": "DEED_LIQUIDATION_VALUE",
+      "backingOnChainVerified": false,
+      "backingNote": "20,000 USDC policy cap against the deed liquidation value; not verified on-chain.",
+      "debtToken": "0x72E95b8931767C79bA4eEe721354d6E99a61D004",
+      "innerCalldata": "0xc04a8a100000000000000000000000002e4c26b33ae96823e1c37cdbcb28df0169a2738d00000000000000000000000000000000000000000000000000000004a817c800",
+      "wrappedInExecute": true,
+      "executePreviewOnly": true,
+      "settlementRecipient": null,
+      "settlementDecision": "UNRESOLVED: whether 20,000 USDC stays at the delegatee or returns to Ballet 0xc82A...46cf",
+      "preconditions": [
+        "implementation 0x21d225a0AADD360d41E79a1D527f5f3348E7D13F runtime bytecode matches certified hash",
+        "#5919 account owner() is Ballet 0xc82A...46cf",
+        "WETH collateral supplied on behalf of the delegator before any drawdown"
+      ]
+    }
+  },
+  "drawdownWiring": null,
+  "lienEnforcement": {
+    "claimLien": "FAIL_CLOSED",
+    "transactions": [],
+    "note": "#761 and #871 cannot setLien before minting. No controller is authorised."
+  },
+  "transactions": [],
+  "notes": [
+    "No signing, broadcast, deployment, funding or account creation authorised.",
+    "Historical nonce and gas estimates removed."
+  ]
+}
