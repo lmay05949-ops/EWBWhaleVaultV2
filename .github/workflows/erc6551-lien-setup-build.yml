@@ -48,7 +48,7 @@ env:
   PUBLISH_BATCH: "false"
   GAS_BUFFER_BPS: "13500"
   MIN_GAS_LIMIT: "180000"
-  MAX_GAS_LIMIT: "1500000"
+  MAX_GAS_LIMIT: "2000000"
 
 jobs:
   lien-setup:

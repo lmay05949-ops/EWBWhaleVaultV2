@@ -12,7 +12,9 @@ const STALE_AFTER_MS = 60_000;
 const MAX_STALE_BLOCKS = 2n;
 const DEFAULT_GAS_BUFFER_BPS = 13500n;
 const DEFAULT_MIN_GAS_LIMIT = 150000n;
-const DEFAULT_MAX_GAS_LIMIT = 1500000n;
+// Reviewed against the measured 1,319,634 deployment estimate: 135% buffered
+// (rounded up) is 1,781,506, leaving 218,494 headroom below this ceiling.
+const DEFAULT_MAX_GAS_LIMIT = 2000000n;
 const FALLBACK_PRIORITY_FEE_WEI = 1_500_000_000n;
 
 export function validateProjectId(projectId) {
