@@ -10,6 +10,10 @@ export const BROADCAST_METHOD = 'eth_sendTransaction';
 const CHAIN_ID = '0x1';
 const STALE_AFTER_MS = 60_000;
 const MAX_STALE_BLOCKS = 2n;
+const DEFAULT_GAS_BUFFER_BPS = 13500n;
+const DEFAULT_MIN_GAS_LIMIT = 150000n;
+const DEFAULT_MAX_GAS_LIMIT = 1500000n;
+const FALLBACK_PRIORITY_FEE_WEI = 1_500_000_000n;
 
 export function validateProjectId(projectId) {
   if (typeof projectId !== 'string' || !/^[0-9a-f]{32}$/i.test(projectId)) {
@@ -63,6 +67,165 @@ function quantity(value, label) {
   return BigInt(value);
 }
 
+function weiValue(value, label) {
+  if (typeof value === 'bigint') {
+    if (value < 0n) throw new Error(`Invalid ${label}`);
+    return value;
+  }
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error(`Invalid ${label}`);
+    return BigInt(value);
+  }
+  if (typeof value === 'string') {
+    if (/^0x[0-9a-f]+$/i.test(value)) return BigInt(value);
+    if (/^\d+$/.test(value)) return BigInt(value);
+  }
+  throw new Error(`Invalid ${label}`);
+}
+
+function hexQuantity(value) {
+  return `0x${BigInt(value).toString(16)}`;
+}
+
+export function validateEip1559Envelope(envelope) {
+  if (!envelope || typeof envelope !== 'object') throw new Error('Missing EIP-1559 envelope');
+  if (envelope.gasPrice !== undefined) {
+    throw new Error('Legacy gasPrice must not be present on an EIP-1559 envelope');
+  }
+  if (envelope.type !== '0x2') throw new Error('Envelope must be EIP-1559 type 0x2');
+  if (envelope.chainId !== '0x1' && envelope.chainId !== 1 && envelope.chainId !== 1n) {
+    throw new Error('Envelope must target Ethereum Mainnet (chain ID 1)');
+  }
+  if (typeof envelope.from !== 'string' || !/^0x[0-9a-f]{40}$/i.test(envelope.from)) {
+    throw new Error('Envelope sender is not a 0x address');
+  }
+  if (envelope.to !== null && envelope.to !== undefined &&
+      (typeof envelope.to !== 'string' || !/^0x[0-9a-f]{40}$/i.test(envelope.to))) {
+    throw new Error('Envelope recipient is not a 0x address');
+  }
+  if (typeof envelope.data !== 'string' || !/^0x[0-9a-fA-F]*$/.test(envelope.data)) {
+    throw new Error('Envelope data is not 0x hex');
+  }
+  const value = weiValue(envelope.value, 'transaction value');
+  if (value < 0n) throw new Error('Transaction value must not be negative');
+  quantity(envelope.nonce, 'transaction nonce');
+  const gas = quantity(envelope.gasLimit, 'gas limit');
+  if (envelope.gas !== undefined && quantity(envelope.gas, 'gas') !== gas) {
+    throw new Error('Envelope gas and gasLimit differ');
+  }
+  if (gas <= 0n) throw new Error('Gas limit must be positive');
+  const tip = quantity(envelope.maxPriorityFeePerGas, 'priority fee');
+  const maxFee = quantity(envelope.maxFeePerGas, 'max fee');
+  if (tip <= 0n) throw new Error('Priority fee must be positive');
+  if (maxFee < tip) throw new Error('maxFeePerGas is below maxPriorityFeePerGas');
+  if (envelope.estimatedGas !== undefined) {
+    const estimate = weiValue(envelope.estimatedGas, 'gas estimate');
+    if (estimate <= 0n) throw new Error('Estimated gas must be positive');
+    if (gas * 4n < estimate * 5n) {
+      throw new Error('Gas limit has less than 25% headroom over the estimate');
+    }
+  }
+  return envelope;
+}
+
+export function buildBufferedEnvelope({
+  baseNonce,
+  index,
+  tx,
+  estimatedGas,
+  baseFeePerGas,
+  priorityFeePerGas,
+  bufferBps = DEFAULT_GAS_BUFFER_BPS,
+  minGas = DEFAULT_MIN_GAS_LIMIT,
+  maxGas = DEFAULT_MAX_GAS_LIMIT,
+  seenNonces = new Set(),
+}) {
+  if (typeof process !== 'undefined' && process.env && process.env.PUBLISH_BATCH === 'true') {
+    throw new Error('Refusing to emit batch while PUBLISH_BATCH=true');
+  }
+  if (!tx || typeof tx !== 'object') throw new Error('Missing transaction request');
+  if (typeof tx.from !== 'string' || !/^0x[0-9a-f]{40}$/i.test(tx.from)) {
+    throw new Error('Transaction sender is not a 0x address');
+  }
+  if (tx.to !== undefined && tx.to !== null &&
+      (typeof tx.to !== 'string' || !/^0x[0-9a-f]{40}$/i.test(tx.to))) {
+    throw new Error('Transaction recipient is not a 0x address');
+  }
+  if (tx.gasPrice !== undefined) {
+    throw new Error('Legacy gasPrice must not be present on an EIP-1559 envelope');
+  }
+  if (tx.data !== undefined && (typeof tx.data !== 'string' || !/^0x[0-9a-fA-F]*$/.test(tx.data))) {
+    throw new Error('Transaction data is not 0x hex');
+  }
+  const nonce = weiValue(baseNonce, 'base nonce') + weiValue(index, 'nonce index');
+  if (seenNonces.has(nonce)) {
+    throw new Error(`Duplicate nonce detected in queue: ${nonce}`);
+  }
+  seenNonces.add(nonce);
+
+  const est = weiValue(estimatedGas, 'gas estimate');
+  if (est <= 0n) {
+    throw new Error('Invalid eth_estimateGas result');
+  }
+  const buffer = weiValue(bufferBps, 'gas buffer bps');
+  if (buffer < 12500n) throw new Error('Gas buffer must provide at least 25% headroom');
+  const buffered = (est * buffer) / 10000n;
+  const floor = weiValue(minGas, 'minimum gas limit');
+  const ceiling = weiValue(maxGas, 'maximum gas limit');
+  if (ceiling < floor) throw new Error('maxGas is below minGas');
+  const gasLimit = buffered < floor ? floor : buffered > ceiling ? ceiling : buffered;
+  if (gasLimit * 4n < est * 5n) {
+    throw new Error('Gas limit has less than 25% headroom over the estimate');
+  }
+
+  const baseFee = weiValue(baseFeePerGas, 'base fee');
+  const tip = weiValue(priorityFeePerGas, 'priority fee');
+  if (baseFee <= 0n) throw new Error('Base fee must be positive');
+  if (tip <= 0n) throw new Error('Priority fee must be positive');
+  const maxFeePerGas = baseFee * 2n + tip;
+  if (maxFeePerGas < tip) throw new Error('maxFeePerGas is below maxPriorityFeePerGas');
+  const valueWei = weiValue(tx.value ?? '0x0', 'transaction value');
+  const chainId = tx.chainId === undefined ? CHAIN_ID :
+    (tx.chainId === 1 || tx.chainId === 1n ? CHAIN_ID : tx.chainId);
+
+  return validateEip1559Envelope({
+    type: '0x2',
+    chainId,
+    from: tx.from,
+    to: tx.to ?? null,
+    data: tx.data ?? '0x',
+    value: hexQuantity(valueWei),
+    nonce: hexQuantity(nonce),
+    gas: hexQuantity(gasLimit),
+    gasLimit: hexQuantity(gasLimit),
+    estimatedGas: hexQuantity(est),
+    maxPriorityFeePerGas: hexQuantity(tip),
+    maxFeePerGas: hexQuantity(maxFeePerGas),
+  });
+}
+
+async function pendingFeeFields(rpc) {
+  const pendingBlock = await rpc('eth_getBlockByNumber', ['pending', false]);
+  if (!pendingBlock || typeof pendingBlock !== 'object') {
+    throw new Error('Pending block header unavailable');
+  }
+  const baseFeePerGas = quantity(pendingBlock.baseFeePerGas, 'pending base fee');
+  let priorityFeePerGas;
+  try {
+    priorityFeePerGas = quantity(await rpc('eth_maxPriorityFeePerGas', []), 'priority fee');
+    if (priorityFeePerGas <= 0n) priorityFeePerGas = FALLBACK_PRIORITY_FEE_WEI;
+  } catch {
+    priorityFeePerGas = FALLBACK_PRIORITY_FEE_WEI;
+  }
+  if (baseFeePerGas <= 0n || priorityFeePerGas <= 0n) {
+    throw new Error('Invalid EIP-1559 fee fields');
+  }
+  return {
+    baseFeePerGas: hexQuantity(baseFeePerGas),
+    priorityFeePerGas: hexQuantity(priorityFeePerGas)
+  };
+}
+
 export async function reviewDeployment(artifact, rpc = rpcRequest, onStep = () => {}) {
   if (artifact.fromAddress?.toLowerCase() !== WALLET || artifact.to !== null ||
       artifact.value !== '0' || typeof artifact.data !== 'string') {
@@ -82,37 +245,41 @@ export async function reviewDeployment(artifact, rpc = rpcRequest, onStep = () =
   onStep('call', returnedCode);
 
   const gas = await rpc('eth_estimateGas', [tx, blockNumber]);
-  const gasLimit = quantity(gas, 'gas estimate');
-  if (gasLimit === 0n) throw new Error('Invalid gas estimate');
+  const estimatedGas = quantity(gas, 'gas estimate');
+  if (estimatedGas === 0n) throw new Error('Invalid gas estimate');
   onStep('gas', gas);
 
-  const [gasPrice, balance, nonce] = await Promise.all([
-    rpc('eth_gasPrice', []),
+  const fees = await pendingFeeFields(rpc);
+  const [balance, nonce] = await Promise.all([
     rpc('eth_getBalance', [artifact.fromAddress, blockNumber]),
     rpc('eth_getTransactionCount', [artifact.fromAddress, 'pending'])
   ]);
-  const gasPriceWei = quantity(gasPrice, 'gas price');
   const balanceWei = quantity(balance, 'wallet balance');
   const txNonce = quantity(nonce, 'transaction nonce');
   if (txNonce > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('Invalid transaction nonce');
-  const estimatedCostWei = gasLimit * gasPriceWei;
+  const envelope = buildBufferedEnvelope({
+    baseNonce: txNonce,
+    index: 0,
+    tx: {from: artifact.fromAddress, to: null, data: artifact.data, value: '0x0'},
+    estimatedGas,
+    baseFeePerGas: fees.baseFeePerGas,
+    priorityFeePerGas: fees.priorityFeePerGas
+  });
+  const gasLimit = BigInt(envelope.gasLimit);
+  const maxFeePerGas = BigInt(envelope.maxFeePerGas);
+  const estimatedCostWei = gasLimit * maxFeePerGas;
   if (balanceWei < estimatedCostWei) throw new Error('Wallet lacks ETH for estimated deployment gas');
 
   return {
     blockNumber,
     returnedCode,
     gas,
-    gasPrice,
+    gasLimit: envelope.gasLimit,
+    estimatedGas: envelope.estimatedGas,
+    maxFeePerGas: envelope.maxFeePerGas,
+    maxPriorityFeePerGas: envelope.maxPriorityFeePerGas,
     estimatedCostWei: estimatedCostWei.toString(),
-    transaction: {
-      from: artifact.fromAddress,
-      data: artifact.data,
-      value: '0x0',
-      gas,
-      gasPrice,
-      nonce: `0x${txNonce.toString(16)}`,
-      chainId: CHAIN_ID
-    },
+    transaction: envelope,
     simulatedAt: Date.now()
   };
 }
@@ -165,13 +332,22 @@ export function verifySignedTransaction(raw, expected, transactionParser = Trans
   } catch {
     throw new Error('Wallet returned an unparsable signed transaction');
   }
+  const expectedGas = BigInt(expected.gasLimit ?? expected.gas);
+  const expectedTo = expected.to ?? null;
+  const hasEip1559 = expected.maxFeePerGas !== undefined || expected.maxPriorityFeePerGas !== undefined;
+  const feeMismatch = hasEip1559
+    ? (transaction.type !== 2 ||
+       transaction.maxFeePerGas !== BigInt(expected.maxFeePerGas) ||
+       transaction.maxPriorityFeePerGas !== BigInt(expected.maxPriorityFeePerGas))
+    : transaction.gasPrice !== BigInt(expected.gasPrice);
   if (!transaction.signature ||
       transaction.from?.toLowerCase() !== expected.from.toLowerCase() ||
-      transaction.chainId !== 1n || transaction.to !== null ||
+      transaction.chainId !== 1n ||
+      (transaction.to ?? null) !== expectedTo ||
       transaction.value !== 0n ||
       transaction.data.toLowerCase() !== expected.data.toLowerCase() ||
-      transaction.gasLimit !== BigInt(expected.gas) ||
-      transaction.gasPrice !== BigInt(expected.gasPrice) ||
+      transaction.gasLimit !== expectedGas ||
+      feeMismatch ||
       transaction.nonce !== Number(BigInt(expected.nonce))) {
     throw new Error('Signed transaction does not match the reviewed deployment');
   }

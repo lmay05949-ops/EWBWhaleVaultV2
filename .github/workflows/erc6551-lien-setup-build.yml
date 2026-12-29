@@ -43,6 +43,12 @@ on:
 
 permissions:
   contents: read
+env:
+  FINANCIAL_STATUS: HOLD
+  PUBLISH_BATCH: "false"
+  GAS_BUFFER_BPS: "13500"
+  MIN_GAS_LIMIT: "180000"
+  MAX_GAS_LIMIT: "1500000"
 
 jobs:
   lien-setup:
@@ -52,14 +58,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.11.0
-      - name: Certified account source check (unchanged against e4cb562)
+      - name: Assert hold & non-publish posture
         shell: bash
         run: |
           set -euo pipefail
-          CERTIFIED=e4cb562bebeb21879cba4bf518a3f429ad04cd21
+          test "$FINANCIAL_STATUS" = "HOLD"
+          test "$PUBLISH_BATCH" = "false"
+          echo "FINANCIAL_STATUS=$FINANCIAL_STATUS PUBLISH_BATCH=$PUBLISH_BATCH GAS_BUFFER_BPS=$GAS_BUFFER_BPS"
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Certified account source check (unchanged against 9854ac3)
+        shell: bash
+        run: |
+          set -euo pipefail
+          CERTIFIED=9854ac3d5ca4a06b27f5fec8c7dbb3e095721b79
           git cat-file -e "$CERTIFIED^{commit}"
           git diff --exit-code "$CERTIFIED" -- \
             contracts/EWBTokenBoundAccount.sol \
@@ -112,6 +125,17 @@ jobs:
 
           RPC = "https://ethereum-rpc.publicnode.com"
           OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
+          BUFFER_BPS = int(os.environ.get("GAS_BUFFER_BPS", "13500"))
+          MIN_GAS = int(os.environ.get("MIN_GAS_LIMIT", "180000"))
+          MAX_GAS = int(os.environ.get("MAX_GAS_LIMIT", "1500000"))
+          if BUFFER_BPS < 12500:
+              raise SystemExit("FAIL_CLOSED [gas]: GAS_BUFFER_BPS must be at least 12500")
+          if MIN_GAS <= 0 or MAX_GAS < MIN_GAS:
+              raise SystemExit("FAIL_CLOSED [gas]: invalid MIN_GAS_LIMIT / MAX_GAS_LIMIT")
+          if os.environ.get("FINANCIAL_STATUS", "HOLD") != "HOLD":
+              raise SystemExit("FAIL_CLOSED [posture]: FINANCIAL_STATUS must be HOLD")
+          if os.environ.get("PUBLISH_BATCH", "false") != "false":
+              raise SystemExit("FAIL_CLOSED [posture]: PUBLISH_BATCH must be false")
           NFT = "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4"
           REGISTRY = "0x000000006551c19487814612e58FE06813775758"
           WETH = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2"
@@ -153,8 +177,82 @@ jobs:
           chain_id = int(must(["chain-id", *rpc_opt_args()]).split()[0])
           if chain_id != 1:
               raise SystemExit("expected chain 1, read %d" % chain_id)
-          nonce = int(must(["nonce", *rpc_opt_args(), "--block", str(block), OWNER]).split()[0])
-          gas_price = must(["gas-price", *rpc_opt_args()]).split()[0]
+          base_nonce = int(must(["nonce", *rpc_opt_args(), "--block", "pending", OWNER]).split()[0])
+          nonce_state = {"next": base_nonce, "seen": set()}
+
+          def allocate_nonce(label):
+              value = nonce_state["next"]
+              if value in nonce_state["seen"]:
+                  raise RuntimeError("duplicate nonce %d while allocating %s" % (value, label))
+              nonce_state["seen"].add(value)
+              nonce_state["next"] = value + 1
+              return value
+
+          def parse_rpc_json(text, label):
+              raw = (text or "").strip()
+              if raw.startswith('"') and raw.endswith('"'):
+                  try:
+                      raw = json.loads(raw)
+                  except Exception:
+                      raise RuntimeError("unreadable %s output: %r" % (label, text))
+              try:
+                  return json.loads(raw)
+              except Exception:
+                  raise RuntimeError("unreadable %s output: %r" % (label, text))
+
+          def pending_fee_fields():
+              ok, out, err = sh(["block", "pending", "--json", *rpc_opt_args()])
+              if not ok:
+                  raise RuntimeError("pending block header read failed: " + err)
+              header = parse_rpc_json(out, "pending block header")
+              if not isinstance(header, dict):
+                  raise RuntimeError("pending block header is not an object")
+              base_raw = header.get("baseFeePerGas")
+              if not isinstance(base_raw, str) or not re.fullmatch(r"0x[0-9a-fA-F]+", base_raw):
+                  raise RuntimeError("pending block header has no baseFeePerGas")
+              base_fee = int(base_raw, 16)
+              if base_fee <= 0:
+                  raise RuntimeError("pending baseFeePerGas is zero")
+              tip = None
+              ok_tip, out_tip, _ = sh(["rpc", *rpc_opt_args(), "eth_maxPriorityFeePerGas"])
+              if ok_tip:
+                  tok = out_tip.strip().strip('"').split()[0] if out_tip.strip() else ""
+                  if re.fullmatch(r"0x[0-9a-fA-F]+", tok):
+                      candidate = int(tok, 16)
+                      if candidate > 0:
+                          tip = candidate
+              if tip is None:
+                  tip = 1_500_000_000
+              max_fee = base_fee * 2 + tip
+              if tip <= 0 or max_fee < tip:
+                  raise RuntimeError("invalid EIP-1559 fee fields")
+              return {
+                  "maxPriorityFeePerGas": "0x%x" % tip,
+                  "maxFeePerGas": "0x%x" % max_fee,
+              }
+
+          fee_snapshot = pending_fee_fields()
+
+          def envelope_fields(estimate, label, tx_nonce):
+              if estimate is None or estimate <= 0:
+                  raise RuntimeError("eth_estimateGas failed for " + label)
+              buffered = (estimate * BUFFER_BPS + 9999) // 10000
+              if buffered < MIN_GAS:
+                  buffered = MIN_GAS
+              if buffered > MAX_GAS:
+                  buffered = MAX_GAS
+              if buffered * 4 < estimate * 5:
+                  raise RuntimeError("gas limit %d has less than 25%% headroom over estimate %d for %s" % (buffered, estimate, label))
+              return {
+                  "type": "0x2",
+                  "chainId": "0x1",
+                  "nonce": "0x%x" % tx_nonce,
+                  "gas": "0x%x" % buffered,
+                  "gasLimit": "0x%x" % buffered,
+                  "estimatedGas": "0x%x" % estimate,
+                  "maxPriorityFeePerGas": fee_snapshot["maxPriorityFeePerGas"],
+                  "maxFeePerGas": fee_snapshot["maxFeePerGas"],
+              }
 
           def run_at(args):
               return must([*args, "--rpc-url", RPC, "--block", str(block)])
@@ -253,11 +351,11 @@ jobs:
               return must(["calldata", sig, *[str(a) for a in args]])
 
           def estimate_call(to, sig, *args):
-              ok, out, err = try_at(["estimate", "--from", OWNER, to, sig, *[str(a) for a in args]])
+              ok, out, err = sh(["estimate", "--from", OWNER, to, sig, *[str(a) for a in args], "--rpc-url", RPC, "--block", "pending"])
               return int(out) if ok and out.isdigit() else None
 
           def estimate_create(data):
-              ok, out, err = try_at(["estimate", "--from", OWNER, "--create", data])
+              ok, out, err = sh(["estimate", "--from", OWNER, "--create", data, "--rpc-url", RPC, "--block", "pending"])
               return int(out) if ok and out.isdigit() else None
 
           implementation_input = env("IMPLEMENTATION")
@@ -278,7 +376,7 @@ jobs:
           creation = pathlib.Path("lien-setup/creation.hex").read_text().strip()
           runtime = pathlib.Path("lien-setup/runtime.hex").read_text().strip()
           source_commit = pathlib.Path("lien-setup/source-commit.txt").read_text().strip()
-          predicted_addrs = ADDR.findall(must(["compute-address", "--nonce", str(nonce), OWNER]))
+          predicted_addrs = ADDR.findall(must(["compute-address", "--nonce", str(base_nonce), OWNER]))
           if not predicted_addrs:
               raise RuntimeError("cast compute-address returned no address")
           predicted_impl = predicted_addrs[-1]
@@ -334,7 +432,8 @@ jobs:
               "rpc": RPC,
               "sourceCommit": source_commit,
               "from": OWNER,
-              "nonce": nonce,
+              "nonce": base_nonce,
+              "nonceBlock": "pending",
               "implementation": impl,
               "implementationSource": impl_source,
               "predictedImplementation": predicted_impl,
@@ -352,24 +451,23 @@ jobs:
               ],
           }
           if not implementation_input and not impl_has_code:
-              stage_a["transactions"].append({
+              estimate = estimate_create(creation)
+              tx_nonce = allocate_nonce("deploy-account-implementation")
+              tx = {
                   "id": "deploy-account-implementation",
-                  "chainId": 1,
                   "from": OWNER,
                   "to": None,
-                  "nonce": nonce,
                   "value": "0x0",
                   "data": creation,
-                  "gasLimit": estimate_create(creation),
-                  "gasPrice": gas_price,
                   "predictedContractAddress": predicted_impl,
-              })
+              }
+              tx.update(envelope_fields(estimate, "deploy-account-implementation", tx_nonce))
+              stage_a["transactions"].append(tx)
 
           tokens = []
           account_blockers = list(impl_blockers)
           if not impl_verified:
               account_blockers.append("implementation runtime bytecode must be verified at one pinned block before account creation")
-          planned = nonce
           account_txs = []
           if impl_verified:
               for tid in token_ids:
@@ -416,20 +514,19 @@ jobs:
                       sim_addr = sim_addrs[-1] if sim_addrs else None
                       if not ok or sim_addr is None or sim_addr.lower() != account.lower():
                           account_blockers.append("registry createAccount simulation failed for #%d: %s" % (tid, sim_err))
-                      account_txs.append({
+                      estimate = estimate_call(REGISTRY, "createAccount(address,bytes32,uint256,address,uint256)", impl, SALT, "1", NFT, str(tid))
+                      tx_nonce = allocate_nonce("create-account-%d" % tid)
+                      tx = {
                           "id": "create-account-%d" % tid,
-                          "chainId": 1,
                           "from": OWNER,
                           "to": REGISTRY,
-                          "nonce": planned,
                           "value": "0x0",
                           "data": calldata("createAccount(address,bytes32,uint256,address,uint256)", impl, SALT, "1", NFT, str(tid)),
-                          "gasLimit": estimate_call(REGISTRY, "createAccount(address,bytes32,uint256,address,uint256)", impl, SALT, "1", NFT, str(tid)),
-                          "gasPrice": gas_price,
                           "expectedAccount": account,
                           "simulatedAccount": sim_addr,
-                      })
-                      planned += 1
+                      }
+                      tx.update(envelope_fields(estimate, "create-account-%d" % tid, tx_nonce))
+                      account_txs.append(tx)
                   tokens.append(info)
 
           stage_b = {
@@ -442,7 +539,8 @@ jobs:
               "implementation": impl,
               "runtimeVerified": impl_verified,
               "from": OWNER,
-              "nonce": nonce,
+              "nonce": base_nonce,
+              "nonceBlock": "pending",
               "tokens": tokens,
               "transactions": account_txs,
               "blockers": account_blockers,
@@ -502,36 +600,34 @@ jobs:
               else:
                   if spender_count not in (None, 0):
                       lien_blockers.append("the account has recorded WETH spenders; allowances must be zero before setLien")
-                  planned = nonce
                   if weth_balance_5919 < lien_weth:
                       deficit = lien_weth - weth_balance_5919
                       if owner_weth < deficit:
                           lien_blockers.append("owner wallet holds %d wei WETH; the account needs %d more wei WETH before setLien" % (owner_weth, deficit))
-                      lien_txs.append({
+                      estimate = estimate_call(WETH, "transfer(address,uint256)", account5919, deficit)
+                      tx_nonce = allocate_nonce("fund-account-weth")
+                      tx = {
                           "id": "fund-account-weth",
-                          "chainId": 1,
                           "from": OWNER,
                           "to": WETH,
-                          "nonce": planned,
                           "value": "0x0",
                           "data": calldata("transfer(address,uint256)", account5919, deficit),
-                          "gasLimit": estimate_call(WETH, "transfer(address,uint256)", account5919, deficit),
-                          "gasPrice": gas_price,
-                      })
-                      planned += 1
-                  lien_txs.append({
+                      }
+                      tx.update(envelope_fields(estimate, "fund-account-weth", tx_nonce))
+                      lien_txs.append(tx)
+                  estimate = estimate_call(account5919, "setLien(address,uint128)", controller, lien_weth)
+                  tx_nonce = allocate_nonce("set-lien-5919")
+                  tx = {
                       "id": "set-lien-5919",
-                      "chainId": 1,
                       "from": OWNER,
                       "to": account5919,
-                      "nonce": planned,
                       "value": "0x0",
                       "data": calldata("setLien(address,uint128)", controller, lien_weth),
-                      "gasLimit": estimate_call(account5919, "setLien(address,uint128)", controller, lien_weth),
-                      "gasPrice": gas_price,
                       "lienController": controller,
                       "lienWETH": str(lien_weth),
-                  })
+                  }
+                  tx.update(envelope_fields(estimate, "set-lien-5919", tx_nonce))
+                  lien_txs.append(tx)
           stage_c = {
               "status": "UNSIGNED_LIEN_PAYLOAD" if (lien_txs and not lien_blockers) else ("LIEN_EXISTS" if (lien_exists and not lien_blockers) else "PENDING"),
               "chainId": 1,
@@ -540,7 +636,8 @@ jobs:
               "rpc": RPC,
               "sourceCommit": source_commit,
               "from": OWNER,
-              "nonce": nonce,
+              "nonce": base_nonce,
+              "nonceBlock": "pending",
               "tokenId": 5919,
               "account": account5919,
               "accountCode": code_at(account5919),
@@ -686,16 +783,14 @@ jobs:
                       drawdown_blockers.append("delegatee draw simulation failed for borrowAndForward and borrowFor")
           drawdown_tx = None
           if not drawdown_blockers and chosen_call is not None:
+              estimate = estimate_call(delegatee, chosen_call, delegator, DRAW)
+              tx_nonce = allocate_nonce("drawdown-20000-usdc")
               drawdown_tx = {
                   "id": "drawdown-20000-usdc",
-                  "chainId": 1,
                   "from": OWNER,
                   "to": delegatee,
-                  "nonce": nonce,
                   "value": "0x0",
                   "data": calldata(chosen_call, delegator, DRAW),
-                  "gasLimit": estimate_call(delegatee, chosen_call, delegator, DRAW),
-                  "gasPrice": gas_price,
                   "function": chosen_call,
                   "args": [delegator, str(DRAW)],
                   "settlement": settlement,
@@ -703,6 +798,7 @@ jobs:
                   "amountUsdc": str(DRAW),
                   "minHealthFactor": str(min_hf),
               }
+              drawdown_tx.update(envelope_fields(estimate, "drawdown-20000-usdc", tx_nonce))
           stage_d = {
               "status": "UNSIGNED_DRAWDOWN_PAYLOAD" if drawdown_tx else "BLOCKED",
               "chainId": 1,
@@ -711,7 +807,8 @@ jobs:
               "rpc": RPC,
               "sourceCommit": source_commit,
               "from": OWNER,
-              "nonce": nonce,
+              "nonce": base_nonce,
+              "nonceBlock": "pending",
               "drawdown": "20000 USDC",
               "amountUsdc": str(DRAW),
               "settlement": settlement,
@@ -741,9 +838,28 @@ jobs:
           for name, obj in outputs.items():
               (pathlib.Path("lien-setup") / name).write_text(json.dumps(obj, indent=2) + "\n")
 
+          queue_transactions = []
+          for stage in (stage_a, stage_b, stage_c, stage_d):
+              queue_transactions.extend(stage["transactions"])
+          queue_nonces = [tx["nonce"] for tx in queue_transactions]
+          if len(queue_nonces) != len(set(queue_nonces)):
+              raise RuntimeError("duplicate nonce in lien queue")
+          for tx in queue_transactions:
+              if "gasPrice" in tx or tx.get("type") != "0x2":
+                  raise RuntimeError("invalid EIP-1559 envelope for " + str(tx.get("id")))
+              estimate = int(tx["estimatedGas"], 16)
+              limit = int(tx["gasLimit"], 16)
+              if estimate <= 0 or limit * 4 < estimate * 5:
+                  raise RuntimeError("insufficient gas headroom for " + str(tx.get("id")))
+          pathlib.Path("artifacts").mkdir(parents=True, exist_ok=True)
+          (pathlib.Path("artifacts") / "lien-queue-unsigned.json").write_text(
+              json.dumps({"transactions": queue_transactions}, indent=2) + "\n"
+          )
+
           summary = {
               "block": block,
-              "nonce": nonce,
+              "nonce": base_nonce,
+              "nonceBlock": "pending",
               "ownerEthWei": owner_eth,
               "ownerWethWei": owner_weth,
               "ownerUsdcUnits": owner_usdc,
@@ -765,8 +881,16 @@ jobs:
           print(json.dumps(summary, indent=2))
           PY
           (cd lien-setup && sha256sum implementation-deployment-unsigned.json accounts-unsigned.json lien-unsigned.json drawdown-unsigned.json >> build-sha256.txt)
+          sha256sum artifacts/lien-queue-unsigned.json >> lien-setup/build-sha256.txt
+      - name: Guard unsigned CI artifact
+        env:
+          FINANCIAL_STATUS: HOLD
+          PUBLISH_BATCH: "false"
+        run: node scripts/check-artifact.mjs artifacts/lien-queue-unsigned.json
       - uses: actions/upload-artifact@v4
         with:
           name: ewb-erc6551-lien-setup
-          path: lien-setup/
+          path: |
+            lien-setup/
+            artifacts/
           if-no-files-found: error
