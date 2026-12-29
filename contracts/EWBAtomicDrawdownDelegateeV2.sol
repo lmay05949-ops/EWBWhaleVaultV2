@@ -78,8 +78,14 @@ contract EWBAtomicDrawdownDelegateeV2 {
     ///         a reserve at the delegatee instead.
     uint256 public repaymentReserve;
 
-    /// @notice Project-wide USDC cap on outstanding principal (10,000 USDC).
-    uint256 public borrowCap = 10_000e6;
+    /// @notice Hard policy ceiling on aggregate outstanding principal
+    ///         (20,000 USDC). The owner may lower the cap but cannot raise it
+    ///         above this limit.
+    uint256 public constant MAX_AGGREGATE_OUTSTANDING_USDC = 20_000e6;
+
+    /// @notice Project-wide USDC cap on outstanding principal, defaulting to
+    ///         the 20,000 USDC policy ceiling.
+    uint256 public borrowCap = MAX_AGGREGATE_OUTSTANDING_USDC;
 
     /// @notice USDC principal borrowed for each delegator and not yet repaid.
     mapping(address => uint256) public outstanding;
@@ -112,6 +118,7 @@ contract EWBAtomicDrawdownDelegateeV2 {
     error RepayExceedsDebt(uint256 amount, uint256 debt);
     error InsufficientUSDC(uint256 balance, uint256 required);
     error BorrowCapExceeded(uint256 total, uint256 cap);
+    error BorrowCapAboveMaximum(uint256 newCap, uint256 maxCap);
     error ForwardExceedsFree(uint256 free, uint256 requested);
     error NoRecipient();
     error ApproveFailed();
@@ -145,6 +152,9 @@ contract EWBAtomicDrawdownDelegateeV2 {
 
     function setBorrowCap(uint256 newCap) external onlyOwner {
         if (newCap == 0) revert ZeroAmount();
+        if (newCap > MAX_AGGREGATE_OUTSTANDING_USDC) {
+            revert BorrowCapAboveMaximum(newCap, MAX_AGGREGATE_OUTSTANDING_USDC);
+        }
         emit BorrowCapSet(borrowCap, newCap);
         borrowCap = newCap;
     }

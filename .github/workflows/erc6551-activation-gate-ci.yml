@@ -1,0 +1,429 @@
+name: erc6551-activation-gate-ci
+on:
+  push:
+    branches: [fix/erc6551-activation-gate]
+  pull_request:
+    branches: [review/erc6551-account-build-20261228]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PUBLISH_BATCH: "false"
+  FINANCIAL_STATUS: "HOLD"
+  SIGNING: "DISABLED"
+  BROADCAST: "DISABLED"
+  LOCK_DURATION_SECONDS: "63072000"
+  FORK_BLOCK_NUMBER: "26727996"
+  FORK_BLOCK_HASH: "0x2f5457d7d2fb81675b33f7af5f0dbc5a3928e217bbf0647210e0534bb825d32c"
+jobs:
+  quarantine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Execute quarantined generator and verify zero JSON
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          python3 - <<'PY'
+          import pathlib, subprocess, tempfile, textwrap
+          source = pathlib.Path(".github/workflows/erc6551-lien-setup-build.yml").read_text()
+          body = source.split("python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
+          with tempfile.TemporaryDirectory() as tmp:
+              result = subprocess.run(["python3", "-c", textwrap.dedent(body)], cwd=tmp, capture_output=True, text=True)
+              assert result.returncode == 1, result.returncode
+              assert "FAIL_CLOSED [publication]" in result.stdout, result.stdout
+              assert not list(pathlib.Path(tmp).rglob("*.json")), "JSON leaked"
+          print("PASS: quarantine exits before JSON serialization")
+          PY
+  verifier-regression:
+    needs: quarantine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Enforce publication lock and execute regression suite
+        env:
+          PUBLISH_BATCH: "false"
+          FAIL_CLOSED: "true"
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          missing=0
+          for file in scripts/canonical-digest.mjs scripts/verify-decoded-preview.mjs test/verifier-regression.test.mjs; do
+            if [ ! -f "$file" ]; then
+              echo "::error::FAIL_CLOSED [preflight]: missing $file"
+              missing=1
+            fi
+          done
+          test "$missing" -eq 0
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          NODE_RC=0
+          node --test --test-reporter=tap test/verifier-regression.test.mjs > "$TMP_DIR/node-test.log" 2>&1 || NODE_RC=$?
+          cat "$TMP_DIR/node-test.log"
+          echo "Node test exit code: $NODE_RC"
+          if [ "$NODE_RC" -ne 0 ]; then
+            echo "::error::FAIL_CLOSED [regression]: Node test execution failed"
+            exit "$NODE_RC"
+          fi
+          python3 - "$TMP_DIR/node-test.log" <<'PY'
+          import pathlib, re, sys
+          log = pathlib.Path(sys.argv[1]).read_text()
+          def count(name):
+              matches = re.findall(r"^# " + name + r" (\d+)$", log, re.M)
+              if len(matches) != 1:
+                  raise SystemExit("FAIL_CLOSED: missing or ambiguous test summary: " + name)
+              return int(matches[0])
+          if count("tests") != 21 or count("pass") != count("tests"):
+              raise SystemExit("FAIL_CLOSED: incomplete regression suite")
+          for key in ("fail", "cancelled", "skipped", "todo"):
+              if count(key) != 0:
+                  raise SystemExit("FAIL_CLOSED: nonzero " + key)
+          if re.search(r"^\s*(?:not )?ok\s+\d+\b[^\n]*#\s*(?:SKIP|TODO)\b", log, re.I | re.M):
+              raise SystemExit("FAIL_CLOSED: skipped or todo test")
+          names = ["fabricated_attestation_digests", "null_controller_with_eight_pass", "unauthorized_claim_lien_destination", "invalid_create_account_selector", "unknown_nested_property", "hex_encoded_frozen_token_ids", "negative_or_unsafe_nonce", "missing_explicit_signing_export_flags", "premature_rights_release_not_reverted", "stale_fork_block_hash", "missing_candidate_specific_evidence", "inconsistent_funding_or_drawdown_simulation"]
+          passed = re.findall(r"^ok \d+ - (.+)$", log, re.M)
+          if not any("positive baseline" in name for name in passed):
+              raise SystemExit("FAIL_CLOSED: positive baseline absent")
+          for name in names:
+              if not any(name in item for item in passed):
+                  raise SystemExit("FAIL_CLOSED: missing negative group " + name)
+          print("PASS: synthetic regression coverage only; financial HOLD")
+          PY
+      - name: Run activation generator gate regression
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s test -p 'test_erc6551_activation_review.py' -v
+      - name: Run independent runtime certificate regression
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s test -p 'test_erc6551_runtime_gate.py' -v
+      - name: Run independent delegatee gate regression
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s test -p 'test_erc6551_delegatee_gate.py' -v
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Compile activation fork suite without credentials
+        run: |
+          set -euo pipefail
+          forge build
+          forge test --list --match-contract '^ActivationGateForkTest$'
+      - name: Run non-fork 730-day lock and 20k cap regression
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          forge test --match-contract '^(ThreeRightsRemediationTest|EWBFinanceIntegrationTest)$' --json > /tmp/unit-hardening.json
+          python3 - <<'PY'
+          import json
+          data=json.load(open('/tmp/unit-hardening.json'))
+          required={
+            'ThreeRightsRemediationTest': {
+              'testUnlockEnforcesRecordedExpiry()',
+              'testZeroExpiryLockNeverElapses()',
+              'testUnlockRejectsUnauthorizedCallerAfterExpiry()',
+              'testUnlockRefusedWhileDebtOutstanding()',
+              'testMaturityDoesNotReleaseWhileSecuredDebtStands()',
+              'testFrozenRights636And640RemainExcluded()',
+            },
+            'EWBFinanceIntegrationTest': {
+              'testSeparateLocksFinancedSeparatelyAndUnlockGuarded()',
+            },
+          }
+          saw={}
+          for suite,result in data.items():
+              name=suite.split(':')[-1]
+              if name in required:
+                  saw.setdefault(name,{}).update(result.get('test_results',{}))
+          for suite,names in required.items():
+              if suite not in saw or not names.issubset(saw[suite]):
+                  raise SystemExit('FAIL_CLOSED: missing unit hardening tests for '+suite)
+              if not all(saw[suite][n].get('status')=='Success' for n in names):
+                  raise SystemExit('FAIL_CLOSED: failed unit hardening test in '+suite)
+          print('PASS: 730-day expiry, secured-debt guard and frozen-ID unit regression')
+          PY
+  fork-preflight:
+    needs: verifier-regression
+    runs-on: ubuntu-latest
+    # Repository administrators must restrict this environment to reviewed refs,
+    # require independent approval and prevent self-approval. No fork secrets.
+    environment: mainnet-fork-readonly
+    env:
+      FAIL_CLOSED: "true"
+    steps:
+      - name: Reject untrusted events and unapproved workflow SHA before checkout
+        env:
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          RUN_SHA: ${{ github.sha }}
+          APPROVED_SHA: ${{ vars.APPROVED_ACTIVATION_SHA }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          test "$REPO" = lmay05949-ops/EWBWhaleVaultV2
+          case "$EVENT" in
+            pull_request)
+              test "$PR_NUMBER" = 31
+              test "$HEAD_REPO" = "$REPO"
+              test "$HEAD_REF" = fix/erc6551-activation-gate
+              test "$BASE_REF" = review/erc6551-account-build-20261228
+              ;;
+            push|workflow_dispatch)
+              test "$REF" = refs/heads/fix/erc6551-activation-gate
+              ;;
+            *) exit 1 ;;
+          esac
+          [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]] && test "$APPROVED_SHA" = "$RUN_SHA" || { echo "FAIL_CLOSED: environment reviewer must approve exact workflow commit SHA"; exit 1; }
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fail-closed RPC and independently pinned header verification
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          CONFIGURED_FORK_BLOCK: ${{ vars.FORK_BLOCK_NUMBER }}
+          CONFIGURED_FORK_HASH: ${{ vars.FORK_BLOCK_HASH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          test -n "$MAINNET_FORK_RPC" || { echo "FAIL_CLOSED: missing RPC"; exit 1; }
+          test "$CONFIGURED_FORK_BLOCK" = "$FORK_BLOCK_NUMBER"
+          test "${CONFIGURED_FORK_HASH,,}" = "$FORK_BLOCK_HASH"
+          # Independently retrieved from Ethereum Blockscout block 26727996.
+          python3 - <<'PY'
+          import json, os, urllib.request
+          def rpc(method, params):
+              req = urllib.request.Request(os.environ["MAINNET_FORK_RPC"], data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(), headers={"Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      obj = json.load(response)
+                  if obj.get("error") or obj.get("result") is None:
+                      raise ValueError()
+                  return obj["result"]
+              except Exception:
+                  raise SystemExit("FAIL_CLOSED: RPC request failed: " + method)
+          if rpc("eth_chainId", []) != "0x1":
+              raise SystemExit("FAIL_CLOSED: not Ethereum Mainnet")
+          number = int(os.environ["FORK_BLOCK_NUMBER"])
+          block = rpc("eth_getBlockByNumber", [hex(number), False])
+          if block.get("number") != hex(number) or str(block.get("hash", "")).lower() != os.environ["FORK_BLOCK_HASH"]:
+              raise SystemExit("FAIL_CLOSED: pinned block number/hash mismatch")
+          print("PASS: Mainnet pinned header matches independent Blockscout hash; financial HOLD")
+          PY
+      - name: Require independently certified deployed activation runtime
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          APPROVED_ACTIVATION_IMPLEMENTATION: ${{ vars.APPROVED_ACTIVATION_IMPLEMENTATION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-activation-runtime.py
+      - name: Independently verify proposed delegatee runtime, ABI, access controls and Aave delegation
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
+          LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
+          LIVE_DELEGATEE_RUNTIME_SHA256: ${{ vars.LIVE_DELEGATEE_RUNTIME_SHA256 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          python3 scripts/verify-delegatee-runtime.py
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Require actual activation suite and authenticated funding inputs
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          APPROVED_ACTIVATION_IMPLEMENTATION: ${{ vars.APPROVED_ACTIVATION_IMPLEMENTATION }}
+          LIVE_LENDER_CONTROLLER: ${{ vars.LIVE_LENDER_CONTROLLER }}
+          LIVE_LENDER_CONTROLLER_CODEHASH: ${{ vars.LIVE_LENDER_CONTROLLER_CODEHASH }}
+          LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
+          LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
+          LIVE_DELEGATEE_CODEHASH: ${{ vars.LIVE_DELEGATEE_CODEHASH }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          test "$(cast chain-id --rpc-url "$MAINNET_FORK_RPC")" = 1
+          OWNER=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
+          LATEST_NONCE="$(cast nonce --rpc-url "$MAINNET_FORK_RPC" --block latest "$OWNER")"
+          PENDING_NONCE="$(cast nonce --rpc-url "$MAINNET_FORK_RPC" --block pending "$OWNER")"
+          test "$LATEST_NONCE" = "$PENDING_NONCE" || { echo "FAIL_CLOSED: owner pending nonce drift"; exit 1; }
+          ACTUAL_HASH="$(cast block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_FORK_RPC" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["hash"])')"
+          test "${ACTUAL_HASH,,}" = "$FORK_BLOCK_HASH"
+          forge test --list --match-contract '^ActivationGateForkTest$' | tee /tmp/activation-tests.txt
+          grep -q 'ActivationGateForkTest' /tmp/activation-tests.txt || { echo "FAIL_CLOSED: required activation fork suite missing"; exit 1; }
+          # Do not substitute the older activation or diagnostic suites. The
+          # reviewed activation suite must actually exercise these invariants.
+          for case in testPrematureRightsReleaseReverts testFrozenRightsUnchanged testLenderControllerAuthority testFundedDrawdownToBallet testCertifiedImplementationBound; do
+            grep -Eq "^[[:space:]]+$case(\\(\\))?[[:space:]]*$" /tmp/activation-tests.txt || { echo "FAIL_CLOSED: missing activation case $case"; exit 1; }
+          done
+          for address in "$LIVE_LENDER_CONTROLLER" "$LIVE_DELEGATOR" "$LIVE_DELEGATEE"; do
+            [[ "$address" =~ ^0x[0-9a-fA-F]{40}$ ]] && [[ ! "$address" =~ ^0x0{40}$ ]] || { echo "FAIL_CLOSED: missing approved lender/delegation address"; exit 1; }
+          done
+          [[ "$LIVE_LENDER_CONTROLLER_CODEHASH" =~ ^0x[0-9a-fA-F]{64}$ ]] || { echo "FAIL_CLOSED: missing approved controller codehash"; exit 1; }
+          CODE="$(cast code "$LIVE_LENDER_CONTROLLER" --block "$FORK_BLOCK_NUMBER" --rpc-url "$MAINNET_FORK_RPC")"
+          test "$CODE" != 0x
+          test "$(cast keccak "$CODE")" = "${LIVE_LENDER_CONTROLLER_CODEHASH,,}"
+          CODE="$(cast code "$LIVE_LENDER_CONTROLLER" --rpc-url "$MAINNET_FORK_RPC")"
+          test "$CODE" != 0x
+          test "$(cast keccak "$CODE")" = "${LIVE_LENDER_CONTROLLER_CODEHASH,,}"
+          # Only local Forge execution; no script broadcast or transaction export.
+          forge test --fork-url "$MAINNET_FORK_RPC" --fork-block-number "$FORK_BLOCK_NUMBER" --match-contract '^ActivationGateForkTest$' --json > /tmp/activation-results.json
+          python3 - <<'PY'
+          import json
+          data=json.load(open('/tmp/activation-results.json'))
+          tests={}
+          for suite,result in data.items():
+              if suite.endswith(':ActivationGateForkTest'):
+                  tests.update(result.get('test_results', {}))
+          required={'testPrematureRightsReleaseReverts()', 'testFrozenRightsUnchanged()', 'testLenderControllerAuthority()', 'testFundedDrawdownToBallet()', 'testCertifiedImplementationBound()'}
+          if not required.issubset(tests) or not all(t.get('status') == 'Success' for t in tests.values()):
+              raise SystemExit('FAIL_CLOSED: missing, skipped or failed activation tests')
+          print('PASS: activation suite executed; financial HOLD')
+          PY
+      - name: Run authenticated Mainnet fork drawdown and lien hardening regression
+        env:
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          FORK_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
+          FORK_BLOCK_NUMBER: "26727996"
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          forge test --fork-url "$MAINNET_FORK_RPC" --fork-block-number "$FORK_BLOCK_NUMBER" --match-contract '^(EWBDrawdownDelegateeForkTest|EWBLienSafetyForkTest)$' --json > /tmp/hardening-fork.json
+          python3 - <<'PY'
+          import json
+          data=json.load(open('/tmp/hardening-fork.json'))
+          required={
+            'EWBDrawdownDelegateeForkTest': {
+              'testCapCeilingIsTwentyThousandAndOwnerCannotRaiseIt()',
+              'testForkRepeatedBorrowingCannotExceedAggregateCap()',
+              'testForkDelegateeBorrowRevertsAboveCap()',
+              'testForkDelegateeBorrowAndRepay()',
+            },
+            'EWBLienSafetyForkTest': {
+              'testForkLenderRecoveryLimitedToLien()',
+              'testForkOnlyControllerCanRecoverOrReleaseLien()',
+              'testForkExistingWethAllowanceBlocked()',
+              'testForkNewWethAllowanceDuringLienReverts()',
+              'testForkRecoveryCannotGrantWethAllowance()',
+            },
+          }
+          saw={}
+          for suite,result in data.items():
+              name=suite.split(':')[-1]
+              if name in required:
+                  saw.setdefault(name,{}).update(result.get('test_results',{}))
+          for suite,names in required.items():
+              if suite not in saw or not names.issubset(saw[suite]):
+                  raise SystemExit('FAIL_CLOSED: missing authenticated fork hardening tests for '+suite)
+              if not all(saw[suite][n].get('status')=='Success' for n in names):
+                  raise SystemExit('FAIL_CLOSED: failed authenticated fork hardening test in '+suite)
+          print('PASS: authenticated Mainnet fork drawdown and lien hardening regression; financial HOLD')
+          PY
+      - name: Require read-only lender funding and reserve evidence at pinned block
+        env:
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
+          LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
+          LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
+          LIVE_READINESS_BLOCK: "26727996"
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$PUBLISH_BATCH" = false
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+          test "$LOCK_DURATION_SECONDS" = 63072000
+          test "$FORK_BLOCK_NUMBER" = 26727996
+          rm -f live-readiness-result.json
+          trap 'rm -f live-readiness-result.json' EXIT
+          forge test --match-contract '^EWBLiveDrawdownReadinessMainnetFork$' --match-test '^testReadOnlyLiveFundingReadiness$'
+          python3 - <<'PY'
+          import json, os
+          r=json.load(open('live-readiness-result.json'))
+          assert r['forkBlockNumber']==26727996 and r['chainId']==1
+          assert r['financialHold'] is True and r['readOnlyFork'] is True
+          assert r['transactionPrepared']=='false' and r['realFundingVerified'] is True
+          assert r['delegateeConfigurationValid'] is True
+          assert r['liveDelegator'].lower()==os.environ['LIVE_DELEGATOR'].lower()
+          assert r['liveDelegatee'].lower()==os.environ['LIVE_DELEGATEE'].lower()
+          assert r['beneficiary'].lower()=='0xc82a59594560a3010f336ebe2e9cc4794dcd46cf'
+          assert int(r['suppliedWethCollateralWei'])>0
+          assert int(r['delegationAllowance'])>=20000000000
+          assert int(r['aaveUsdcReserveLiquidity'])>=20000000000
+          assert int(r['postBorrowHealthFactor'])>=2000000000000000000
+          print('PASS: pinned funding prerequisites verified; not current drawdown authorisation')
+          PY
+  aggregate-enforcement:
+    name: Aggregate Gate Enforcement (Unconditional)
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [quarantine, verifier-regression, fork-preflight]
+    steps:
+      - name: Reject skipped, failed or missing upstream gates
+        shell: bash
+        env:
+          R_QUARANTINE: ${{ needs.quarantine.result }}
+          R_REGRESSION: ${{ needs.verifier-regression.result }}
+          R_PREFLIGHT: ${{ needs.fork-preflight.result }}
+        run: |
+          set -euo pipefail
+          for gate in "quarantine:$R_QUARANTINE" "verifier-regression:$R_REGRESSION" "fork-preflight:$R_PREFLIGHT"; do
+            name="${gate%%:*}"
+            res="${gate#*:}"
+            echo "GATE $name -> ${res:-missing}"
+            test "$res" = success || { echo "FAIL_CLOSED: $name must succeed"; exit 1; }
+          done
+          echo "PASS: all upstream gates succeeded; financial HOLD"

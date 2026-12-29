@@ -81,6 +81,6 @@ the 96 bytes above (without the leading `0x` of the second part).
   (selector `0xc0f7bc13`) on the deployed wrapper. It binds the deed commitments,
   checks the lock, allowance and capacity, borrows 10,000 USDC variable (mode 2)
   on `onBehalfOf = Ballet`, and transfers the USDC to Ballet in the same
-  transaction. `cumulativeDrawn` becomes 10,000 and `remainingFacility` 490,000.
+  transaction. `cumulativeDrawn` becomes 10,000 and `remainingFacility` 10,000.
 
 No transaction prepared here; financial HOLD stands.
