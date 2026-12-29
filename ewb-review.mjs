@@ -30,7 +30,8 @@ export async function verifyArtifact(bytes, cryptoApi = globalThis.crypto) {
   const constructorArgs = WALLET.slice(2).padStart(64, '0').repeat(2);
   if (payload.chainId !== 1 || payload.fromAddress?.toLowerCase() !== WALLET ||
       payload.to !== null || payload.value !== '0' || payload.status !== 'HOLD_UNTESTED' ||
-      payload.commit !== COMMIT || typeof payload.data !== 'string' ||
+      !/^[0-9a-f]{40}$/i.test(String(payload.commit || '')) || payload.commit !== COMMIT ||
+      typeof payload.data !== 'string' || !/^0x60[0-9a-f]{2}/i.test(payload.data) ||
       !/^0x(?:[0-9a-f]{2})+$/i.test(payload.data) ||
       payload.data.length <= 2 + constructorArgs.length ||
       !payload.data.toLowerCase().endsWith(constructorArgs)) {
@@ -169,13 +170,27 @@ export function buildBufferedEnvelope({
   }
   const buffer = weiValue(bufferBps, 'gas buffer bps');
   if (buffer < 12500n) throw new Error('Gas buffer must provide at least 25% headroom');
-  const buffered = (est * buffer) / 10000n;
+  // Round the buffered gas upward; never under-allocate due to integer truncation.
+  const buffered = (est * buffer + 9999n) / 10000n;
   const floor = weiValue(minGas, 'minimum gas limit');
   const ceiling = weiValue(maxGas, 'maximum gas limit');
   if (ceiling < floor) throw new Error('maxGas is below minGas');
   const gasLimit = buffered < floor ? floor : buffered > ceiling ? ceiling : buffered;
+  const gasDetails = {
+    estimatedGas: est.toString(),
+    bufferedGas: buffered.toString(),
+    floorGasLimit: floor.toString(),
+    maxGasCeiling: ceiling.toString(),
+    selectedGasLimit: gasLimit.toString(),
+  };
   if (gasLimit * 4n < est * 5n) {
-    throw new Error('Gas limit has less than 25% headroom over the estimate');
+    const error = new Error(
+      'Gas limit has less than 25% headroom over the estimate ' +
+      `(estimatedGas=${gasDetails.estimatedGas}, bufferedGas=${gasDetails.bufferedGas}, ` +
+      `maxGasCeiling=${gasDetails.maxGasCeiling}, selectedGasLimit=${gasDetails.selectedGasLimit})`
+    );
+    error.gas = gasDetails;
+    throw error;
   }
 
   const baseFee = weiValue(baseFeePerGas, 'base fee');

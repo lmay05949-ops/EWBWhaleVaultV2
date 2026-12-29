@@ -386,6 +386,36 @@ test('builds buffered EIP-1559 envelopes and rejects duplicate nonces or legacy 
   }), /gasPrice/);
 });
 
+test('rounds buffered gas upward and records the ceiling decision before rejection', () => {
+  const tx = {
+    from: '0xc82a59594560a3010f336ebe2e9cc4794dcd46cf',
+    to: null,
+    data: '0x6000',
+    value: '0x0'
+  };
+  const rounded = buildBufferedEnvelope({
+    baseNonce: '0x0', index: 0, tx, estimatedGas: 1001n,
+    baseFeePerGas: 1n, priorityFeePerGas: 1n,
+    bufferBps: 12500n, minGas: 0n, maxGas: 1000000n
+  });
+  assert.equal(rounded.gasLimit, '0x4e4');
+  assert.throws(() => buildBufferedEnvelope({
+    baseNonce: '0x0', index: 0, tx, estimatedGas: 1234567n,
+    baseFeePerGas: 1n, priorityFeePerGas: 1n,
+    bufferBps: 12500n, minGas: 150000n, maxGas: 1500000n
+  }), (error) => {
+    assert.match(error.message, /estimatedGas=1234567/);
+    assert.match(error.message, /bufferedGas=1543209/);
+    assert.match(error.message, /maxGasCeiling=1500000/);
+    assert.match(error.message, /selectedGasLimit=1500000/);
+    assert.equal(error.gas.estimatedGas, '1234567');
+    assert.equal(error.gas.bufferedGas, '1543209');
+    assert.equal(error.gas.maxGasCeiling, '1500000');
+    assert.equal(error.gas.selectedGasLimit, '1500000');
+    return true;
+  });
+});
+
 test('sends JSON-RPC directly to the configured public endpoint and surfaces RPC errors', async () => {
   let request;
   await assert.rejects(rpcRequest('eth_chainId', [], async (url, options) => {

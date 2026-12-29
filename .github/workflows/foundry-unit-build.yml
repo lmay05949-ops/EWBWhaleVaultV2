@@ -38,9 +38,16 @@ jobs:
           test "$PUBLISH_BATCH" = false
           test "$SIGNING" = DISABLED
           test "$BROADCAST" = DISABLED
-      - name: Build contracts and report sizes
+      - name: Enforce production contract size limit
         shell: bash
-        run: forge build --sizes
+        run: |
+          set -euo pipefail
+          # Size gate applies to deployable production contracts only; script and
+          # test artifacts are compiled in the next step without this size gate.
+          forge build --sizes --skip 'test/**' --skip 'script/**' --skip 'scripts/**'
+      - name: Compile all contracts, scripts and tests
+        shell: bash
+        run: forge build
       - name: Check formatting
         shell: bash
         run: forge fmt --check

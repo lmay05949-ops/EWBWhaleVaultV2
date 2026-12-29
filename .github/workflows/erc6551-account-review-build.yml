@@ -92,7 +92,7 @@ jobs:
               raise SystemExit("invalid pending nonce or gas estimate")
           CHECK
           # 3. Apply headroom and floor, never emit the exact estimate.
-          BUF_GAS=$(( (EST_GAS * (100 + ESTIMATE_HEADROOM_PCT)) / 100 ))
+          BUF_GAS=$(( (EST_GAS * (100 + ESTIMATE_HEADROOM_PCT) + 99) / 100 ))
           if [ "$BUF_GAS" -lt "$IMPL_DEPLOY_FLOOR" ]; then BUF_GAS="$IMPL_DEPLOY_FLOOR"; fi
           if [ $((BUF_GAS * 4)) -lt $((EST_GAS * 5)) ]; then
             echo "FAIL: gas limit is below 1.25x the estimate" >&2
