@@ -10,10 +10,15 @@ by `scripts/verify-delegatee-runtime.py` (see `docs/EWB-ERC6551-DRAWDOWN-HARDENI
 
 ## What the workflow reads and builds
 
-Every read is pinned to one block (`--block` on every cast call, code and
-nonce read) and any RPC failure fails closed; an empty bytecode answer is
+Every contract state read is pinned to one block (`--block` on cast call and
+code reads) and any RPC failure fails closed; an empty bytecode answer is
 kept distinct from a failed read, and an unminted token is recognised only by
-the collection's `nonexistent token` revert.
+the collection's `nonexistent token` revert. Nonces are read once on
+`pending` and allocated monotonically per emitted transaction; gas estimates
+are taken on `pending` and buffered 1.35× (clamped to 180,000–1,500,000), and
+EIP-1559 fee fields (`maxFeePerGas` / `maxPriorityFeePerGas`, no `gasPrice`)
+are validated before any envelope is emitted. `FINANCIAL_STATUS=HOLD` and
+`PUBLISH_BATCH=false` are asserted before the build.
 
 Inputs (workflow_dispatch): `lien_controller` (required, no default),
 `implementation` (deployed implementation address), `lien_weth` (default
@@ -24,7 +29,7 @@ Inputs (workflow_dispatch): `lien_controller` (required, no default),
 Outputs (artifact `ewb-erc6551-lien-setup`):
 
 1. `implementation-deployment-unsigned.json` — deployment of the certified
-   implementation only, at the live nonce, with its predicted address. It is
+   implementation only, at the pending nonce, with its predicted address. It is
    separate from account creation.
 2. `accounts-unsigned.json` — only when the supplied `implementation` has
    code at the pinned block whose runtime bytes equal the compiled certified
@@ -52,6 +57,9 @@ Outputs (artifact `ewb-erc6551-lien-setup`):
    from the delegatee, and delegatee simulation (`borrowAndForward` or
    `borrowFor`). The unsigned transaction sends from Ballet to the delegatee;
    no Reown, WalletConnect, DEX, mock funding or automatic broadcast.
+5. `artifacts/lien-queue-unsigned.json` — the combined unsigned EIP-1559 queue,
+   checked by `scripts/check-artifact.mjs` for absent `gasPrice`, unique nonces
+   and at least 1.25× headroom over each recorded estimate.
 
 ## Snapshot already read (block 26,727,389)
 

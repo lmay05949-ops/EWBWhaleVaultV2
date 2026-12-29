@@ -9,6 +9,7 @@ import {
   RPC_URL,
   SIGN_METHOD,
   approvedSessionMethods,
+  buildBufferedEnvelope,
   ensureFreshSimulation,
   prepareWalletApproval,
   requestSignOnly,
@@ -51,7 +52,7 @@ test('rejects an artifact with altered constructor addresses', async () => {
   );
 });
 
-test('simulates the exact deployment at one pinned block and prepares a fee-covered transaction', async () => {
+test('simulates the exact deployment at one pinned block and prepares a buffered EIP-1559 transaction', async () => {
   const bytes = await readFile(new URL('../unsigned-review.json', import.meta.url));
   const artifact = await verifyArtifact(bytes, webcrypto);
   const calls = [];
@@ -61,8 +62,9 @@ test('simulates the exact deployment at one pinned block and prepares a fee-cove
     if (method === 'eth_blockNumber') return '0x100';
     if (method === 'eth_call') return '0x6000';
     if (method === 'eth_estimateGas') return '0x5208';
-    if (method === 'eth_gasPrice') return '0x2';
-    if (method === 'eth_getBalance') return '0xffff';
+    if (method === 'eth_getBlockByNumber') return {baseFeePerGas: '0x10'};
+    if (method === 'eth_maxPriorityFeePerGas') return '0x2';
+    if (method === 'eth_getBalance') return '0x100000000';
     if (method === 'eth_getTransactionCount') return '0x3';
     throw new Error(`Unexpected RPC method ${method}`);
   };
@@ -71,24 +73,36 @@ test('simulates the exact deployment at one pinned block and prepares a fee-cove
 
   assert.deepEqual(calls.map(([method]) => method), [
     'eth_chainId', 'eth_blockNumber', 'eth_call', 'eth_estimateGas',
-    'eth_gasPrice', 'eth_getBalance', 'eth_getTransactionCount'
+    'eth_getBlockByNumber', 'eth_maxPriorityFeePerGas',
+    'eth_getBalance', 'eth_getTransactionCount'
   ]);
   assert.deepEqual(calls[2][1][0], {
     from: artifact.fromAddress, data: artifact.data, value: '0x0'
   });
   assert.equal(calls[2][1][1], '0x100');
   assert.equal(calls[3][1][1], '0x100');
+  assert.deepEqual(calls[4][1], ['pending', false]);
+  assert.equal(calls[7][1][1], 'pending');
   assert.equal(result.gas, '0x5208');
+  assert.equal(result.gasLimit, '0x249f0');
+  assert.equal(result.estimatedGas, '0x5208');
+  assert.equal(result.maxFeePerGas, '0x22');
+  assert.equal(result.maxPriorityFeePerGas, '0x2');
   assert.deepEqual(result.transaction, {
+    type: '0x2',
+    chainId: '0x1',
     from: artifact.fromAddress,
+    to: null,
     data: artifact.data,
     value: '0x0',
-    gas: '0x5208',
-    gasPrice: '0x2',
     nonce: '0x3',
-    chainId: '0x1'
+    gas: '0x249f0',
+    gasLimit: '0x249f0',
+    estimatedGas: '0x5208',
+    maxPriorityFeePerGas: '0x2',
+    maxFeePerGas: '0x22'
   });
-  assert.equal(result.estimatedCostWei, '42000');
+  assert.equal(result.estimatedCostWei, '5100000');
   assert.equal(steps.length, 3);
 });
 
@@ -114,7 +128,8 @@ test('fails closed when deployment gas exceeds the pinned wallet balance', async
     eth_blockNumber: '0x100',
     eth_call: '0x6000',
     eth_estimateGas: '0x5208',
-    eth_gasPrice: '0x2',
+    eth_getBlockByNumber: {baseFeePerGas: '0x10'},
+    eth_maxPriorityFeePerGas: '0x2',
     eth_getBalance: '0x1',
     eth_getTransactionCount: '0x0'
   })[method];
@@ -225,8 +240,9 @@ test('passes the verified simulated deployment payload to the approved wallet me
     eth_blockNumber: '0x100',
     eth_call: '0x6000',
     eth_estimateGas: '0x5208',
-    eth_gasPrice: '0x2',
-    eth_getBalance: '0xffff',
+    eth_getBlockByNumber: {baseFeePerGas: '0x10'},
+    eth_maxPriorityFeePerGas: '0x2',
+    eth_getBalance: '0x100000000',
     eth_getTransactionCount: '0x3'
   })[method];
   const calls = [];
@@ -245,7 +261,9 @@ test('passes the verified simulated deployment payload to the approved wallet me
   await assert.rejects(requestSignOnly(provider, transaction), /unparsable signed transaction/);
   const signRequest = calls.find(call => call.method === SIGN_METHOD);
   assert.equal(signRequest.params[0].data, artifact.data);
-  assert.equal(signRequest.params[0].to, undefined);
+  assert.equal(signRequest.params[0].to, null);
+  assert.equal(signRequest.params[0].type, '0x2');
+  assert.equal(signRequest.params[0].gasPrice, undefined);
   assert.equal(signRequest.params[0].chainId, '0x1');
   assert.equal(calls.some(call => call.method === BROADCAST_METHOD), false);
 
@@ -288,8 +306,9 @@ test('connect and approval controls pass the verified creation transaction to th
   };
   const results = {
     eth_chainId: '0x1', eth_blockNumber: '0x100', eth_call: '0x6000',
-    eth_estimateGas: '0x5208', eth_gasPrice: '0x2',
-    eth_getBalance: '0xffff', eth_getTransactionCount: '0x3'
+    eth_estimateGas: '0x5208', eth_getBlockByNumber: {baseFeePerGas: '0x10'},
+    eth_maxPriorityFeePerGas: '0x2',
+    eth_getBalance: '0x100000000', eth_getTransactionCount: '0x3'
   };
   const previous = {
     document: globalThis.document, window: globalThis.window, fetch: globalThis.fetch,
@@ -325,8 +344,10 @@ test('connect and approval controls pass the verified creation transaction to th
     await element('sign-deployment').click();
     const request = calls.find(call => call.method === SIGN_METHOD);
     assert.deepEqual(request.params[0], {
-      from: artifact.fromAddress, data: artifact.data, value: '0x0',
-      gas: '0x5208', gasPrice: '0x2', nonce: '0x3', chainId: '0x1'
+      type: '0x2', chainId: '0x1', from: artifact.fromAddress, to: null,
+      data: artifact.data, value: '0x0', nonce: '0x3',
+      gas: '0x249f0', gasLimit: '0x249f0', estimatedGas: '0x5208',
+      maxPriorityFeePerGas: '0x2', maxFeePerGas: '0x22'
     });
     assert.match(element('rpc-status').textContent, /unparsable signed transaction/);
     assert.equal(calls.some(call => call.method === BROADCAST_METHOD), false);
@@ -336,6 +357,63 @@ test('connect and approval controls pass the verified creation transaction to th
     globalThis.fetch = previous.fetch;
     globalThis.__ewbTestProvider = previous.testProvider;
   }
+});
+
+test('builds buffered EIP-1559 envelopes and rejects duplicate nonces or legacy gasPrice', () => {
+  const seenNonces = new Set();
+  const tx = {
+    from: '0xc82a59594560a3010f336ebe2e9cc4794dcd46cf',
+    to: '0x7048fdfa11f70b7f4cd08ba5e8f7f299dcb07529',
+    data: '0x6000',
+    value: '0x0'
+  };
+  const envelope = buildBufferedEnvelope({
+    baseNonce: '0x3', index: 0, tx, estimatedGas: '0x5208',
+    baseFeePerGas: '0x10', priorityFeePerGas: '0x2', seenNonces
+  });
+  assert.equal(envelope.type, '0x2');
+  assert.equal(envelope.gasPrice, undefined);
+  assert.equal(envelope.gasLimit, '0x249f0');
+  assert.equal(envelope.estimatedGas, '0x5208');
+  assert.equal(envelope.maxFeePerGas, '0x22');
+  assert.throws(() => buildBufferedEnvelope({
+    baseNonce: '0x3', index: 0, tx, estimatedGas: '0x5208',
+    baseFeePerGas: '0x10', priorityFeePerGas: '0x2', seenNonces
+  }), /Duplicate nonce/);
+  assert.throws(() => buildBufferedEnvelope({
+    baseNonce: '0x4', index: 0, tx: {...tx, gasPrice: '0x2'}, estimatedGas: '0x5208',
+    baseFeePerGas: '0x10', priorityFeePerGas: '0x2', seenNonces: new Set()
+  }), /gasPrice/);
+});
+
+test('rounds buffered gas upward and records the ceiling decision before rejection', () => {
+  const tx = {
+    from: '0xc82a59594560a3010f336ebe2e9cc4794dcd46cf',
+    to: null,
+    data: '0x6000',
+    value: '0x0'
+  };
+  const rounded = buildBufferedEnvelope({
+    baseNonce: '0x0', index: 0, tx, estimatedGas: 1001n,
+    baseFeePerGas: 1n, priorityFeePerGas: 1n,
+    bufferBps: 12500n, minGas: 0n, maxGas: 1000000n
+  });
+  assert.equal(rounded.gasLimit, '0x4e4');
+  assert.throws(() => buildBufferedEnvelope({
+    baseNonce: '0x0', index: 0, tx, estimatedGas: 1234567n,
+    baseFeePerGas: 1n, priorityFeePerGas: 1n,
+    bufferBps: 12500n, minGas: 150000n, maxGas: 1500000n
+  }), (error) => {
+    assert.match(error.message, /estimatedGas=1234567/);
+    assert.match(error.message, /bufferedGas=1543209/);
+    assert.match(error.message, /maxGasCeiling=1500000/);
+    assert.match(error.message, /selectedGasLimit=1500000/);
+    assert.equal(error.gas.estimatedGas, '1234567');
+    assert.equal(error.gas.bufferedGas, '1543209');
+    assert.equal(error.gas.maxGasCeiling, '1500000');
+    assert.equal(error.gas.selectedGasLimit, '1500000');
+    return true;
+  });
 });
 
 test('sends JSON-RPC directly to the configured public endpoint and surfaces RPC errors', async () => {

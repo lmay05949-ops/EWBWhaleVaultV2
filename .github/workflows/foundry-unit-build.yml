@@ -1,0 +1,89 @@
+name: Foundry unit build (HOLD)
+
+on:
+  push:
+    branches:
+      - review/erc6551-account-build-20261228
+      - fix/erc6551-activation-gate
+  pull_request:
+    branches:
+      - review/erc6551-account-build-20261228
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FINANCIAL_STATUS: HOLD
+  PUBLISH_BATCH: "false"
+  SIGNING: DISABLED
+  BROADCAST: DISABLED
+
+jobs:
+  foundry-unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Assert HOLD posture
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$FINANCIAL_STATUS" = HOLD
+          test "$PUBLISH_BATCH" = false
+          test "$SIGNING" = DISABLED
+          test "$BROADCAST" = DISABLED
+      - name: Enforce production contract size limit
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Size gate applies to deployable production contracts only; script and
+          # test artifacts are compiled in the next step without this size gate.
+          forge build --sizes --skip 'test/**' --skip 'script/**' --skip 'scripts/**'
+      - name: Compile all contracts, scripts and tests
+        shell: bash
+        run: forge build
+      - name: Check formatting with certified baseline policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Existing formatting debt in unchanged Solidity files is accepted;
+          # any Solidity file added or modified since the certified baseline
+          # must be formatted. The four source-frozen files are additionally
+          # required to be byte-identical to the baseline.
+          CERTIFIED=9854ac3d5ca4a06b27f5fec8c7dbb3e095721b79
+          git cat-file -e "$CERTIFIED^{commit}"
+          git diff --exit-code "$CERTIFIED" -- \
+            contracts/EWBTokenBoundAccount.sol \
+            contracts/EWBWhaleVaultLifecycle.sol \
+            test/EWBLifecycle.t.sol \
+            test/EWBLienSafetyFork.t.sol
+          mapfile -t fmt_files < <(git diff --name-only "$CERTIFIED" -- '*.sol' | LC_ALL=C sort)
+          if [ "${#fmt_files[@]}" -eq 0 ]; then
+            echo "PASS: no Solidity files changed since certified baseline; existing formatting debt accepted"
+          else
+            printf 'Checking formatting for changed Solidity files:\n%s\n' "${fmt_files[@]}"
+            forge fmt --check "${fmt_files[@]}"
+          fi
+      - name: Run each non-fork test file in isolation
+        shell: bash
+        env:
+          # Keep the authenticated historical Mainnet fork certification separate.
+          # No RPC secrets are passed to this workflow.
+          MAINNET_RPC_URL: ""
+          ETH_RPC_URL: ""
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(find test -maxdepth 1 -name '*.t.sol' ! -iname '*fork*.t.sol' | LC_ALL=C sort)
+          test "${#files[@]}" -gt 0 || { echo "::error::no non-fork test files found"; exit 1; }
+          for file in "${files[@]}"; do
+            echo "=== ${file} ==="
+            forge test --match-path "${file}" -vv
+          done
+          echo "PASS: non-fork unit build and isolated per-file tests. Financial HOLD; not drawdown certification."

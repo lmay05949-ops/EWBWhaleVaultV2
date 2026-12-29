@@ -11,6 +11,13 @@ on:
 
 permissions:
   contents: read
+env:
+  FINANCIAL_STATUS: HOLD
+  PUBLISH_BATCH: "false"
+  ESTIMATE_HEADROOM_PCT: "35"
+  CREATE_ACCOUNT_FLOOR: "160000"
+  IMPL_DEPLOY_FLOOR: "1050000"
+  MAX_GAS_LIMIT: "2000000"
 
 jobs:
   review-build:
@@ -23,11 +30,11 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
-      - name: Certified source check (four security files against e4cb562)
+      - name: Certified source check (four security files against 9854ac3)
         shell: bash
         run: |
           set -euo pipefail
-          CERTIFIED=e4cb562bebeb21879cba4bf518a3f429ad04cd21
+          CERTIFIED=9854ac3d5ca4a06b27f5fec8c7dbb3e095721b79
           git cat-file -e "$CERTIFIED^{commit}"
           git diff --exit-code "$CERTIFIED" -- \
             contracts/EWBTokenBoundAccount.sol \
@@ -63,33 +70,70 @@ jobs:
           cat review-account/sha256.txt
           echo "size creation.hex bytes: $(wc -c < review-account/creation.hex)"
           echo "size runtime.hex bytes: $(wc -c < review-account/runtime.hex)"
-      - name: Prepare unsigned Ballet deployment payload (no signing, no broadcast)
+      - name: Simulate & size ERC-6551 review envelopes
         shell: bash
         run: |
           set -euo pipefail
+          test "$FINANCIAL_STATUS" = "HOLD"
+          test "$PUBLISH_BATCH" = "false"
           RPC=https://ethereum-rpc.publicnode.com
           OWNER=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
-          DATA=$(cat review-account/creation.hex)
-          NONCE=$(cast nonce --rpc-url "$RPC" "$OWNER" 2>/dev/null || echo "")
-          GAS=$(cast estimate --rpc-url "$RPC" --from "$OWNER" --create "$DATA" 2>/dev/null || echo "")
-          GASPRICE=$(cast gas-price --rpc-url "$RPC" 2>/dev/null || echo "")
           CERTIFIED=e4cb562bebeb21879cba4bf518a3f429ad04cd21
-          python3 - "$OWNER" "$NONCE" "$GAS" "$GASPRICE" "$CERTIFIED" <<'PY'
+          DATA=$(cat review-account/creation.hex)
+          # 1. Fail-closed pending-state simulation (no broadcast).
+          cast call --rpc-url "$RPC" --from "$OWNER" --create "$DATA" --block pending >/dev/null
+          # 2. Read the pending nonce once and estimate gas on pending state.
+          NONCE=$(cast nonce --rpc-url "$RPC" --block pending "$OWNER")
+          EST_GAS=$(cast estimate --rpc-url "$RPC" --from "$OWNER" --create "$DATA" --block pending)
+          python3 - "$NONCE" "$EST_GAS" <<'CHECK'
+          import sys
+          nonce, estimate = sys.argv[1:3]
+          if not nonce.isdigit() or not estimate.isdigit() or int(estimate) <= 0:
+              raise SystemExit("invalid pending nonce or gas estimate")
+          CHECK
+          # 3. Apply headroom and floor, never emit the exact estimate.
+          BUF_GAS=$(( (EST_GAS * (100 + ESTIMATE_HEADROOM_PCT) + 99) / 100 ))
+          if [ "$BUF_GAS" -lt "$IMPL_DEPLOY_FLOOR" ]; then BUF_GAS="$IMPL_DEPLOY_FLOOR"; fi
+          if [ $((BUF_GAS * 4)) -lt $((EST_GAS * 5)) ]; then
+            echo "FAIL: gas limit is below 1.25x the estimate" >&2
+            exit 1
+          fi
+          if [ "$BUF_GAS" -gt "$MAX_GAS_LIMIT" ]; then
+            echo "FAIL: buffered gas limit exceeds MAX_GAS_LIMIT" >&2
+            exit 1
+          fi
+          # 4. Validate pending EIP-1559 fee fields before emitting the payload.
+          BLOCK_JSON=$(cast block pending --json --rpc-url "$RPC")
+          BASE_FEE=$(printf '%s' "$BLOCK_JSON" | python3 -c 'import json,sys; b=json.load(sys.stdin); v=b.get("baseFeePerGas"); assert isinstance(v,str) and v.startswith("0x"); x=int(v,16); assert x>0; print(x)')
+          TIP_RAW=$(cast rpc --rpc-url "$RPC" eth_maxPriorityFeePerGas | tr -d '"' | tr -d '\r\n')
+          TIP=$(python3 -c 'import sys; s=sys.argv[1].strip(); x=int(s,16) if s.startswith("0x") else int(s); assert x>0; print(x)' "$TIP_RAW")
+          MAX_FEE=$(( BASE_FEE * 2 + TIP ))
+          if [ "$MAX_FEE" -lt "$TIP" ]; then
+            echo "FAIL: maxFeePerGas is below maxPriorityFeePerGas" >&2
+            exit 1
+          fi
+          echo "estimated=${EST_GAS} buffered_gas_limit=${BUF_GAS}"
+          python3 - "$OWNER" "$NONCE" "$EST_GAS" "$BUF_GAS" "$BASE_FEE" "$TIP" "$MAX_FEE" "$CERTIFIED" <<'PY'
           import hashlib, json, pathlib, sys
-          owner, nonce, gas, gasprice, certified = sys.argv[1:6]
+          owner, nonce, estimate, gas, base_fee, tip, max_fee, certified = sys.argv[1:9]
           data = pathlib.Path("review-account/creation.hex").read_text().strip()
           runtime = pathlib.Path("review-account/runtime.hex").read_text().strip()
           commit = pathlib.Path("review-account/source-commit.txt").read_text().strip()
           payload = {
               "status": "UNSIGNED REVIEW PAYLOAD — no signing, no broadcast",
               "chainId": 1,
-              "type": "contract-creation",
+              "type": "0x2",
+              "kind": "contract-creation",
               "from": owner,
               "to": None,
               "value": "0x0",
-              "nonce": int(nonce) if nonce.strip().isdigit() else None,
-              "gasLimit": int(gas) if gas.strip().isdigit() else None,
-              "gasPrice": gasprice.strip() or None,
+              "nonce": "0x%x" % int(nonce),
+              "gas": "0x%x" % int(gas),
+              "gasLimit": "0x%x" % int(gas),
+              "estimatedGas": "0x%x" % int(estimate),
+              "baseFeePerGas": "0x%x" % int(base_fee),
+              "maxFeePerGas": "0x%x" % int(max_fee),
+              "maxPriorityFeePerGas": "0x%x" % int(tip),
               "data": data,
               "dataSha256": hashlib.sha256(data.encode()).hexdigest(),
               "creationSha256": hashlib.sha256(data.encode()).hexdigest(),
@@ -98,7 +142,8 @@ jobs:
               "certifiedCommit": certified,
               "notes": [
                   "Contract creation: EWBTokenBoundAccount, no constructor arguments.",
-                  "Unsigned. Re-read nonce, gas price and the certified hashes immediately before signing.",
+                  "Unsigned. Re-read pending nonce, EIP-1559 fees, gas estimate and the certified hashes immediately before signing.",
+                  "Gas limit carries explicit headroom over eth_estimateGas; no legacy gasPrice field is present.",
                   "No collateral transfer, lock, lien or delegation is part of this payload.",
                   "FINANCIAL HOLD remains in force.",
               ],
@@ -106,7 +151,8 @@ jobs:
           out = pathlib.Path("review-account/deploy-payload-unsigned.json")
           out.write_text(json.dumps(payload, indent=2) + "\n")
           summary = {k: payload[k] for k in (
-              "status", "chainId", "from", "to", "value", "nonce", "gasLimit", "gasPrice",
+              "status", "chainId", "type", "from", "to", "value", "nonce",
+              "gasLimit", "estimatedGas", "maxFeePerGas", "maxPriorityFeePerGas",
               "dataSha256", "runtimeSha256", "reviewCommit", "certifiedCommit")}
           summary["dataBytes"] = (len(data) - 2) // 2
           print("=== unsigned deployment payload (summary) ===")
