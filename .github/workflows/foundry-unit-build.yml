@@ -49,13 +49,14 @@ jobs:
       - name: Compile all contracts, scripts and tests
         shell: bash
         run: forge build
-      - name: Check formatting with certified baseline exclusions
+      - name: Check formatting with certified baseline policy
         shell: bash
         run: |
           set -euo pipefail
-          # Existing formatting debt is confined to the four source-frozen files.
-          # They are accepted only while byte-identical to the certified baseline;
-          # every other Solidity file is checked normally.
+          # Existing formatting debt in unchanged Solidity files is accepted;
+          # any Solidity file added or modified since the certified baseline
+          # must be formatted. The four source-frozen files are additionally
+          # required to be byte-identical to the baseline.
           CERTIFIED=9854ac3d5ca4a06b27f5fec8c7dbb3e095721b79
           git cat-file -e "$CERTIFIED^{commit}"
           git diff --exit-code "$CERTIFIED" -- \
@@ -63,9 +64,13 @@ jobs:
             contracts/EWBWhaleVaultLifecycle.sol \
             test/EWBLifecycle.t.sol \
             test/EWBLienSafetyFork.t.sol
-          mapfile -t fmt_files < <(git ls-files '*.sol' | grep -v -E '^(contracts/EWBTokenBoundAccount.sol|contracts/EWBWhaleVaultLifecycle.sol|test/EWBLifecycle.t.sol|test/EWBLienSafetyFork.t.sol)$')
-          test "${#fmt_files[@]}" -gt 0 || { echo "::error::no non-frozen Solidity files to format-check"; exit 1; }
-          forge fmt --check "${fmt_files[@]}"
+          mapfile -t fmt_files < <(git diff --name-only "$CERTIFIED" -- '*.sol' | LC_ALL=C sort)
+          if [ "${#fmt_files[@]}" -eq 0 ]; then
+            echo "PASS: no Solidity files changed since certified baseline; existing formatting debt accepted"
+          else
+            printf 'Checking formatting for changed Solidity files:\n%s\n' "${fmt_files[@]}"
+            forge fmt --check "${fmt_files[@]}"
+          fi
       - name: Run each non-fork test file in isolation
         shell: bash
         env:

@@ -190,7 +190,7 @@ jobs:
           test "$REPO" = lmay05949-ops/EWBWhaleVaultV2
           case "$EVENT" in
             pull_request)
-              test "$PR_NUMBER" = 31
+              test "$PR_NUMBER" = 31 || test "$PR_NUMBER" = 32
               test "$HEAD_REPO" = "$REPO"
               test "$HEAD_REF" = fix/erc6551-activation-gate
               test "$BASE_REF" = review/erc6551-account-build-20261228
