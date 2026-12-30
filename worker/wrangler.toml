@@ -1,0 +1,18 @@
+name = "ewb-deed-readiness"
+compatibility_date = "2026-12-01"
+main = "src/worker.mjs"
+
+# Read-only Cloudflare Worker. No routes/page assets, no wallet, no signing,
+# no transactions. Configure read-only values in the Worker dashboard:
+#   ALCHEMY_API_KEY                Alchemy API key (server-side only)
+#   ALCHEMY_MAINNET_RPC_URL        optional Alchemy Mainnet HTTPS URL
+#   DEED_ORACLE_ADDRESS            EWBFloorOracleFresh address (never Oracle V1 fallback)
+#   DEED_VAULT_ADDRESS             EWBUnmintedRightsVault address
+#   DEED_AUTHORITY_ADDRESS         EWBMintingRightsAuthority address
+#   DEED_IMPLEMENTATION_ADDRESS    EWBUnmintedDeedAccount address
+#   DEED_ACCOUNT_761 / _871        optional expected ERC-6551 account addresses
+#   DEED_ORACLE_RUNTIME_SHA256     optional expected oracle runtime SHA-256
+#   DEED_PINNED_BLOCK              optional default pinned block number
+
+[vars]
+FINANCIAL_STATUS = "HOLD"

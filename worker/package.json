@@ -1,0 +1,9 @@
+{
+  "name": "ewb-deed-readiness-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "secret-scan": "node scripts/secret-scan.mjs"
+  }
+}

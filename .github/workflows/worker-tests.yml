@@ -1,0 +1,70 @@
+name: Read-only deed readiness Worker tests
+
+on:
+  push:
+    paths:
+      - "worker/**"
+      - ".github/workflows/worker-tests.yml"
+  pull_request:
+    paths:
+      - "worker/**"
+      - ".github/workflows/worker-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FINANCIAL_STATUS: HOLD
+
+jobs:
+  worker-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit and mock tests
+        shell: bash
+        run: node --test test/*.test.mjs
+      - name: Secret scan
+        shell: bash
+        run: node scripts/secret-scan.mjs
+      - name: Verify no public RPC fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          ! grep -Rn "publicnode\|llamarpc\|ankr\.com\|cloudflare-eth" src/ wrangler.toml
+          echo "PASS: Worker source has no public RPC fallback"
+
+  worker-pinned-block:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY }}
+      ALCHEMY_MAINNET_RPC_URL: ${{ secrets.ALCHEMY_MAINNET_RPC_URL }}
+      PINNED_BLOCK: "26706000"
+      RESULT_PATH: worker-pinned-block-result.json
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Pinned-block live check against Alchemy
+        shell: bash
+        run: node scripts/pinned-block-check.mjs
+      - name: Upload pinned-block result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: worker-pinned-block-${{ github.run_id }}
+          path: worker/worker-pinned-block-result.json
+          if-no-files-found: warn
