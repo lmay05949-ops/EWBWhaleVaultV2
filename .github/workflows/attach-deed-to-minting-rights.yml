@@ -1,0 +1,108 @@
+name: Attach deed to minting rights #761 and #871 (Foundry, Mainnet)
+
+# Broadcasts the deed attachment on Ethereum Mainnet (chain 1) from the
+# administrator wallet 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf:
+# deploy the deed account implementation if missing, the 630 ETH deed vault,
+# the deed authority, the two ERC-6551 accounts, lock rights #761/#871 for
+# 731 days, approve the deed and bind the lock to the deed. The oracle floor
+# must already be switched on within ±5% of 315 ETH (299.25–330.75 ETH);
+# the script fails closed before broadcasting otherwise.
+#
+# Required secret: ADMIN_PRIVATE_KEY (also accepts BALLET_PRIVATE_KEY,
+# EWB_ADMIN_PRIVATE_KEY or PRIVATE_KEY), holding the key for 0xc82A...46cf.
+# Optional secret: MAINNET_RPC_URL (falls back to MAINNET_FORK_RPC,
+# ALCHEMY_MAINNET_RPC_URL or the public PublicNode endpoint).
+
+on:
+  push:
+    paths:
+      - ".github/workflows/attach-deed-to-minting-rights.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FINANCIAL_STATUS: HOLD
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Require the administrator private key secret
+        env:
+          ADMIN_PRIVATE_KEY: ${{ secrets.ADMIN_PRIVATE_KEY || secrets.BALLET_PRIVATE_KEY || secrets.EWB_ADMIN_PRIVATE_KEY || secrets.PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ADMIN_PRIVATE_KEY:-}" ]; then
+            echo "::error::Set the repository Actions secret ADMIN_PRIVATE_KEY (private key for 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) and re-run this workflow"
+            exit 1
+          fi
+          echo "administrator private key secret is present"
+      - name: Check Mainnet state and oracle floor before broadcasting
+        env:
+          RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+        run: |
+          set -euo pipefail
+          ADMIN=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
+          ORACLE=0x5A82A37899219f58cBd21D7F1873554eb5A21bEe
+          test "$(cast chain-id --rpc-url "$RPC_URL")" = "1"
+          echo "chain 1 confirmed"
+          echo "nonce latest=$(cast nonce --rpc-url "$RPC_URL" --block latest "$ADMIN") pending=$(cast nonce --rpc-url "$RPC_URL" --block pending "$ADMIN")"
+          echo "admin balance wei=$(cast balance --rpc-url "$RPC_URL" "$ADMIN")"
+          FLOOR=$(cast call "$ORACLE" 'getFloorPriceETH()(uint256)' --rpc-url "$RPC_URL" | awk '{print $1}')
+          echo "oracle floor wei=$FLOOR"
+      - name: Deploy and attach the deed with Foundry
+        env:
+          ADMIN_PRIVATE_KEY: ${{ secrets.ADMIN_PRIVATE_KEY || secrets.BALLET_PRIVATE_KEY || secrets.EWB_ADMIN_PRIVATE_KEY || secrets.PRIVATE_KEY }}
+          RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+        run: |
+          set -euo pipefail
+          forge script script/AttachDeedToMintingRights.s.sol:AttachDeedToMintingRights \
+            --rpc-url "$RPC_URL" \
+            --sender 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf \
+            --private-key "$ADMIN_PRIVATE_KEY" \
+            --broadcast --slow -vv 2>&1 | tee attach-deed.log
+      - name: Verify the deed attachment on chain
+        env:
+          RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+        run: |
+          set -euo pipefail
+          TXS=broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json
+          VAULT=$(jq -r '.transactions[] | select(.transactionType == "CREATE" and .contractName == "EWBUnmintedRightsVault") | .contractAddress' "$TXS" | tail -n 1)
+          test -n "$VAULT"
+          AUTHORITY=$(cast call "$VAULT" 'deedAuthority()(address)' --rpc-url "$RPC_URL" | awk '{print $1}')
+          IMPLEMENTATION=$(cast call "$AUTHORITY" 'implementation()(address)' --rpc-url "$RPC_URL" | awk '{print $1}')
+          ACC761=$(cast call "$AUTHORITY" 'boundAccount(uint256)(address)' 761 --rpc-url "$RPC_URL" | awk '{print $1}')
+          ACC871=$(cast call "$AUTHORITY" 'boundAccount(uint256)(address)' 871 --rpc-url "$RPC_URL" | awk '{print $1}')
+          echo "vault=$VAULT authority=$AUTHORITY implementation=$IMPLEMENTATION account761=$ACC761 account871=$ACC871"
+          sha256_code() {
+            cast code "$1" --rpc-url "$RPC_URL" | sed 's/^0x//' | tr -d '\n' | xxd -r -p | sha256sum | awk '{print $1}'
+          }
+          test "$(sha256_code "$IMPLEMENTATION")" = "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544"
+          test "$(sha256_code "$VAULT")" = "4d6856ded94d1f7a7a16266aae60348c6aadff79970b18d55ec7da0c0aef2eca"
+          test "$(sha256_code "$AUTHORITY")" = "962955f53028e63e5f5c2530f7fdb0a0660c34432d5edbfe4c0fbb783be77281"
+          NOW_HEX=$(cast block latest --json --rpc-url "$RPC_URL" | jq -r '.timestamp')
+          NOW=$((NOW_HEX))
+          test "$(cast call "$AUTHORITY" 'enforced(uint256)(bool)' "$NOW" --rpc-url "$RPC_URL" | awk '{print $1}')" = "true"
+          test "$(cast call "$AUTHORITY" 'locked()(bool)' --rpc-url "$RPC_URL" | awk '{print $1}')" = "true"
+          echo "deedHash=$(cast call "$AUTHORITY" 'deedHash()(bytes32)' --rpc-url "$RPC_URL" | awk '{print $1}')"
+          echo "whaleLockId=$(cast call "$AUTHORITY" 'whaleLockId()(uint256)' --rpc-url "$RPC_URL" | awk '{print $1}')"
+          echo "oracleFloorEth=$(cast call "$AUTHORITY" 'oracleFloorEth()(uint256)' --rpc-url "$RPC_URL" | awk '{print $1}')"
+          echo "PASS: deed is attached to minting rights #761 and #871 and enforced"
+      - name: Upload Foundry broadcast record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: attach-deed-broadcast
+          path: |
+            attach-deed.log
+            broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json
+          if-no-files-found: ignore
