@@ -57,8 +57,10 @@ requires expiry, zero WETH debt, and a readable `outstandingByLock(lockId)`
 
 ## Status
 
-Live reads (2026-12-30): the Escrow `0x056C…630D` holds 0 USDC and has no
-`approve` selector; no lender allowance to `EWBCreditBridge` has been verified;
-the bridge and authority are undeployed; every involved Aave account reads 0
-collateral / 0 debt / 0 delegation. Financial HOLD remains active; nothing is
-signed or broadcast.
+Live reads at block 26,744,254 (Mainnet): the Escrow `0x056C…630D` holds 0
+USDC; its `owner()` is the deployer EOA `0x3f32…4912` and its `developer()` is
+Ballet `0xc82A…46cf`; it has no `approve` selector; it has 0 milestones,
+`contractActive()` false, 0 funded/released. No lender allowance to
+`EWBCreditBridge` has been verified. The bridge and authority are undeployed;
+every involved Aave account reads 0 collateral / 0 debt / 0 delegation.
+Financial HOLD remains active; nothing is signed or broadcast.

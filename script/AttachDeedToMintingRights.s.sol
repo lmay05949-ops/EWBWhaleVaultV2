@@ -67,6 +67,7 @@ contract AttachDeedToMintingRights {
     error OraclePriceZero();
     error UnexpectedAccount(address expected, address actual);
     error DeedNotEnforced();
+    error AccountOracleMismatch(uint256 tokenId, uint256 oracleFloor);
 
     event DeedAttached(
         address indexed oracle, address indexed vault, address indexed authority, uint256 lockId, uint256 expiresAt
@@ -114,6 +115,10 @@ contract AttachDeedToMintingRights {
         }
         if (EWBFloorOracleFresh(d.oracle).getETHUSDPrice() == 0) revert OraclePriceZero();
         if (!EWBMintingRightsAuthority(d.authority).enforced(block.timestamp)) revert DeedNotEnforced();
+        uint256 floor761 = EWBUnmintedDeedAccount(payable(d.account761)).status().oracleFloorEth;
+        if (floor761 != FACE_PER_RIGHT) revert AccountOracleMismatch(761, floor761);
+        uint256 floor871 = EWBUnmintedDeedAccount(payable(d.account871)).status().oracleFloorEth;
+        if (floor871 != FACE_PER_RIGHT) revert AccountOracleMismatch(871, floor871);
         emit DeedAttached(d.oracle, d.vault, d.authority, lockId, d.expiresAt);
 
         oracle = d.oracle;

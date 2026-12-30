@@ -1,7 +1,8 @@
 # Bridge deed gate and release certification
 
-Status: **source implemented, tests pending CI, undeployed, Financial HOLD.**
-Nothing signed or broadcast. Do not treat this as deployment authorization.
+Status: **CI green on `be55cab` except fork-preflight (missing repository
+variables); undeployed; Financial HOLD.** Nothing signed or broadcast. Do not
+treat this as deployment authorization.
 
 ## Changes under review (branch `fix/erc6551-activation-gate`)
 
@@ -50,6 +51,23 @@ The Escrow `0x056C4FC994aA6e60212D440bEf5c4C5AEf25630D` is untouched and is not
 * `test/DualApproval.t.sol`: WETH-only recorder mocks answer
   `outstandingByLock(7) = 0`; release now reverts without that getter.
 
+## CI results on `be55cab` (reconciled)
+
+GitHub reported **9 checks: 7 passed, 2 failed** (an earlier summary said
+"seven passed" while listing eight names; `format` is not part of the
+`be55cab` check list — it ran and passed on `d59c9f6`).
+
+Passed (7): `forge`, `foundry-unit`, `deed-hashes`, `preflight`,
+`broadcast-context`, `quarantine`, `verifier-regression`.
+
+Failed (2):
+* `fork-preflight` — `APPROVED_ACTIVATION_IMPLEMENTATION` is empty
+  (`FAIL_CLOSED: missing or invalid approved activation implementation`);
+* `Aggregate Gate Enforcement (Unconditional)` — dependent job.
+
+`format` passed on `d59c9f6` (the last commit that changed the formatter
+workflow file); `be55cab` changes no Solidity.
+
 ## Certification checklist
 
 | Item | Status |
@@ -58,7 +76,26 @@ The Escrow `0x056C4FC994aA6e60212D440bEf5c4C5AEf25630D` is untouched and is not
 | Authority and vault matching | Implemented at source |
 | Exact deed-to-lock and rights binding | Implemented (`enforcedFor`, checked in `_requireDeed`) |
 | Fail-closed USDC debt release check | Implemented (`UsdcDebtUnreadable`, no fallback) |
-| Foundry tests | Pending CI on the pushed commit |
-| Verified funding authorization | Open — no lender allowance established |
-| Verified Escrow settlement compatibility | Open — Escrow untouched, no `approve` selector observed |
+| Foundry tests | **Green on `be55cab`**: `forge` and `foundry-unit` (isolated per-file tests) passed; `deed-hashes` passed |
+| Independent bytecode hash verification | **Recomputed** from committed `.hex` at `be55cab` (SHA-256 of creation and runtime): all three deed contracts match `deed-runtime-hashes.json` and the manifest |
+| Mainnet fork verification | **Blocked** — `fork-preflight` fails on unset `APPROVED_ACTIVATION_IMPLEMENTATION`; see `EWB-Fork-Preflight-Configuration.md`. Do not substitute a predicted codeless address |
+| Verified funding authorization | **Open** — no named lender or USDC allowance established (Escrow 0 USDC; Ballet 1.324975 USDC); bridge undeployed, so allowance to its address cannot exist yet |
+| Verified Escrow settlement compatibility | **Open** — Escrow untouched; owner is deployer EOA `0x3f32…4912`, developer is Ballet; no `approve` selector observed; 0 milestones; `contractActive()` false |
+| Frozen-file policy change | **Awaiting independent approval** — see `EWB-Frozen-File-Policy-Review.md` |
+| Ballet deployment signature | **Pending** — live nonce latest = pending = 714 at block 26,744,254; all deed predicted addresses still 0 code; reconfirm nonce and bytecode at signing |
 | Financial activation | HOLD |
+
+## Independent hash check (read-only, this review)
+
+Fetched the six committed bytecode files at `be55cab` and recomputed SHA-256
+over their binary contents:
+
+| Contract | Creation bytes / SHA-256 | Runtime bytes / SHA-256 |
+| --- | --- | --- |
+| `EWBUnmintedDeedAccount` | 6176 / `c4088e7e…5ded` | 6144 / `0d477c83…0544` |
+| `EWBMintingRightsAuthority` | 16097 / `5882dfc4…b16b` | 15593 / `962955f5…7281` |
+| `EWBUnmintedRightsVault` | 4790 / `5a8663ad…943e` | 4584 / `4d6856de…2eca` |
+
+These match `deploy/deed-runtime-hashes.json` and
+`deploy/deed-only-deployment-manifest.json`. This verifies the committed
+bytecode digests; it is not an independent recompilation from source.

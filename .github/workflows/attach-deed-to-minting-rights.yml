@@ -1,85 +1,92 @@
-name: Attach deed to minting rights #761 and #871 (Foundry, Mainnet)
+name: Prepare unsigned deed attachment transactions (Foundry, local fork)
 
-# Broadcasts the deed attachment on Ethereum Mainnet (chain 1) from the
-# administrator wallet 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf:
-# deploy the fresh tiered floor oracle and switch on 315 ETH / 22 ETH, deploy
-# the deed account implementation if missing, the 630 ETH deed vault, the deed
-# authority, the two ERC-6551 accounts, lock rights #761/#871 for 731 days,
-# approve the deed and bind the lock to the deed. The workflow then checks every
-# cross-link and runtime hash on chain.
+# Prepares the complete unsigned deed-attachment transaction sequence for
+# external Ballet signing. No private key is uploaded and no Mainnet
+# transaction is sent: Foundry runs the attachment script on a LOCAL anvil fork
+# of Ethereum Mainnet, impersonating 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf,
+# verifies every cross-link and oracle value, and writes the unsigned
+# transactions to deploy/deed-attachment-unsigned-txs.json.
 #
-# Required secret: ADMIN_PRIVATE_KEY (also accepts BALLET_PRIVATE_KEY,
-# EWB_ADMIN_PRIVATE_KEY or PRIVATE_KEY), holding the key for 0xc82A...46cf.
-# Optional secret: MAINNET_RPC_URL (falls back to MAINNET_FORK_RPC,
-# ALCHEMY_MAINNET_RPC_URL or the public PublicNode endpoint).
+# The sequence deploys and switches on EWBFloorOracleFresh (tier 0 = 315 ETH,
+# tier 1 = 22 ETH), deploys EWBUnmintedDeedAccount if missing,
+# EWBUnmintedRightsVault, EWBMintingRightsAuthority, creates the two ERC-6551
+# accounts, locks #761/#871, approves the deed and binds the lock.
 
 on:
   push:
     paths:
       - ".github/workflows/attach-deed-to-minting-rights.yml"
+      - "script/AttachDeedToMintingRights.s.sol"
+      - "scripts/build-deed-unsigned-txs.py"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   FINANCIAL_STATUS: HOLD
+  RPC_URL: https://ethereum-rpc.publicnode.com
+  LOCAL_RPC: http://127.0.0.1:8545
+  ADMIN: "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
 
 jobs:
-  attach:
+  prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          fetch-depth: 0
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
-      - name: Require the administrator private key secret
-        env:
-          ADMIN_PRIVATE_KEY: ${{ secrets.ADMIN_PRIVATE_KEY || secrets.BALLET_PRIVATE_KEY || secrets.EWB_ADMIN_PRIVATE_KEY || secrets.PRIVATE_KEY }}
+      - name: Read the Mainnet nonce and start a local fork
+        shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${ADMIN_PRIVATE_KEY:-}" ]; then
-            echo "::error::Set the repository Actions secret ADMIN_PRIVATE_KEY (private key for 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) and re-run this workflow"
-            exit 1
-          fi
-          echo "administrator private key secret is present"
-      - name: Check Mainnet state before broadcasting
-        env:
-          RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
-        run: |
-          set -euo pipefail
-          ADMIN=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
           test "$(cast chain-id --rpc-url "$RPC_URL")" = "1"
-          echo "chain 1 confirmed"
-          echo "nonce latest=$(cast nonce --rpc-url "$RPC_URL" --block latest "$ADMIN") pending=$(cast nonce --rpc-url "$RPC_URL" --block pending "$ADMIN")"
-          echo "admin balance wei=$(cast balance --rpc-url "$RPC_URL" "$ADMIN")"
-      - name: Deploy and attach the deed with Foundry
-        env:
-          ADMIN_PRIVATE_KEY: ${{ secrets.ADMIN_PRIVATE_KEY || secrets.BALLET_PRIVATE_KEY || secrets.EWB_ADMIN_PRIVATE_KEY || secrets.PRIVATE_KEY }}
-          RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+          LATEST=$(cast nonce --rpc-url "$RPC_URL" --block latest "$ADMIN")
+          PENDING=$(cast nonce --rpc-url "$RPC_URL" --block pending "$ADMIN")
+          echo "Mainnet administrator nonce latest=$LATEST pending=$PENDING"
+          test "$LATEST" = "$PENDING" || { echo "::error::owner pending nonce drift"; exit 1; }
+          echo "START_NONCE=$LATEST" >> "$GITHUB_ENV"
+          anvil --fork-url "$RPC_URL" --port 8545 --chain-id 1 > anvil.log 2>&1 &
+          for i in $(seq 1 60); do
+            if cast chain-id --rpc-url "$LOCAL_RPC" >/dev/null 2>&1; then
+              echo "local fork ready: chain $(cast chain-id --rpc-url "$LOCAL_RPC")"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat anvil.log
+          exit 1
+      - name: Fund and impersonate Ballet on the local fork only
+        shell: bash
+        run: |
+          set -euo pipefail
+          cast rpc --rpc-url "$LOCAL_RPC" anvil_impersonateAccount "$ADMIN" >/dev/null
+          cast rpc --rpc-url "$LOCAL_RPC" anvil_setBalance "$ADMIN" 0x21e19e0c9bab2400000 >/dev/null
+          echo "local admin nonce=$(cast nonce --rpc-url "$LOCAL_RPC" "$ADMIN") balance=$(cast balance --rpc-url "$LOCAL_RPC" "$ADMIN")"
+      - name: Simulate the deed attachment on the local fork (no Mainnet transaction)
+        shell: bash
         run: |
           set -euo pipefail
           forge script script/AttachDeedToMintingRights.s.sol:AttachDeedToMintingRights \
-            --rpc-url "$RPC_URL" \
-            --sender 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf \
-            --private-key "$ADMIN_PRIVATE_KEY" \
-            --broadcast --slow -vv 2>&1 | tee attach-deed.log
-      - name: Verify the deed attachment and every cross-link on chain
-        env:
-          RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+            --rpc-url "$LOCAL_RPC" \
+            --sender "$ADMIN" \
+            --unlocked \
+            --broadcast -vv 2>&1 | tee prepare-deed.log
+          test -f broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json
+      - name: Verify the cross-links and oracle values on the local fork
+        shell: bash
         run: |
           set -euo pipefail
-          ADMIN=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
-          DEED_ID=0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af
           TXS=broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json
-          query() { cast call --rpc-url "$RPC_URL" "$1" "$2" "${@:3}" | awk '{print $1}'; }
+          query() { cast call --rpc-url "$LOCAL_RPC" "$1" "$2" "${@:3}" | awk '{print $1}'; }
           lower() { echo "$1" | tr 'A-Z' 'a-z'; }
           same() { test "$(lower "$1")" = "$(lower "$2")"; }
           sha256_code() {
-            cast code "$1" --rpc-url "$RPC_URL" | sed 's/^0x//' | tr -d '\n' | xxd -r -p | sha256sum | awk '{print $1}'
+            cast code "$1" --rpc-url "$LOCAL_RPC" | sed 's/^0x//' | tr -d '\n' | xxd -r -p | sha256sum | awk '{print $1}'
           }
           VAULT=$(jq -r '.transactions[] | select(.transactionType == "CREATE" and .contractName == "EWBUnmintedRightsVault") | .contractAddress' "$TXS" | tail -n 1)
           test -n "$VAULT"
@@ -88,13 +95,7 @@ jobs:
           IMPLEMENTATION=$(query "$AUTHORITY" 'implementation()(address)')
           ACC761=$(query "$AUTHORITY" 'boundAccount(uint256)(address)' 761)
           ACC871=$(query "$AUTHORITY" 'boundAccount(uint256)(address)' 871)
-          echo "oracle=$ORACLE"
-          echo "vault=$VAULT"
-          echo "authority=$AUTHORITY"
-          echo "implementation=$IMPLEMENTATION"
-          echo "account761=$ACC761"
-          echo "account871=$ACC871"
-          # Vault / authority / account wiring
+          echo "oracle=$ORACLE vault=$VAULT authority=$AUTHORITY implementation=$IMPLEMENTATION account761=$ACC761 account871=$ACC871"
           same "$(query "$AUTHORITY" 'vault()(address)')" "$VAULT"
           same "$(query "$ORACLE" 'owner()(address)')" "$ADMIN"
           same "$(query "$VAULT" 'owner()(address)')" "$ADMIN"
@@ -104,40 +105,69 @@ jobs:
             same "$(query "$acc" 'deedAuthority()(address)')" "$AUTHORITY"
             same "$(query "$acc" 'deedSigner()(address)')" "$ADMIN"
             test "$(query "$acc" 'deedSignerRevoked()(bool)')" = "false"
-            test "$(cast code "$acc" --rpc-url "$RPC_URL")" != "0x"
+            test "$(cast code "$acc" --rpc-url "$LOCAL_RPC")" != "0x"
           done
-          # Oracle values switched on
           test "$(query "$ORACLE" 'getTierFloorETH(uint8)(uint256)' 0)" = "315000000000000000000"
           test "$(query "$ORACLE" 'getTierFloorETH(uint8)(uint256)' 1)" = "22000000000000000000"
           test "$(query "$ORACLE" 'getFloorPriceETH()(uint256)')" = "315000000000000000000"
-          test "$(query "$ORACLE" 'getETHUSDPrice()(uint256)')" != "0"
-          # Deed bound to the minting rights and enforced
           test "$(query "$AUTHORITY" 'oracleFloorEth()(uint256)')" = "315000000000000000000"
           test "$(query "$AUTHORITY" 'whaleLockId()(uint256)')" = "1"
-          same "$(query "$AUTHORITY" 'deedHash()(bytes32)')" "$DEED_ID"
+          same "$(query "$AUTHORITY" 'deedHash()(bytes32)')" "0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af"
           test "$(query "$AUTHORITY" 'locked()(bool)')" = "true"
-          NOW_HEX=$(cast block latest --json --rpc-url "$RPC_URL" | jq -r '.timestamp')
+          NOW_HEX=$(cast block latest --json --rpc-url "$LOCAL_RPC" | jq -r '.timestamp')
           NOW=$((NOW_HEX))
           test "$(query "$AUTHORITY" 'enforced(uint256)(bool)' "$NOW")" = "true"
           test "$(query "$VAULT" 'isMintingRightLocked(uint256)(bool)' 761)" = "true"
           test "$(query "$VAULT" 'isMintingRightLocked(uint256)(bool)' 871)" = "true"
           test "$(query "$VAULT" 'tokenIdToLockId(uint256)(uint256)' 761)" = "1"
           test "$(query "$VAULT" 'tokenIdToLockId(uint256)(uint256)' 871)" = "1"
-          TIERS=$(cast call --rpc-url "$RPC_URL" "$VAULT" 'tokenTiers(uint256)(uint8,bool)' 761 | tr '\n' ' ')
-          echo "tokenTiers(761)=$TIERS"
-          # Runtime hashes
           test "$(sha256_code "$IMPLEMENTATION")" = "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544"
           EXP_VAULT=$(jq -r '.contracts.EWBUnmintedRightsVault.runtimeSha256' deploy/deed-runtime-hashes.json)
           EXP_AUTHORITY=$(jq -r '.contracts.EWBMintingRightsAuthority.runtimeSha256' deploy/deed-runtime-hashes.json)
           test "$(sha256_code "$VAULT")" = "$EXP_VAULT"
           test "$(sha256_code "$AUTHORITY")" = "$EXP_AUTHORITY"
-          echo "PASS: oracle values on, deed attached to #761/#871, all links verified"
-      - name: Upload Foundry broadcast record
+          echo "PASS: local-fork deed attachment wires every link and both accounts use the 315 ETH oracle value"
+          {
+            echo "IMPL=$IMPLEMENTATION"
+            echo "VAULT=$VAULT"
+            echo "AUTHORITY=$AUTHORITY"
+            echo "ACC761=$ACC761"
+            echo "ACC871=$ACC871"
+            echo "ORACLE=$ORACLE"
+          } >> "$GITHUB_ENV"
+      - name: Write the unsigned transaction JSON
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/build-deed-unsigned-txs.py \
+            broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json \
+            deploy/deed-attachment-unsigned-txs.json
+      - name: Commit the unsigned transaction JSON
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/deed-attachment-unsigned-txs.json
+          if git diff --cached --quiet; then
+            echo "unsigned transaction JSON unchanged"
+            exit 0
+          fi
+          git commit -m "Record the unsigned deed attachment transactions for Ballet signing"
+          for attempt in 1 2 3; do
+            if git push; then exit 0; fi
+            git pull --rebase --autostash origin "$(git rev-parse --abbrev-ref HEAD)"
+            sleep 3
+          done
+          git push
+      - name: Upload preparation evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: attach-deed-broadcast
+          name: deed-attachment-unsigned-prep-${{ github.run_id }}
           path: |
-            attach-deed.log
+            prepare-deed.log
+            anvil.log
+            deploy/deed-attachment-unsigned-txs.json
             broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json
-          if-no-files-found: ignore
+          if-no-files-found: warn

@@ -1,6 +1,44 @@
 # ERC-6551 accounts #761 and #871 — verification
 
-Read-only, block **26,727,774** (Ethereum Mainnet, chain 1). Nothing signed or sent.
+Read-only. First read at block **26,727,774**; refreshed at block **26,744,254**
+(Ethereum Mainnet, chain 1). Nothing signed or sent.
+
+## Values stated plainly
+
+| Item | Value |
+| --- | --- |
+| ERC-6551 implementation with code | **None** — every candidate address below has 0 bytes of code |
+| Existing #761 proxy implementation | `0x06515f6b597c272debd24f58f23f98a59d6e25dc` (0 bytes of code) |
+| Candidate implementation (nonce 712, stale) | `0x21d225a0aadd360d41e79a1d527f5f3348e7d13f` (0 bytes of code) |
+| Candidate implementation recorded earlier | `0xCe3f74Ca16E044098d5ABE93d4c2966a7Eb6f0FC` (0 bytes of code) |
+| Predicted CREATE at current nonce 714 | `0x699447D81919e2644a98BAeeFF28E8f4C71B38df` (0 bytes of code; deed manifest) |
+| Owner nonce (latest = pending) | **714** (`0x2ca`) at block 26,744,254 |
+| ERC-6551 account value (ETH / WETH / USDC) | **0 ETH / 0 WETH / 0 USDC** — read successfully (not `Unavailable`) for every listed account |
+| Deed face value (declared, not held) | **315 ETH per right / 630 ETH combined** — a recorded valuation, not ETH held and not redeemable |
+| Proposed WETH facility cap | **20 WETH** (authorized drawdown **0**) |
+| Expected certified implementation runtime SHA-256 (0x-text) | `fb7a7b30869efd1d498eac6ee17402930a5fd42d0dd017496fa4e609537909ce` |
+
+### Balance read (available, successful) — block 26,744,266
+
+Each value was read from Mainnet and returned a valid word (`Unavailable` would
+mean a failed read):
+
+| Account | ETH (`eth_getBalance`) | WETH `balanceOf` | USDC `balanceOf` |
+| --- | --- | --- | --- |
+| #5919 given `0xf7Cb7553…6EE9` | 0 wei | 0 | 0 |
+| #761 existing proxy `0xdd09d410…cf30` | 0 wei | 0 | 0 |
+| #871 existing proxy `0x282f7d95…f642` | 0 wei | 0 | 0 |
+| #761 predicted (nonce 714) `0x9b33D0e2…009C` | 0 wei | 0 | 0 |
+| #871 predicted (nonce 714) `0x2dC2FBa9…6D41` | 0 wei | 0 | 0 |
+
+WETH `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2`, USDC
+`0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`. These are actual balances; the
+deed face value above is not in any account.
+
+The old predicted implementation `0x21d225a0…D13F` was the owner's next CREATE
+at nonce 712. The nonce has since moved to 714, so that prediction no longer
+applies; the predicted implementation from nonce 714 is `0x699447D8…38df`. No
+implementation has code on Mainnet yet, so the registered accounts are inert.
 
 ## Result: accounts exist, but the implementation has no code
 
@@ -24,16 +62,16 @@ before the two registry transactions.
 
 `0x06515f6b597c272debd24f58f23f98a59d6e25dc` is the CREATE address of the owner
 wallet for **nonce 710**. Nonce 710 was spent on the #761 `createAccount`
-transaction and nonce 711 on #871, so the owner's next nonce is **712** and its
-predicted CREATE address is
-**`0x21d225a0aadd360d41e79a1d527f5f3348e7d13f`**. The two existing accounts
-keep pointing at the codeless `0x06515f…` address unless an implementation is
-placed there by CREATE2; deploying at the current nonce gives a different
-implementation and different account addresses.
+transaction and nonce 711 on #871. At block 26,727,776 the owner's next nonce
+was 712 and its predicted CREATE address was
+`0x21d225a0aadd360d41e79a1d527f5f3348e7d13f`. At block 26,744,254 the owner's
+latest and pending nonce are both **714**, and neither `0x21d225a0…` nor the
+recorded `0xCe3f74…` has code. The two existing accounts keep pointing at the
+codeless `0x06515f…` address unless an implementation is placed there by CREATE2.
 
 Deterministic account addresses for implementation
 `0x21d225a0aadd360d41e79a1d527f5f3348e7d13f` (salt 0, chain 1, NFT
-`0x0c06…e3A4`, read at block 26,727,776):
+`0x0c06…e3A4`, read at block 26,727,776; superseded by nonce 714):
 
 - #5919: `0xf7cb755354d758d15860ead4965da7095bfc6ee9`
 - #761: `0x9f1e1bb499bf95829ebcb6fbd96655391a87a08a`
