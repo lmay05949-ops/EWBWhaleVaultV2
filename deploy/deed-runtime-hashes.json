@@ -19,6 +19,13 @@
       "runtimeBytes": 15168,
       "runtimeSha256": "2d06f45f0b272e5c4cea2ca29d1e2301eeba041cfeeea9a97a41c42e6215823b"
     },
+    "EWBUnmintedRightsVault": {
+      "source": "EWBUnmintedRightsVault.sol",
+      "creationBytes": 4790,
+      "creationSha256": "5a8663adb3787fa1bf587edc876f235791ebc6d8eada845a98b59215376a943e",
+      "runtimeBytes": 4584,
+      "runtimeSha256": "4d6856ded94d1f7a7a16266aae60348c6aadff79970b18d55ec7da0c0aef2eca"
+    },
     "EWBTwoRightDeedBinding": {
       "source": "EWBTwoRightDeedBinding.sol",
       "creationBytes": 6394,
