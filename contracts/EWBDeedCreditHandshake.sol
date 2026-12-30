@@ -37,7 +37,7 @@ contract EWBDeedCreditHandshake {
     address public constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
-    address public constant WETH_DEBT = 0xea51d7853eEFb32B6ee06b1C12E6dCCA88Be0FFe;
+    address public constant WETH_DEBT = 0xeA51d7853EEFb32b6ee06b1C12E6dcCA88Be0fFE;
     address public constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
     uint256 public constant RIGHT = 5919;
     uint256 public constant DEED_VALUE = 315 ether;
