@@ -19,15 +19,15 @@ Machine-readable: `deploy/deed-only-deployment-manifest.json` and
 * **Deed ID generated:** `0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af`
   = `keccak256(abi.encode(keccak256("EWB_MINTING_RIGHTS_DEED_V1"), 1, controller,
   0x0c06…e3A4, 761, 871, 315e18, 630e18, 63072000, 20e18))`.
-* **Hashes (commit `2b2e435`, post-format, byte-for-byte verified):**
+* **Hashes (EWBWhaleVaultV2 source at `d59c9f6`, post-format):**
   `EWBUnmintedDeedAccount` creation 6176 B `c4088e7e…5ded`, runtime 6144 B
-  `0d477c83…0544`; `EWBMintingRightsAuthority` creation 15672 B `f37eb480…ffe5`,
-  runtime 15168 B `2d06f45f…823b`; `EWBUnmintedRightsVault` creation 4790 B
-  `5a8663ad…943e`, runtime 4584 B `4d6856de…2eca`. The vault hash moved from
-  the pre-format build when the formatter reflowed the source (the solc
-  metadata hash covers the source). `scripts/verify-deed-hashes.py` recomputes
-  the sha256 from the committed `.hex` files and fails on any disagreement with
-  the manifest.
+  `0d477c83…0544`; `EWBMintingRightsAuthority` creation 16097 B `5882dfc4…b16b`,
+  runtime 15593 B `962955f5…7281`; `EWBUnmintedRightsVault` creation 4790 B
+  `5a8663ad…943e`, runtime 4584 B `4d6856de…2eca`. The authority hash moved
+  again with the fail-closed USDC release check (`UsdcDebtUnreadable`) and the
+  `enforcedFor` lock binding; the predicted CREATE addresses are nonce-based
+  and unchanged. `scripts/verify-deed-hashes.py` recomputes the sha256 from the
+  committed `.hex` files and fails on any disagreement with the manifest.
 * **Unsigned Ballet transactions prepared** (`deploy/deed-only-unsigned-txs.json`),
   predicted at Ballet nonce 714: implementation `0x699447D8…38df`, vault
   `0xcDB004aE…9c7f`, authority `0x70878369…8eD3`, accounts `0x9b33D0e2…009C`
@@ -58,10 +58,13 @@ Then read back `enforced(now)`, `lockState()`, `deedStatus(761/871)`,
 
 ## Still open
 
-* Hashes for `EWBUnmintedRightsVault` from the hash recorder run on this commit,
-  and a green Foundry run on that same commit.
+* Green Foundry CI on the final commit whose hashes are recorded.
 * Independent approval of the exact commit and its hashes.
 * Ballet's pending nonce must still be 714 at signing, or the predicted
   addresses and calldata must be regenerated.
+* Credit bridge deed gate: see `EWB-Bridge-Deed-Gate-Certification.md` — green
+  tests, fail-closed USDC release, exact lock binding; funding authorization and
+  Escrow settlement compatibility still open
+  (`EWB-Funding-Settlement-Separation.md`).
 * Credit bridge / settlement beneficiary and the funded Aave position remain
   separate financing milestones.

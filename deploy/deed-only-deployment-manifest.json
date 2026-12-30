@@ -52,11 +52,12 @@
       "name": "EWBMintingRightsAuthority",
       "source": "contracts/EWBMintingRightsAuthority.sol",
       "constructorArgs": ["implementation", "vault (EWBUnmintedRightsVault)"],
-      "runtimeBytes": 15168,
-      "runtimeSha256": "2d06f45f0b272e5c4cea2ca29d1e2301eeba041cfeeea9a97a41c42e6215823b",
-      "creationBytes": 15672,
-      "creationSha256": "f37eb480ea133478bff8d320ae828beb0d3030415da4b195ecad9cfd5144ffe5",
-      "hashCommit": "6d8eac4"
+      "runtimeBytes": 15593,
+      "runtimeSha256": "962955f53028e63e5f5c2530f7fdb0a0660c34432d5edbfe4c0fbb783be77281",
+      "creationBytes": 16097,
+      "creationSha256": "5882dfc403ac8018f5a99a56277b59f4c9d86eb4ad2f0bf27abd657c4fbfb16b",
+      "hashCommit": "d59c9f6",
+      "hashSource": "includes the fail-closed USDC release check (UsdcDebtUnreadable) and enforcedFor lock binding; verified byte-for-byte by scripts/verify-deed-hashes.py against deploy/creation-bytecode and deploy/runtime-bytecode"
     }
   ],
   "externalDependencies": {
