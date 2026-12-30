@@ -270,6 +270,15 @@ contract UnmintedDeedTest {
         require(a.isValidSignature(d, new bytes(97)) == bytes4(0));
     }
 
+    function testRevokeEndsBalletApproval() public {
+        roles();
+        approve(761);
+        require(authority.boundAccountApproved(DEED, 761));
+        vm.prank(B);
+        a.revokeDeedRole();
+        require(!authority.boundAccountApproved(DEED, 761));
+    }
+
     function testMintEndsDeedValidation() public {
         roles();
         approve(761);

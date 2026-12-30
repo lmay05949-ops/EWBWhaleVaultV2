@@ -37,6 +37,12 @@ interface IAuthorityDeedSigner {
     function deedSigner() external view returns (address);
 }
 
+interface IBoundDeedKey {
+    function deedSigner() external view returns (address);
+    function deedSignerRevoked() external view returns (bool);
+    function deedAuthority() external view returns (address);
+}
+
 interface IAuthorityVault {
     function getLock(uint256 lockId)
         external
@@ -368,10 +374,34 @@ contract EWBMintingRightsAuthority {
 
     function boundAccountApproved(bytes32 deedId, uint256 tokenId) public view returns (bool) {
         if (!_approved() || !balletControlsMintingRights()) return false;
-        if (balletApproved[deedId][tokenId]) return _unminted(tokenId);
+        if (balletApproved[deedId][tokenId]) {
+            return _unminted(tokenId) && _balletKeyActive(boundAccount[tokenId]);
+        }
         if (approvedDigest[deedId][tokenId] == 0) return false;
         bytes32 digest = deedApprovalDigest(deedId, tokenId);
         return approvedDigest[deedId][tokenId] == digest && verifySigner(tokenId, digest, signatures[deedId][tokenId]);
+    }
+
+    /// @dev Ballet's approval only holds while the bound account still names
+    ///      Ballet as its validation key on this authority and the role is not
+    ///      revoked. A revoked role therefore ends every approval at once.
+    function _balletKeyActive(address account) private view returns (bool) {
+        if (account == address(0) || account.code.length == 0) return false;
+        try IBoundDeedKey(account).deedSigner() returns (address signer) {
+            if (signer != BALLET) return false;
+        } catch {
+            return false;
+        }
+        try IBoundDeedKey(account).deedAuthority() returns (address authority_) {
+            if (authority_ != address(this)) return false;
+        } catch {
+            return false;
+        }
+        try IBoundDeedKey(account).deedSignerRevoked() returns (bool revoked) {
+            return !revoked;
+        } catch {
+            return false;
+        }
     }
 
     function _requireApproval(bytes32 deedId, uint256 tokenId) private view {

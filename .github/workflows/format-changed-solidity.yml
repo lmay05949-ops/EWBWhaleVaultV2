@@ -1,4 +1,5 @@
 name: Format changed Solidity files
+# Formats the changed .sol files on fix/erc6551-activation-gate with forge fmt.
 
 on:
   push:
