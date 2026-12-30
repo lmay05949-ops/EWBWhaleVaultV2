@@ -59,8 +59,7 @@ contract EWBMintingRightsAuthority {
 
     bytes32 private constant ZERO_SALT = bytes32(0);
     bytes4 private constant ERC1271_MAGIC = 0x1626ba7e;
-    uint256 private constant SECP256K1_HALF_ORDER =
-        0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
+    uint256 private constant SECP256K1_HALF_ORDER = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
 
     uint256 public constant RIGHT_761 = 761;
     uint256 public constant RIGHT_871 = 871;
@@ -168,9 +167,8 @@ contract EWBMintingRightsAuthority {
         if (boundAccount[RIGHT_871].code.length == 0) revert AccountNotDeployed(RIGHT_871, boundAccount[RIGHT_871]);
         _requireUnminted(RIGHT_761);
         _requireUnminted(RIGHT_871);
-        (uint256[] memory ids, uint256 face,,, uint256 lockExpiry, bool active,) = IAuthorityVault(vault).getLock(
-            whaleLockId_
-        );
+        (uint256[] memory ids, uint256 face,,, uint256 lockExpiry, bool active,) =
+            IAuthorityVault(vault).getLock(whaleLockId_);
         if (!active || ids.length != 2 || face != DEED_VALUE_ETH) revert VaultLockMismatch();
         bool has761 = ids[0] == RIGHT_761 || ids[1] == RIGHT_761;
         bool has871 = ids[0] == RIGHT_871 || ids[1] == RIGHT_871;

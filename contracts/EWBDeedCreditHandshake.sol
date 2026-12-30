@@ -31,6 +31,7 @@ interface IHandshakeOracle {
 interface IHandshakeNft {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
+
 interface IHandshakeAuthority {
     function enforced(uint256 minExpiry) external view returns (bool);
     function whaleLockId() external view returns (uint256);

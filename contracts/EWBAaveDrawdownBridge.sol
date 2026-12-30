@@ -266,8 +266,15 @@ contract EWBAaveDrawdownBridge {
         )
     {
         IDrawdownBridgeAuthority auth = IDrawdownBridgeAuthority(authority);
-        (uint256 whaleLockId, uint256 authExpiry, uint256 statedValue, uint256 floorEth, uint256 debtWethAuth, uint256 drawnAuth, bytes32 deed) =
-            auth.lockState();
+        (
+            uint256 whaleLockId,
+            uint256 authExpiry,
+            uint256 statedValue,
+            uint256 floorEth,
+            uint256 debtWethAuth,
+            uint256 drawnAuth,
+            bytes32 deed
+        ) = auth.lockState();
         whaleLockId;
         floorEth;
         debtWethAuth;
