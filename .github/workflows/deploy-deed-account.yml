@@ -1,0 +1,94 @@
+name: Deploy EWBUnmintedDeedAccount (Foundry, Mainnet)
+
+# Broadcasts step 1 of the deed-only manifest: CREATE EWBUnmintedDeedAccount()
+# from the administrator wallet 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf on
+# Ethereum Mainnet (chain 1), expected at 0x699447D81919e2644a98BAeeFF28E8f4C71B38df
+# (nonce 714). The private key comes from a repository Actions secret and is
+# never printed. The script fails closed on a non-admin sender, a wrong chain,
+# an existing code at the expected address, or any nonce drift.
+#
+# Required secret: ADMIN_PRIVATE_KEY (also accepts BALLET_PRIVATE_KEY,
+# EWB_ADMIN_PRIVATE_KEY or PRIVATE_KEY), holding the key for 0xc82A...46cf.
+# Optional secret: MAINNET_RPC_URL (falls back to MAINNET_FORK_RPC,
+# ALCHEMY_MAINNET_RPC_URL or the public PublicNode endpoint).
+
+on:
+  push:
+    paths:
+      - ".github/workflows/deploy-deed-account.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FINANCIAL_STATUS: HOLD
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Require the administrator private key secret
+        env:
+          ADMIN_PRIVATE_KEY: ${{ secrets.ADMIN_PRIVATE_KEY || secrets.BALLET_PRIVATE_KEY || secrets.EWB_ADMIN_PRIVATE_KEY || secrets.PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ADMIN_PRIVATE_KEY:-}" ]; then
+            echo "::error::Set the repository Actions secret ADMIN_PRIVATE_KEY (private key for 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) and re-run this workflow"
+            exit 1
+          fi
+          echo "administrator private key secret is present"
+      - name: Check Mainnet state before broadcasting
+        env:
+          RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+        run: |
+          set -euo pipefail
+          ADMIN=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
+          EXPECTED=0x699447D81919e2644a98BAeeFF28E8f4C71B38df
+          test "$(cast chain-id --rpc-url "$RPC_URL")" = "1"
+          echo "chain 1 confirmed"
+          echo "nonce latest=$(cast nonce --rpc-url "$RPC_URL" --block latest "$ADMIN") pending=$(cast nonce --rpc-url "$RPC_URL" --block pending "$ADMIN")"
+          echo "admin balance wei=$(cast balance --rpc-url "$RPC_URL" "$ADMIN")"
+          CODE=$(cast code --rpc-url "$RPC_URL" "$EXPECTED")
+          echo "expected implementation code before=$CODE"
+      - name: Deploy EWBUnmintedDeedAccount with Foundry
+        env:
+          ADMIN_PRIVATE_KEY: ${{ secrets.ADMIN_PRIVATE_KEY || secrets.BALLET_PRIVATE_KEY || secrets.EWB_ADMIN_PRIVATE_KEY || secrets.PRIVATE_KEY }}
+          RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+        run: |
+          set -euo pipefail
+          forge script script/DeployDeedAccount.s.sol:DeployDeedAccount \
+            --rpc-url "$RPC_URL" \
+            --sender 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf \
+            --private-key "$ADMIN_PRIVATE_KEY" \
+            --broadcast -vv 2>&1 | tee deploy-deed-account.log
+      - name: Verify deployed bytecode
+        env:
+          RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+        run: |
+          set -euo pipefail
+          EXPECTED=0x699447D81919e2644a98BAeeFF28E8f4C71B38df
+          CODE=$(cast code --rpc-url "$RPC_URL" "$EXPECTED")
+          test "$CODE" != "0x"
+          BYTES=$(((${#CODE} - 2) / 2))
+          GOT=$(printf '%s' "${CODE#0x}" | xxd -r -p | sha256sum | awk '{print $1}')
+          echo "implementation=$EXPECTED bytes=$BYTES sha256=$GOT"
+          test "$BYTES" = "6144"
+          test "$GOT" = "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544"
+          echo "PASS: deployed runtime matches the certified EWBUnmintedDeedAccount hash"
+      - name: Upload Foundry broadcast record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deploy-deed-account-broadcast
+          path: |
+            deploy-deed-account.log
+            broadcast/DeployDeedAccount.s.sol/1/run-latest.json
+          if-no-files-found: ignore
