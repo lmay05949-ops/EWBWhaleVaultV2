@@ -69,6 +69,13 @@ add("public:publicnode", "https://ethereum-rpc.publicnode.com")
 add("public:drpc", "https://eth.drpc.org")
 add("public:cloudflare", "https://cloudflare-eth.com")
 add("public:flashbots", "https://rpc.flashbots.net")
+# Additional public archive candidates probed only for pinned historical blocks.
+add("public:llamarpc", "https://eth.llamarpc.com")
+add("public:merkle", "https://eth.merkle.io")
+add("public:publicnode-alt", "https://ethereum.publicnode.com")
+add("public:blastapi", "https://eth-mainnet.public.blastapi.io")
+add("public:blockpi", "https://ethereum.blockpi.network/v1/rpc/public")
+add("public:payload", "https://rpc.payload.de")
 
 if not candidates:
     raise SystemExit("FAIL_CLOSED: no RPC secret or fallback candidate is available")

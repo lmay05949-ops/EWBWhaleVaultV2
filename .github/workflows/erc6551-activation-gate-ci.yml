@@ -178,6 +178,7 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.sha }}
           APPROVED_SHA: ${{ vars.APPROVED_ACTIVATION_SHA }}
+          ACTIVATION_CERTIFICATION_MODE: ${{ vars.ACTIVATION_CERTIFICATION_MODE }}
         shell: bash
         run: |
           set -euo pipefail
@@ -203,8 +204,11 @@ jobs:
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL_CLOSED: missing workflow HEAD_SHA"; exit 1; }
           if [ -n "$APPROVED_SHA" ]; then
             [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]] && test "$APPROVED_SHA" = "$HEAD_SHA" || { echo "FAIL_CLOSED: environment reviewer must approve exact workflow commit SHA"; exit 1; }
+          elif [ "${ACTIVATION_CERTIFICATION_MODE:-development}" = "production" ]; then
+            echo "FAIL_CLOSED: production activation certification requires APPROVED_ACTIVATION_SHA to equal HEAD_SHA"
+            exit 1
           else
-            echo "NOTE: APPROVED_ACTIVATION_SHA is unset; protected event checks and the mainnet-fork-readonly environment approval still gate this run"
+            echo "NOTE: APPROVED_ACTIVATION_SHA is unset (development only); production certification requires it to equal HEAD_SHA and missing approval never authorizes financing"
           fi
       - uses: actions/checkout@v4
         with:
