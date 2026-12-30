@@ -12,11 +12,17 @@ pragma solidity ^0.8.19;
 interface IERC6551Account {
     receive() external payable;
 
-    function token() external view returns (uint256 chainId, address tokenContract, uint256 tokenId);
+    function token()
+        external
+        view
+        returns (uint256 chainId, address tokenContract, uint256 tokenId);
 
     function state() external view returns (uint256);
 
-    function isValidSigner(address signer, bytes calldata context) external view returns (bytes4 magicValue);
+    function isValidSigner(address signer, bytes calldata context)
+        external
+        view
+        returns (bytes4 magicValue);
 }
 
 interface IERC6551Executable {
@@ -73,86 +79,6 @@ contract EWBTokenBoundAccount {
     mapping(address => bool) private _wethSpenderKnown;
 
     bool private _entered;
-
-    // Separate, one-time, validation-only roles. No execution, lien or token ownership privileges.
-    address private constant DEED_ADMIN = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
-    address private constant DEED_NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
-    address public deedAuthority;
-    address public deedSigner;
-    bool public deedSignerRevoked;
-
-    error InvalidDeedRole();
-    event DeedRoleConfigured(uint256 indexed id, address indexed authority, address indexed validationKey);
-    event DeedRoleRevoked(address indexed validationKey);
-
-    function _unmintedRight() private view returns (uint256) {
-        (uint256 chain, address collection, uint256 id) = token();
-        if (block.chainid != 1 || chain != 1 || collection != DEED_NFT || (id != 761 && id != 871)) return 0;
-        (bool ok, bytes memory reason) = collection.staticcall(abi.encodeWithSelector(0x6352211e, id));
-        if (
-            ok
-                || keccak256(reason)
-                    != keccak256(abi.encodeWithSignature("Error(string)", "ERC721: owner query for nonexistent token"))
-        ) return 0;
-        return id;
-    }
-
-    /// Both accounts must first be registered on the same approved authority.
-    /// Select two distinct validation keys. A revoked role cannot be re-enabled.
-    function configureDeedRole(address authority, address validationKey) external {
-        if (msg.sender != DEED_ADMIN) revert NotOwner();
-        uint256 id = _unmintedRight();
-        if (
-            id == 0 || deedAuthority != address(0) || authority.code.length == 0 || validationKey == address(0)
-                || validationKey == DEED_ADMIN || validationKey.code.length != 0
-        ) revert InvalidDeedRole();
-        IBoundDeedAuthority auth = IBoundDeedAuthority(authority);
-        if (
-            auth.owner() != DEED_ADMIN || auth.boundAccount(id) != address(this) || auth.deedHash() != 0
-                || !auth.approvedImplementations(auth.implementation())
-        ) revert InvalidDeedRole();
-        address other = auth.boundAccount(id == 761 ? 871 : 761);
-        if (other.code.length == 0 || other == address(this) || IBoundDeedPeer(other).deedSigner() == validationKey) {
-            revert InvalidDeedRole();
-        }
-        address otherAuthority = IBoundDeedPeer(other).deedAuthority();
-        if (otherAuthority != address(0) && otherAuthority != authority) revert InvalidDeedRole();
-        deedAuthority = authority;
-        deedSigner = validationKey;
-        emit DeedRoleConfigured(id, authority, validationKey);
-    }
-
-    function revokeDeedRole() external {
-        if (msg.sender != DEED_ADMIN && msg.sender != deedSigner) revert NotOwner();
-        if (deedAuthority == address(0) || deedSignerRevoked) revert InvalidDeedRole();
-        deedSignerRevoked = true;
-        emit DeedRoleRevoked(deedSigner);
-    }
-
-    /// The envelope is deedId || r || s || v. Only the pinned authority can
-    /// consume it, and only for its own domain-separated approval digest.
-    function _deedSignature(bytes32 digest, bytes calldata sig) private view returns (bytes4) {
-        if (
-            deedSignerRevoked || deedAuthority == address(0) || msg.sender != deedAuthority || deedSigner == address(0)
-                || deedSigner.code.length != 0
-        ) return bytes4(0);
-        uint256 id = _unmintedRight();
-        if (id == 0) return bytes4(0);
-        IBoundDeedAuthority auth = IBoundDeedAuthority(deedAuthority);
-        if (auth.boundAccount(id) != address(this)) return bytes4(0);
-        try auth.deedApprovalDigest(bytes32(sig[:32]), id) returns (bytes32 expected) {
-            if (expected != digest) return bytes4(0);
-        } catch {
-            return bytes4(0);
-        }
-        bytes32 s = bytes32(sig[64:96]);
-        uint8 v = uint8(sig[96]);
-        if (v < 27) v += 27;
-        if ((v != 27 && v != 28) || uint256(s) > 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0) {
-            return bytes4(0);
-        }
-        return ecrecover(digest, v, bytes32(sig[32:64]), s) == deedSigner ? MAGIC_ERC1271 : bytes4(0);
-    }
 
     event SignerSet(address indexed previousSigner, address indexed newSigner);
     event LienSet(address indexed controller, uint128 wethAmount);
@@ -294,7 +220,7 @@ contract EWBTokenBoundAccount {
 
     /// @notice The holder, or the signer named while the holder was the EOA.
     function isValidSigner(address candidate, bytes calldata) external view returns (bytes4) {
-        (uint256 chainId, address tokenContract,) = token();
+        (uint256 chainId, address tokenContract, uint256 tokenId) = token();
         if (chainId != block.chainid || tokenContract == address(0)) return bytes4(0);
         if (candidate.code.length == 0 && _isValidSigner(candidate)) {
             return MAGIC_IS_VALID_SIGNER;
@@ -346,8 +272,11 @@ contract EWBTokenBoundAccount {
 
     /// @notice ERC-1271: a valid signer over `hash`, verified by the token's
     ///         holder. `signature` is a 65-byte `(r, s, v)`.
-    function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4) {
-        if (signature.length == 97) return _deedSignature(hash, signature);
+    function isValidSignature(bytes32 hash, bytes calldata signature)
+        external
+        view
+        returns (bytes4)
+    {
         if (signature.length != 65) return bytes4(0);
         bytes32 r = bytes32(signature[0:32]);
         bytes32 s = bytes32(signature[32:64]);
@@ -362,7 +291,9 @@ contract EWBTokenBoundAccount {
         if (chainId != block.chainid) return bytes4(0);
         address holder = _ownerOf(tokenContract, tokenId);
         if (holder.code.length > 0) {
-            (bool ok, bytes memory result) = holder.staticcall(abi.encodeWithSelector(0x1626ba7e, hash, signature));
+            (bool ok, bytes memory result) = holder.staticcall(
+                abi.encodeWithSelector(0x1626ba7e, hash, signature)
+            );
             if (ok && result.length >= 32 && abi.decode(result, (bytes4)) == MAGIC_ERC1271) {
                 return MAGIC_ERC1271;
             }
@@ -412,22 +343,13 @@ contract EWBTokenBoundAccount {
         _wethSpenders.push(spender);
     }
 
-    function _ownerOf(address tokenContract, uint256 tokenId) private view returns (address account) {
-        (bool ok, bytes memory result) = tokenContract.staticcall(abi.encodeWithSelector(0x6352211e, tokenId)); // ownerOf(uint256)
+    function _ownerOf(address tokenContract, uint256 tokenId)
+        private
+        view
+        returns (address account)
+    {
+        (bool ok, bytes memory result) =
+            tokenContract.staticcall(abi.encodeWithSelector(0x6352211e, tokenId)); // ownerOf(uint256)
         if (ok && result.length >= 32) account = abi.decode(result, (address));
     }
-}
-
-interface IBoundDeedAuthority {
-    function boundAccount(uint256 id) external view returns (address);
-    function implementation() external view returns (address);
-    function approvedImplementations(address impl) external view returns (bool);
-    function owner() external view returns (address);
-    function deedHash() external view returns (bytes32);
-    function deedApprovalDigest(bytes32 deedId, uint256 id) external view returns (bytes32);
-}
-
-interface IBoundDeedPeer {
-    function deedSigner() external view returns (address);
-    function deedAuthority() external view returns (address);
 }

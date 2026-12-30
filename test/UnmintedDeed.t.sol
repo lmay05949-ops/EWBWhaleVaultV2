@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.19;
-import {EWBTokenBoundAccount as TBA} from "../contracts/EWBTokenBoundAccount.sol";
+import {EWBUnmintedDeedAccount as TBA} from "../contracts/EWBUnmintedDeedAccount.sol";
 import {EWBMintingRightsAuthority as Authority} from "../contracts/EWBMintingRightsAuthority.sol";
 import {VmPair} from "./DualApproval.t.sol";
 
@@ -55,7 +55,7 @@ contract UnmintedDeedTest {
         vm.chainId(1);
         vm.etch(V, hex"00");
         vm.etch(N, hex"00");
-        impl = deploy("EWBTokenBoundAccount.sol:EWBTokenBoundAccount", "");
+        impl = deploy("EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount", "");
         authority = Authority(deploy("EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", abi.encode(impl, V)));
         vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(0));
         vm.prank(B);
@@ -102,7 +102,7 @@ contract UnmintedDeedTest {
         vm.prank(B);
         authority.bindLock(7, DEED);
         require(authority.enforced(block.timestamp));
-        require(a.owner() == address(0) && b.owner() == address(0));
+        require(a.state() == 1 && b.state() == 1);
         vm.prank(B);
         a.revokeDeedRole();
         require(!authority.enforced(block.timestamp));
@@ -137,9 +137,20 @@ contract UnmintedDeedTest {
     function testNoExecution() public {
         roles();
         address who = vm.addr(761);
-        vm.expectRevert(TBA.NotOwner.selector);
         vm.prank(who);
-        a.execute(B, 0, "", 0);
+        (bool ok,) =
+            address(a).call(abi.encodeWithSignature("execute(address,uint256,bytes,uint8)", B, 0, bytes(""), 0));
+        require(!ok);
+    }
+
+    function testNoGenericValidation() public {
+        roles();
+        address who = vm.addr(761);
+        require(a.isValidSigner(who, bytes("")) == bytes4(0));
+        vm.prank(address(authority));
+        require(a.isValidSigner(who, abi.encode(DEED)) == bytes4(0x523e3260));
+        vm.prank(address(authority));
+        require(a.isValidSignature(bytes32(0), new bytes(65)) == bytes4(0));
     }
 
     function testRejectOtherDigest() public {
