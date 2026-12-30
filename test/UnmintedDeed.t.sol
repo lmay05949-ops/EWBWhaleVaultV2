@@ -326,6 +326,83 @@ contract UnmintedDeedTest {
         require(p.authorizedDrawdownWeth <= authority.FACILITY_CAP_WETH());
     }
 
+    function testPositionStressCollateralInterestAndDelegation() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+        vm.mockCall(
+            authority.AAVE_ORACLE(),
+            abi.encodeWithSignature("getAssetPrice(address)", authority.WETH()),
+            abi.encode(uint256(1500e8))
+        );
+        vm.mockCall(
+            authority.WETH(),
+            abi.encodeWithSignature("balanceOf(address)", authority.A_WETH()),
+            abi.encode(uint256(100 ether))
+        );
+        vm.mockCall(
+            authority.WETH_DEBT(),
+            abi.encodeWithSignature("borrowAllowance(address,address)", provider, address(this)),
+            abi.encode(20 ether)
+        );
+
+        // Base position: $100,000 collateral, 84% threshold, no debt, capacity 28 WETH.
+        _mockPool(100_000e8, 0, 100_000e8, type(uint256).max);
+        Authority.PositionView memory p = authority.positionStatus();
+        require(p.calculatedCapacityWeth == 28 ether, "base capacity");
+        require(p.wethDelegation == 20 ether, "delegation read");
+        require(p.authorizedDrawdownWeth == 0, "hold keeps drawdown zero");
+
+        // Collateral deteriorates 25% and 60%: capacity falls to 21 and 11.2 WETH.
+        _mockPool(75_000e8, 0, 100_000e8, 1.5e18);
+        p = authority.positionStatus();
+        require(p.calculatedCapacityWeth == 21 ether, "25% drop capacity");
+        _mockPool(40_000e8, 0, 100_000e8, 1.02e18);
+        p = authority.positionStatus();
+        require(p.calculatedCapacityWeth == 11.2 ether, "60% drop capacity");
+
+        // Interest accumulates: $20,000 debt shrinks the health-factor room to 22,000 base.
+        _mockPool(100_000e8, 20_000e8, 100_000e8, 1.43e18);
+        p = authority.positionStatus();
+        require(p.calculatedCapacityWeth == (uint256(22_000e8) * 1e18) / 1500e8, "interest capacity");
+
+        // Debt above the 2.0x health ceiling leaves no room to borrow.
+        _mockPool(100_000e8, 45_000e8, 100_000e8, 0.95e18);
+        p = authority.positionStatus();
+        require(p.calculatedCapacityWeth == 0, "over-indebted capacity");
+        require(p.authorizedDrawdownWeth == 0, "over-indebted drawdown");
+
+        // Delegation withdrawn: the delegation read is zero.
+        _mockPool(100_000e8, 0, 100_000e8, type(uint256).max);
+        vm.mockCall(
+            authority.WETH_DEBT(),
+            abi.encodeWithSignature("borrowAllowance(address,address)", provider, address(this)),
+            abi.encode(0)
+        );
+        p = authority.positionStatus();
+        require(p.wethDelegation == 0, "delegation withdrawn");
+        require(p.authorizedDrawdownWeth == 0, "no delegation drawdown");
+
+        // Interest recorded as outstanding WETH debt is reported, and the
+        // facility cap still bounds any drawdown while HOLD keeps it at zero.
+        vm.mockCall(
+            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(5 ether)
+        );
+        p = authority.positionStatus();
+        require(p.outstandingDebtWeth == 5 ether, "outstanding debt");
+        require(p.authorizedDrawdownWeth <= authority.FACILITY_CAP_WETH(), "facility bound");
+    }
+
+    function _mockPool(uint256 collateral, uint256 debt, uint256 available, uint256 hf) private {
+        vm.mockCall(
+            authority.POOL(),
+            abi.encodeWithSignature("getUserAccountData(address)", provider),
+            abi.encode(collateral, debt, available, uint256(8400), uint256(8100), hf)
+        );
+    }
+
     function testNoExecution() public {
         roles();
         (bool ok,) =

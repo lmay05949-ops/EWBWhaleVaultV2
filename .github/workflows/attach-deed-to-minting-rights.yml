@@ -81,7 +81,7 @@ jobs:
       - name: Verify the cross-links and oracle values on the local fork
         shell: bash
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           TXS=broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json
           query() { cast call --rpc-url "$LOCAL_RPC" "$1" "$2" "${@:3}" | awk '{print $1}'; }
           lower() { echo "$1" | tr 'A-Z' 'a-z'; }
