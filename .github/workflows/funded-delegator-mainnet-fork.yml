@@ -148,18 +148,23 @@ jobs:
           test $(( ${#DATA_NO0X} % 2 )) -eq 0
           # Split creation bytecode and ABI-encoded constructor args separately.
           ADMIN=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
-          ARGS=$(cast abi-encode "constructor(address,address)" "$ADMIN" "$ADMIN")
-          ARGS_NO0X=${ARGS#0x}
-          ARGS_NO0X=${ARGS_NO0X,,}
+          ADMIN_LOWER=${ADMIN#0x}
+          ADMIN_LOWER=${ADMIN_LOWER,,}
+          WORD="000000000000000000000000${ADMIN_LOWER}"
+          ARGS_NO0X="${WORD}${WORD}"
           ARGS_LEN=${#ARGS_NO0X}
           test $(( ${#DATA_NO0X} > ARGS_LEN ))
           SUFFIX=${DATA_NO0X: -$ARGS_LEN}
           test "${SUFFIX,,}" = "$ARGS_NO0X"
           CREATION_HEX=${DATA_NO0X:0:${#DATA_NO0X}-$ARGS_LEN}
           test ${#CREATION_HEX} -gt 0
-          # Round-trip the constructor arguments.
-          DECODED=$(cast abi-decode "f(address,address)" "0x$ARGS_NO0X" | tr 'A-Z' 'a-z')
-          echo "$DECODED" | grep -q "${ADMIN,,}"
+          # Round-trip the constructor arguments from the ABI words.
+          W1=${SUFFIX:0:64}
+          W2=${SUFFIX:64:64}
+          test "${W1:24:40}" = "$ADMIN_LOWER"
+          test "${W2:24:40}" = "$ADMIN_LOWER"
+          test "${W1:0:24}" = "000000000000000000000000"
+          test "${W2:0:24}" = "000000000000000000000000"
           # Compare the payload creation bytecode with the compiled source.
           COMPILED=$(forge inspect contracts/EWBAtomicDrawdownDelegatee.sol:EWBAtomicDrawdownDelegatee bytecode --use 0.8.26)
           COMPILED=${COMPILED#0x}
