@@ -17,20 +17,12 @@ pragma solidity ^0.8.19;
 ///      Ballet, minimum health factor 2.0, initial draw limit 10,000 USDC,
 ///      lifetime cap 500,000 USDC, term 730 days.
 interface IDrawdownBridgePool {
-    function borrow(
-        address asset,
-        uint256 amount,
-        uint256 interestRateMode,
-        uint16 referralCode,
-        address onBehalfOf
-    ) external;
+    function borrow(address asset, uint256 amount, uint256 interestRateMode, uint16 referralCode, address onBehalfOf)
+        external;
 
-    function repay(
-        address asset,
-        uint256 amount,
-        uint256 interestRateMode,
-        address onBehalfOf
-    ) external returns (uint256);
+    function repay(address asset, uint256 amount, uint256 interestRateMode, address onBehalfOf)
+        external
+        returns (uint256);
 
     function getUserAccountData(address user)
         external
