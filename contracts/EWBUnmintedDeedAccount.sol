@@ -1,121 +1,130 @@
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.19;
+pragma solidity 0.8.19;
 
-/// @title EWBUnmintedDeedAccount
-/// @notice ERC-6551 account implementation for the unminted rights #761 and
-///         #871. Standard ERC-6551 accounts derive signing authority from the
-///         NFT owner; an unminted token has no owner, so this account names its
-///         signing authority in its own code: the controller (Ballet) and an
-///         independent co-approver. Both must approve through ERC-1271 (dual
-///         approval), and every execution carries a nonce so a signature cannot
-///         be replayed. The token binding is read from the registry's appended
-///         footer, as the standard requires.
-///
-/// @dev Source only: nothing deployed or signed here. Deploy the implementation
-///      once, then create the #761 and #871 accounts through the canonical
-///      ERC-6551 registry; the account addresses derive from this implementation
-///      and the ERC-1167 footer carries chain 1, the EWB NFT and the token id.
-contract EWBUnmintedDeedAccount {
-    bytes32 private constant DOMAIN_TYPEHASH =
-        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
-    bytes32 private constant EXECUTION_TYPEHASH =
-        keccak256("Execution(bytes32 callHash,uint256 nonce)");
-    bytes32 private constant NAME_HASH = keccak256("EWB Unminted Deed Account");
-    bytes32 private constant VERSION_HASH = keccak256("1");
-    bytes4 private constant ERC1271_MAGIC = 0x1626ba7e;
-    uint256 private constant SECP256K1_HALF_ORDER =
-        0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
+import {IERC6551Account} from "./EWBTokenBoundAccount.sol";
 
-    address public immutable controller;
-    address public immutable coApprover;
+interface IBoundDeedAuthority {
+    function boundAccount(uint256 id) external view returns (address);
+    function implementation() external view returns (address);
+    function approvedImplementations(address impl) external view returns (bool);
+    function owner() external view returns (address);
+    function deedHash() external view returns (bytes32);
+    function deedApprovalDigest(bytes32 deedId, uint256 id) external view returns (bytes32);
+}
 
-    uint256 public nonce;
-    uint256 public state;
+interface IBoundDeedPeer {
+    function deedSigner() external view returns (address);
+    function deedAuthority() external view returns (address);
+}
 
-    event Executed(address indexed to, uint256 value, bytes32 callHash, uint256 nonce);
-    event StateBumped(uint256 state);
+/// @notice Validation only. No asset recovery or execution. Never fund these accounts.
+/// The certified general-purpose account implementation remains a separate deployment.
+contract EWBUnmintedDeedAccount is IERC6551Account {
+    bytes4 private constant MAGIC_ERC1271 = 0x1626ba7e;
+    error NotOwner();
+    uint256 public override state;
+    receive() external payable override {}
 
-    error Unauthorized();
-    error ZeroAddress();
-    error InvalidSignature();
-    error CallFailed(bytes reason);
-    error OnlyCall();
-
-    constructor(address controller_, address coApprover_) {
-        if (controller_ == address(0) || coApprover_ == address(0)) revert ZeroAddress();
-        controller = controller_;
-        coApprover = coApprover_;
-    }
-
-    receive() external payable {}
-
-    /// @notice The token this account is bound to, read from the ERC-1167 footer
-    ///         appended by the ERC-6551 registry (chainId at 0x4d).
-    function token() public view returns (uint256 chainId, address tokenContract, uint256 tokenId) {
-        bytes memory footer = new bytes(0x60);
-        assembly {
-            extcodecopy(address(), add(footer, 0x20), 0x4d, 0x60)
-        }
+    function token() public view override returns (uint256 chainId, address collection, uint256 id) {
+        bytes memory footer = new bytes(96);
+        assembly { extcodecopy(address(), add(footer, 32), 77, 96) }
         return abi.decode(footer, (uint256, address, uint256));
     }
 
-    function domainSeparator() public view returns (bytes32) {
-        return keccak256(abi.encode(DOMAIN_TYPEHASH, NAME_HASH, VERSION_HASH, block.chainid, address(this)));
+    // The role has no generic signing privilege. Context must identify the deed.
+    function isValidSigner(address who, bytes calldata context) external view override returns (bytes4) {
+        if (
+            msg.sender != deedAuthority || who == address(0) || who != deedSigner || who.code.length != 0
+                || deedSignerRevoked || context.length != 32 || _unmintedRight() == 0
+        ) return bytes4(0);
+        try IBoundDeedAuthority(deedAuthority).deedApprovalDigest(bytes32(context), _unmintedRight()) returns (
+            bytes32 digest
+        ) {
+            if (digest != bytes32(0)) return IERC6551Account.isValidSigner.selector;
+        } catch {}
+        return bytes4(0);
     }
 
-    /// @notice Typed digest bound to this account, this nonce and the intended call.
-    function executionDigest(bytes32 callHash) public view returns (bytes32) {
-        bytes32 structHash = keccak256(abi.encode(EXECUTION_TYPEHASH, callHash, nonce));
-        return keccak256(abi.encodePacked(hex"1901", domainSeparator(), structHash));
+    // Separate, one-time, validation-only roles. No execution, lien or token ownership privileges.
+    address private constant DEED_ADMIN = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
+    address private constant DEED_NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
+    address public deedAuthority;
+    address public deedSigner;
+    bool public deedSignerRevoked;
+
+    error InvalidDeedRole();
+    event DeedRoleConfigured(uint256 indexed id, address indexed authority, address indexed validationKey);
+    event DeedRoleRevoked(address indexed validationKey);
+
+    function _unmintedRight() private view returns (uint256) {
+        (uint256 chain, address collection, uint256 id) = token();
+        if (block.chainid != 1 || chain != 1 || collection != DEED_NFT || (id != 761 && id != 871)) return 0;
+        (bool ok, bytes memory reason) = collection.staticcall(abi.encodeWithSelector(0x6352211e, id));
+        if (
+            ok
+                || keccak256(reason)
+                    != keccak256(abi.encodeWithSignature("Error(string)", "ERC721: owner query for nonexistent token"))
+        ) return 0;
+        return id;
     }
 
-    /// @notice Dual ERC-1271 approval: the digest must carry a valid signature
-    ///         from both the controller and the independent co-approver
-    ///         (65-byte ECDSA signatures concatenated, controller first).
-    function isValidSignature(bytes32 digest, bytes calldata signature) external view returns (bytes4) {
-        if (signature.length != 130) return bytes4(0);
-        if (!_valid(controller, digest, signature[0:65])) return bytes4(0);
-        if (!_valid(coApprover, digest, signature[65:130])) return bytes4(0);
-        return ERC1271_MAGIC;
-    }
-
-    function _valid(address signer, bytes32 digest, bytes calldata signature) private pure returns (bool) {
-        bytes32 r;
-        bytes32 s;
-        uint8 v;
-        assembly {
-            r := calldataload(signature.offset)
-            s := calldataload(add(signature.offset, 32))
-            v := byte(0, calldataload(add(signature.offset, 64)))
+    /// Both accounts must first be registered on the same approved authority.
+    /// Select two distinct validation keys. A revoked role cannot be re-enabled.
+    function configureDeedRole(address authority, address validationKey) external {
+        if (msg.sender != DEED_ADMIN) revert NotOwner();
+        uint256 id = _unmintedRight();
+        if (
+            id == 0 || deedAuthority != address(0) || authority.code.length == 0 || validationKey == address(0)
+                || validationKey == DEED_ADMIN || validationKey.code.length != 0
+        ) revert InvalidDeedRole();
+        IBoundDeedAuthority auth = IBoundDeedAuthority(authority);
+        if (
+            auth.owner() != DEED_ADMIN || auth.boundAccount(id) != address(this) || auth.deedHash() != 0
+                || !auth.approvedImplementations(auth.implementation())
+        ) revert InvalidDeedRole();
+        address other = auth.boundAccount(id == 761 ? 871 : 761);
+        if (other.code.length == 0 || other == address(this) || IBoundDeedPeer(other).deedSigner() == validationKey) {
+            revert InvalidDeedRole();
         }
-        if (uint256(s) > SECP256K1_HALF_ORDER || (v != 27 && v != 28)) return false;
-        return ecrecover(digest, v, r, s) == signer;
+        address otherAuthority = IBoundDeedPeer(other).deedAuthority();
+        if (otherAuthority != address(0) && otherAuthority != authority) revert InvalidDeedRole();
+        deedAuthority = authority;
+        deedSigner = validationKey;
+        ++state;
+        emit DeedRoleConfigured(id, authority, validationKey);
     }
 
-    /// @notice Execute a call as the account. The controller submits the call
-    ///         with the dual signature for its digest; the nonce advances so a
-    ///         replayed signature is refused.
-    function execute(address to, uint256 value, bytes calldata data, bytes calldata approval)
-        external
-        payable
-        returns (bytes memory result)
-    {
-        if (msg.sender != controller) revert Unauthorized();
-        bytes32 callHash = keccak256(abi.encode(to, value, data, nonce));
-        bytes32 digest = executionDigest(callHash);
-        if (approval.length != 130 || !_valid(controller, digest, approval[0:65])
-            || !_valid(coApprover, digest, approval[65:130])) revert InvalidSignature();
-        nonce += 1;
-        state += 1;
-        (bool ok, bytes memory returned) = to.call{value: value}(data);
-        if (!ok) revert CallFailed(returned);
-        emit Executed(to, value, callHash, nonce);
-        return returned;
+    function revokeDeedRole() external {
+        if (msg.sender != DEED_ADMIN && msg.sender != deedSigner) revert NotOwner();
+        if (deedAuthority == address(0) || deedSignerRevoked) revert InvalidDeedRole();
+        deedSignerRevoked = true;
+        ++state;
+        emit DeedRoleRevoked(deedSigner);
     }
 
-    /// @notice Signed state change used as the account's ERC-6551 state read.
-    function bumpState() external {
-        state += 1;
-        emit StateBumped(state);
+    /// The envelope is deedId || r || s || v. Only the pinned authority can
+    /// consume it, and only for its own domain-separated approval digest.
+    function isValidSignature(bytes32 digest, bytes calldata sig) external view returns (bytes4) {
+        if (sig.length != 97) return bytes4(0);
+        if (
+            deedSignerRevoked || deedAuthority == address(0) || msg.sender != deedAuthority || deedSigner == address(0)
+                || deedSigner.code.length != 0
+        ) return bytes4(0);
+        uint256 id = _unmintedRight();
+        if (id == 0) return bytes4(0);
+        IBoundDeedAuthority auth = IBoundDeedAuthority(deedAuthority);
+        if (auth.boundAccount(id) != address(this)) return bytes4(0);
+        try auth.deedApprovalDigest(bytes32(sig[:32]), id) returns (bytes32 expected) {
+            if (expected != digest) return bytes4(0);
+        } catch {
+            return bytes4(0);
+        }
+        bytes32 s = bytes32(sig[64:96]);
+        uint8 v = uint8(sig[96]);
+        if (v < 27) v += 27;
+        if ((v != 27 && v != 28) || uint256(s) > 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0) {
+            return bytes4(0);
+        }
+        return ecrecover(digest, v, bytes32(sig[32:64]), s) == deedSigner ? MAGIC_ERC1271 : bytes4(0);
     }
 }
