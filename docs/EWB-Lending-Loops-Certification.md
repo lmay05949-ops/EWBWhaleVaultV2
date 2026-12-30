@@ -46,13 +46,20 @@ Invariants checked after every step:
   commits.
 * `worker-tests` (read-only deed readiness Worker mock tests and secret scan)
   passed on `04bd4fc` and runs on every worker change.
-* `prepare` workflow passed on `80684cf`: the deed attachment script ran on a
-  local Mainnet fork at administrator nonce 715, verified every cross-link and
-  oracle value, and wrote 18 unsigned transactions to
-  `deploy/deed-attachment-unsigned-txs.json` (recorded by the bot in `9b3e9e0`).
+* `prepare` workflow passed on `80684cf` (18 unsigned transactions) and again
+  on `fc6e089` (25 unsigned transactions, now including `EWBCreditBridge`
+  deployment and its vault/oracle/USDC/deed-authority configuration). The
+  result is committed in `deploy/deed-attachment-unsigned-txs.json` (bot
+  commit `5a880ad`). The bridge's `fundingAddress` stays unset until a lender
+  is named.
 * `deed-hashes` recorded immutable bytecode ranges with the template hashes
-  (`774237b`), so deployed runtime code can be checked against the manifest
+  (`6c1da43`), so deployed runtime code can be checked against the manifest
   despite constructor immutables.
+* `UnmintedRightsVault.t.sol` covers `calculateFaceValue` and a real
+  vault + real deed authority + bridge draw/repay/reconcile/repeat-round path;
+  `UnmintedDeed.t.sol` adds a position stress test for collateral deterioration
+  (25% and 60% drops), interest accumulation, over-indebtedness and delegation
+  withdrawal.
 
 ## Boundaries and what is not certified
 

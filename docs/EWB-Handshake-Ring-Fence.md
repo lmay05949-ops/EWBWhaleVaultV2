@@ -37,10 +37,19 @@ Rules:
 * No lock over #761/#871 exists on a live compatible vault; the prepared
   unsigned transactions deploy `EWBUnmintedRightsVault` and
   `EWBMintingRightsAuthority` and bind the deed (single-shot, HOLD).
-* `EWBCreditBridge` is undeployed. The prepared deed-attachment sequence now
-  also deploys and configures it (vault, fresh tiered oracle, USDC, deed
-  authority, 10,000 USDC per-lock cap, 730-day term) with `fundingAddress`
-  deliberately unset until a lender is named.
+* `EWBCreditBridge` is undeployed. The prepared deed-attachment sequence (25
+  unsigned transactions from Ballet nonce 715, `deploy/deed-attachment-unsigned-txs.json`)
+  also deploys and configures it: vault, fresh tiered oracle, USDC, deed
+  authority, 10,000 USDC per-lock cap and 730-day term, with `fundingAddress`
+  deliberately unset until a lender is named. Prepared bridge address:
+  `0xecfd39f61ae238d586e59f19471244877a6fdcbc`; vault
+  `0x1ed12d13ae2d710c1621877fd7bc98ce6447670b`, authority
+  `0x048A9D59886F5A24532Fd72a7ED5E1f61deF6323`, oracle
+  `0xcDB004aE6B70CD45bbb646750502EF659aA79c7f`, implementation
+  `0x12ef80959BcA4E9144f4cb8d526ccf3FdcbB21bB`, accounts
+  `0xAf53bDb68E1eaAC0858a20D72a6Fbc24567dd508` and
+  `0xbEbc6932D056630A9e344D572A20eb5ffC256Deb`. Re-read the nonce and
+  bytecode before signing.
 * No funded collateral provider is confirmed. Ballet holds 0 WETH and 0 USDC
   allowance to the new bridge; the Escrow holds 0 USDC and cannot `approve`.
 * The older Aave USDC delegation (10,000 USDC) is a borrowing permission on
@@ -62,3 +71,23 @@ Rules:
   Worker does the same.
 * Worker calldata for `boundAccountApproved` duplicated the `0x` prefix, which
   made the independent approval read unavailable; fixed.
+
+## Pre-drawdown verification checklist
+
+| Verification | Status before any signing |
+| --- | --- |
+| ERC-6551 implementation | Not deployed. Compiled runtime verified by tests and recorded manifest hash `0d477c83…0544`; creation transaction is in the unsigned JSON |
+| Deed accounts #761 and #871 | Proxies exist on Mainnet (173 bytes) but point at a codeless implementation. Binding passes on the local fork (prepare workflow) and is pending Ballet's signatures |
+| Dual handshake | Both approvals pass on the local fork (prepare workflow); no live accounts yet |
+| WhaleVault V1 `0x7048…7529` | Cannot tier or lock 761/871 (`tiersLocked` true). The fresh `EWBUnmintedRightsVault` is the compatible vault; V1 is left untouched |
+| Oracle | Oracle V1 is stale (4.29 ETH). The prepared `EWBFloorOracleFresh` switches on tier 0 = 315 ETH and tier 1 = 22 ETH; not deployed yet |
+| Collateral provider | Not identified and not funded |
+| Aave collateral | 0 for Ballet, #761 and #871 |
+| WETH delegation | 0 to the intended delegatee (the 10,000 USDC delegation belongs to the old deployed route) |
+| Health factor after borrowing | Not live; unit/mock paths only; no drawdown authorised |
+| Settlement | Ballet only in the prepared configuration and transaction sequence |
+| Repayment and deed release | Fail-closed debt checks and round reconciliation are covered by green Foundry tests; not exercised with live funds |
+| Mainnet fork tests | Local-fork `prepare` workflow passed at nonce 715; authenticated `fork-preflight` is still blocked on unset repository variables and the funded-fork job on the RPC secret |
+
+Financial HOLD remains active until every line is independently verified live.
+
