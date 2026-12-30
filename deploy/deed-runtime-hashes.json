@@ -10,28 +10,159 @@
       "creationBytes": 6176,
       "creationSha256": "c4088e7e962f2cb25291994fadb298d2f39acb698995d311686267938cab5ded",
       "runtimeBytes": 6144,
-      "runtimeSha256": "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544"
+      "runtimeSha256": "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544",
+      "immutableReferences": []
     },
     "EWBMintingRightsAuthority": {
       "source": "EWBMintingRightsAuthority.sol",
       "creationBytes": 16213,
       "creationSha256": "15596d6ddda7209d1996c739c0570d6b3a61b059da0879e8f186780a0cbd46d5",
       "runtimeBytes": 15702,
-      "runtimeSha256": "3586d02c152b0650e4524d77e6462670a44ce57e7fba5861aa40732a56539eea"
+      "runtimeSha256": "3586d02c152b0650e4524d77e6462670a44ce57e7fba5861aa40732a56539eea",
+      "immutableReferences": [
+        [
+          1255,
+          32
+        ],
+        [
+          1536,
+          32
+        ],
+        [
+          2087,
+          32
+        ],
+        [
+          2132,
+          32
+        ],
+        [
+          4387,
+          32
+        ],
+        [
+          5175,
+          32
+        ],
+        [
+          5225,
+          32
+        ],
+        [
+          5383,
+          32
+        ],
+        [
+          5822,
+          32
+        ],
+        [
+          6421,
+          32
+        ],
+        [
+          7233,
+          32
+        ],
+        [
+          7691,
+          32
+        ],
+        [
+          8833,
+          32
+        ],
+        [
+          9045,
+          32
+        ],
+        [
+          10021,
+          32
+        ],
+        [
+          10085,
+          32
+        ],
+        [
+          10546,
+          32
+        ],
+        [
+          11080,
+          32
+        ],
+        [
+          11137,
+          32
+        ],
+        [
+          11197,
+          32
+        ],
+        [
+          12061,
+          32
+        ],
+        [
+          12129,
+          32
+        ],
+        [
+          12186,
+          32
+        ],
+        [
+          13038,
+          32
+        ],
+        [
+          13236,
+          32
+        ]
+      ]
     },
     "EWBUnmintedRightsVault": {
       "source": "EWBUnmintedRightsVault.sol",
       "creationBytes": 4930,
       "creationSha256": "349188a719d2f62de3dbb4d79fd620f85f7b6855d139aec5562d8eb4298f17b6",
       "runtimeBytes": 4724,
-      "runtimeSha256": "ddcbe3cabcb0cca7d0a510f8a311e96115bf6126fe205f71b0754dd1f8dd626b"
+      "runtimeSha256": "ddcbe3cabcb0cca7d0a510f8a311e96115bf6126fe205f71b0754dd1f8dd626b",
+      "immutableReferences": [
+        [
+          560,
+          32
+        ],
+        [
+          1787,
+          32
+        ]
+      ]
     },
     "EWBTwoRightDeedBinding": {
       "source": "EWBTwoRightDeedBinding.sol",
       "creationBytes": 6394,
       "creationSha256": "c9697fe30c5a12968858d0075ccd94cfd21f1ff59dd73b9ceb4edd940a23861a",
       "runtimeBytes": 5133,
-      "runtimeSha256": "1eb7973961d17ef057ee36d21f74543c35c12c4e7550baa2328be782731d4c95"
+      "runtimeSha256": "1eb7973961d17ef057ee36d21f74543c35c12c4e7550baa2328be782731d4c95",
+      "immutableReferences": [
+        [
+          684,
+          32
+        ],
+        [
+          788,
+          32
+        ],
+        [
+          1286,
+          32
+        ],
+        [
+          1350,
+          32
+        ]
+      ]
     }
   }
 }
