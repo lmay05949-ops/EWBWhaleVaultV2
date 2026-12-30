@@ -9,14 +9,10 @@ interface VmFork {
     function deal(address who, uint256 balance) external;
     function expectRevert(bytes4 selector) external;
     function expectPartialRevert(bytes4 selector) external;
-    function envOr(string calldata name, string calldata defaultValue)
-        external
-        returns (string memory);
+    function envOr(string calldata name, string calldata defaultValue) external returns (string memory);
     function envOr(string calldata name, uint256 defaultValue) external returns (uint256);
     function createSelectFork(string calldata urlOrAlias) external returns (uint256);
-    function createSelectFork(string calldata urlOrAlias, uint256 blockNumber)
-        external
-        returns (uint256);
+    function createSelectFork(string calldata urlOrAlias, uint256 blockNumber) external returns (uint256);
     function getBlockNumber() external returns (uint256);
 }
 
@@ -45,17 +41,13 @@ interface IERC20Like6551 {
 }
 
 interface IAavePool6551 {
-    function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode)
-        external;
+    function supply(address asset, uint256 amount, address onBehalfOf, uint16 referralCode) external;
 }
 
 interface IDebtToken6551 {
     function approveDelegation(address delegatee, uint256 amount) external;
     function balanceOf(address account) external view returns (uint256);
-    function borrowAllowance(address fromUser, address toUser)
-        external
-        view
-        returns (uint256);
+    function borrowAllowance(address fromUser, address toUser) external view returns (uint256);
 }
 
 // Read-only Mainnet-fork proof of the full funnel:
@@ -82,14 +74,9 @@ contract EWBDrawdownDelegateeForkTest {
         else vm.createSelectFork(rpc);
     }
 
-    function _setupAccountWithWeth(uint256 ethAmount)
-        private
-        returns (address account, address holder)
-    {
+    function _setupAccountWithWeth(uint256 ethAmount) private returns (address account, address holder) {
         EWBTokenBoundAccount implementation = new EWBTokenBoundAccount();
-        account = IRegistry6551(REGISTRY).createAccount(
-            address(implementation), bytes32(0), 1, NFT, TOKEN_ID
-        );
+        account = IRegistry6551(REGISTRY).createAccount(address(implementation), bytes32(0), 1, NFT, TOKEN_ID);
         holder = IERC721Owner6551(NFT).ownerOf(TOKEN_ID);
         require(holder != address(0), "token 636 has no holder on the fork");
         require(account.code.length != 0, "account has no code on the fork");
@@ -97,45 +84,24 @@ contract EWBDrawdownDelegateeForkTest {
         vm.deal(account, ethAmount + 1 ether);
 
         vm.prank(holder);
-        EWBTokenBoundAccount(payable(account)).execute(
-            WETH,
-            ethAmount,
-            abi.encodeWithSelector(IWeth6551.deposit.selector),
-            0
-        );
+        EWBTokenBoundAccount(payable(account))
+            .execute(WETH, ethAmount, abi.encodeWithSelector(IWeth6551.deposit.selector), 0);
         vm.prank(holder);
-        EWBTokenBoundAccount(payable(account)).execute(
-            WETH,
-            0,
-            abi.encodeWithSelector(IERC20Like6551.approve.selector, POOL, ethAmount),
-            0
-        );
+        EWBTokenBoundAccount(payable(account))
+            .execute(WETH, 0, abi.encodeWithSelector(IERC20Like6551.approve.selector, POOL, ethAmount), 0);
         vm.prank(holder);
-        EWBTokenBoundAccount(payable(account)).execute(
-            POOL,
-            0,
-            abi.encodeWithSelector(
-                IAavePool6551.supply.selector, WETH, ethAmount, account, uint16(0)
-            ),
-            0
-        );
+        EWBTokenBoundAccount(payable(account))
+            .execute(
+                POOL, 0, abi.encodeWithSelector(IAavePool6551.supply.selector, WETH, ethAmount, account, uint16(0)), 0
+            );
     }
 
-    function _approveDelegation(
-        address account,
-        address holder,
-        address delegatee,
-        uint256 amount
-    ) private {
+    function _approveDelegation(address account, address holder, address delegatee, uint256 amount) private {
         vm.prank(holder);
-        EWBTokenBoundAccount(payable(account)).execute(
-            USDC_DEBT,
-            0,
-            abi.encodeWithSelector(
-                IDebtToken6551.approveDelegation.selector, delegatee, amount
-            ),
-            0
-        );
+        EWBTokenBoundAccount(payable(account))
+            .execute(
+                USDC_DEBT, 0, abi.encodeWithSelector(IDebtToken6551.approveDelegation.selector, delegatee, amount), 0
+            );
     }
 
     function testForkDelegateeBorrowAndRepay() public {
@@ -147,38 +113,24 @@ contract EWBDrawdownDelegateeForkTest {
         _approveDelegation(account, holder, address(delegatee), 5_000e6);
 
         require(IDebtToken6551(USDC_DEBT).balanceOf(account) == 0, "debt before is not zero");
-        uint256 allowanceBefore =
-            IDebtToken6551(USDC_DEBT).borrowAllowance(account, address(delegatee));
+        uint256 allowanceBefore = IDebtToken6551(USDC_DEBT).borrowAllowance(account, address(delegatee));
         require(allowanceBefore >= 100e6, "delegation not recorded");
         delegatee.borrowFor(account, 100e6);
-        uint256 allowanceAfter =
-            IDebtToken6551(USDC_DEBT).borrowAllowance(account, address(delegatee));
+        uint256 allowanceAfter = IDebtToken6551(USDC_DEBT).borrowAllowance(account, address(delegatee));
         require(allowanceAfter < allowanceBefore, "delegation allowance not consumed");
         require(allowanceAfter + 100e6 + 2 >= allowanceBefore, "delegation consumed too much");
 
-        require(
-            IERC20Like6551(USDC).balanceOf(address(delegatee)) == 100e6,
-            "delegatee did not receive the USDC"
-        );
+        require(IERC20Like6551(USDC).balanceOf(address(delegatee)) == 100e6, "delegatee did not receive the USDC");
         uint256 debtAfterBorrow = IDebtToken6551(USDC_DEBT).balanceOf(account);
-        require(
-            debtAfterBorrow > 0 && debtAfterBorrow <= 100e6 + 2,
-            "debt was not booked on the delegator"
-        );
+        require(debtAfterBorrow > 0 && debtAfterBorrow <= 100e6 + 2, "debt was not booked on the delegator");
         require(delegatee.outstanding(account) == 100e6, "outstanding not tracked");
 
         delegatee.repayFor(account, 100e6);
 
         // Aave leaves a few wei of rounding dust after an exact repayment.
-        require(
-            IDebtToken6551(USDC_DEBT).balanceOf(account) <= 10,
-            "delegator debt was not repaid"
-        );
+        require(IDebtToken6551(USDC_DEBT).balanceOf(account) <= 10, "delegator debt was not repaid");
         require(delegatee.outstanding(account) == 0, "outstanding not cleared");
-        require(
-            IERC20Like6551(USDC).balanceOf(address(delegatee)) <= 1,
-            "delegatee USDC not spent on repayment"
-        );
+        require(IERC20Like6551(USDC).balanceOf(address(delegatee)) <= 1, "delegatee USDC not spent on repayment");
     }
 
     function testForkDelegateeBorrowRevertsWithoutAllowance() public {
@@ -348,10 +300,7 @@ contract EWBDrawdownDelegateeForkTest {
     function testCapCeilingIsTwentyThousandAndOwnerCannotRaiseIt() public {
         EWBDrawdownDelegatee delegatee = new EWBDrawdownDelegatee(address(this), RECIPIENT);
         require(delegatee.borrowCap() == 20_000e6, "default cap is not 20,000 USDC");
-        require(
-            delegatee.MAX_AGGREGATE_OUTSTANDING_USDC() == 20_000e6,
-            "aggregate ceiling is not 20,000 USDC"
-        );
+        require(delegatee.MAX_AGGREGATE_OUTSTANDING_USDC() == 20_000e6, "aggregate ceiling is not 20,000 USDC");
 
         delegatee.setBorrowCap(20_000e6);
         require(delegatee.borrowCap() == 20_000e6, "ceiling not settable");
@@ -407,7 +356,7 @@ contract EWBDrawdownDelegateeForkTest {
         delegatee.setBorrowCap(20_000e6);
         _approveDelegation(account, holder, address(delegatee), type(uint256).max);
 
-        (, , uint256 availableBorrowsBase, , ,) = delegatee.position(account);
+        (,, uint256 availableBorrowsBase,,,) = delegatee.position(account);
         uint256 maxUsdc = availableBorrowsBase / 1e2;
         require(maxUsdc > 0, "no available borrows on the fork");
         uint256 amount = (maxUsdc * 80) / 100;
