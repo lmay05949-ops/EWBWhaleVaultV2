@@ -57,11 +57,15 @@ def first(*names):
 
 alchemy_key = first("ALCHEMY_API_KEY", "ALCHEMY_KEY", "ALCHEMY_MAINNET_API_KEY")
 if alchemy_key:
+    print("secret present: ALCHEMY_API_KEY")
     add("secret:ALCHEMY_API_KEY", "https://eth-mainnet.g.alchemy.com/v2/" + alchemy_key)
 for name in ("MAINNET_FORK_RPC", "ALCHEMY_MAINNET_RPC_URL", "MAINNET_RPC_URL",
              "ETH_RPC_URL", "FORK_RPC_URL", "ARCHIVE_RPC_URL", "ALCHEMY_RPC_URL",
              "RPC_URL", "RPC"):
-    add("secret:" + name, os.environ.get(name, ""))
+    value = (os.environ.get(name) or "").strip()
+    if value:
+        print("secret present: " + name)
+    add("secret:" + name, value)
 # Public fallbacks, most reliable recent-state node first. PublicNode needs a
 # token for archive reads (fine for auto mode); the archive candidates are
 # probed before the rate-limited drpc, which stays last.
@@ -97,6 +101,8 @@ def probe(url):
         raise ValueError("not https")
     if rpc(url, "eth_chainId", []) != "0x1":
         raise ValueError("not mainnet")
+    if rpc(url, "eth_chainId", []) != "0x1":
+        raise ValueError("unstable endpoint")
     if pinned_block:
         number = int(pinned_block)
     else:

@@ -240,17 +240,19 @@ jobs:
           test "$(printf '%s' "${CONFIGURED_FORK_HASH:-$FORK_BLOCK_HASH}" | tr 'A-F' 'a-f')" = "$FORK_BLOCK_HASH"
           # Independently retrieved from Ethereum Blockscout block 26727996.
           python3 - <<'PY'
-          import json, os, urllib.request
+          import json, os, time, urllib.request
           def rpc(method, params):
-              req = urllib.request.Request(os.environ["MAINNET_FORK_RPC"], data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(), headers={"Content-Type":"application/json"})
-              try:
-                  with urllib.request.urlopen(req, timeout=30) as response:
-                      obj = json.load(response)
-                  if obj.get("error") or obj.get("result") is None:
-                      raise ValueError()
-                  return obj["result"]
-              except Exception:
-                  raise SystemExit("FAIL_CLOSED: RPC request failed: " + method)
+              for attempt in range(4):
+                  req = urllib.request.Request(os.environ["MAINNET_FORK_RPC"], data=json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode(), headers={"Content-Type":"application/json"})
+                  try:
+                      with urllib.request.urlopen(req, timeout=30) as response:
+                          obj = json.load(response)
+                      if obj.get("error") or obj.get("result") is None:
+                          raise ValueError()
+                      return obj["result"]
+                  except Exception:
+                      time.sleep(2 * (attempt + 1))
+              raise SystemExit("FAIL_CLOSED: RPC request failed: " + method)
           if rpc("eth_chainId", []) != "0x1":
               raise SystemExit("FAIL_CLOSED: not Ethereum Mainnet")
           number = int(os.environ["FORK_BLOCK_NUMBER"])

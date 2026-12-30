@@ -2,20 +2,21 @@
 pragma solidity ^0.8.19;
 
 /// @title EWBAaveDrawdownBridge
-/// @notice The missing Aave delegatee leg for the EWB -> Aave financing bridge:
-///         the configured collateral provider is the debtor (`onBehalfOf`) and
-///         has delegated USDC borrowing to this contract; this contract borrows
-///         from Aave V3 Pool and settles the borrowed USDC to Ballet in one
-///         atomic transaction, checking the balance deltas and the health
-///         factor before and after the borrow.
+/// @notice Deed-backed Aave WETH borrowing facility with settlement directly to
+///         Ballet. The configured collateral provider is the Aave debtor
+///         (`onBehalfOf`) and has delegated WETH borrowing to this contract;
+///         this contract borrows WETH against that delegation and settles the
+///         WETH (or the unwrapped ETH) to Ballet in one atomic transaction.
 ///
-/// @dev Source only: not deployed and nothing signed here. It is the deployed
-///      shape the audit found missing, because the deployed DeltaNeutralVault
-///      0x6EF4... cannot borrow USDC (no USDC address in its bytecode) and the
-///      prototypes EWBDrawdownVault / EWBCollectiveCreditWrapper have no
-///      Mainnet address. Terms follow the agreed configuration: beneficiary
-///      Ballet, minimum health factor 2.0, initial draw limit 10,000 USDC,
-///      lifetime cap 500,000 USDC, term 730 days.
+/// @dev Source only: not deployed and nothing signed here. Proposed terms:
+///      deed valued at 315 ETH (EWB NFT #5919, ERC-6551 bound account),
+///      proposed drawdown 20 WETH (6.35% of the deed valuation), term 730
+///      days, target health factor >= 2.0, settlement Ballet. The deed's
+///      valuation is a recorded term, never collateral Aave accepts; Aave
+///      lends only against the provider's deposited collateral and its own
+///      WETH credit delegation. WETH needs its own delegation on the Aave
+///      WETH variable debt token 0xea51...EFFe; the USDC delegation does not
+///      authorise WETH borrowing.
 interface IDrawdownBridgePool {
     function borrow(address asset, uint256 amount, uint256 interestRateMode, uint16 referralCode, address onBehalfOf)
         external;
@@ -43,39 +44,67 @@ interface IDrawdownBridgeToken {
     function transfer(address to, uint256 amount) external returns (bool);
 }
 
+interface IDrawdownBridgeWeth is IDrawdownBridgeToken {
+    function withdraw(uint256 amount) external;
+}
+
 interface IDrawdownBridgeDebt {
     function borrowAllowance(address fromUser, address toUser) external view returns (uint256);
     function balanceOf(address account) external view returns (uint256);
 }
 
+interface IDrawdownBridgeOracle {
+    function getAssetPrice(address asset) external view returns (uint256);
+}
+
+interface IDrawdownBridgeNft {
+    function ownerOf(uint256 tokenId) external view returns (address);
+}
+
+interface IDrawdownBridgeRegistry {
+    function account(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
+        external
+        view
+        returns (address);
+}
+
 contract EWBAaveDrawdownBridge {
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
-    address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
-    address public constant USDC_DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
+    address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
+    address public constant WETH_DEBT = 0xea51d7853eEFb32B6ee06b1C12E6dCCA88Be0FFe;
+    address public constant AWETH = 0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8;
+    address public constant AAVE_ORACLE = 0x54586bE62E3c3580375aE3723C145253060Ca0C2;
     address public constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
+    address public constant EWB_NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
+    address public constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
+    bytes32 private constant ZERO_SALT = bytes32(0);
 
+    uint256 public constant DEED_TOKEN_ID = 5919;
+    uint256 public constant DEED_VALUE_ETH = 315 ether;
     uint256 public constant MIN_HEALTH_FACTOR = 2e18;
-    uint256 public constant INITIAL_DRAW_LIMIT_USDC = 10_000e6;
-    uint256 public constant LIFETIME_CAP_USDC = 500_000e6;
+    uint256 public constant INITIAL_DRAW_LIMIT_WETH = 20 ether;
+    uint256 public constant LIFETIME_CAP_WETH = DEED_VALUE_ETH;
     uint256 public constant TERM = 730 days;
 
     address public immutable owner;
     address public immutable provider;
+    address public immutable implementation;
     uint256 public immutable expiresAt;
 
-    uint256 public drawLimit = INITIAL_DRAW_LIMIT_USDC;
-    uint256 public drawn;
+    uint256 public drawLimit = INITIAL_DRAW_LIMIT_WETH;
+    uint256 public drawnWeth;
 
     uint256 private _status = 1;
 
-    event Drawn(
+    event WethDrawn(
         address indexed provider,
-        uint256 amountUSDC,
+        uint256 amountWeth,
         uint256 totalDrawn,
         uint256 healthFactorBefore,
         uint256 healthFactorAfter
     );
-    event Repaid(address indexed provider, uint256 amountUSDC, uint256 usdcRepaid);
+    event EthSettled(address indexed to, uint256 amountEth);
+    event Repaid(address indexed provider, uint256 amountWeth, uint256 wethRepaid);
     event DrawLimitSet(uint256 previousLimit, uint256 newLimit);
 
     error NotOwner();
@@ -90,9 +119,10 @@ contract EWBAaveDrawdownBridge {
     error BorrowDeltaMismatch(uint256 received, uint256 expected);
     error SettlementDeltaMismatch(uint256 received, uint256 expected);
     error NothingOwed();
-    error InsufficientUSDC(uint256 balance, uint256 required);
+    error InsufficientWeth(uint256 balance, uint256 required);
     error ApproveFailed();
     error TransferFailed();
+    error EthTransferFailed();
     error Reentrant();
 
     modifier onlyOwner() {
@@ -107,68 +137,141 @@ contract EWBAaveDrawdownBridge {
         _status = 1;
     }
 
-    constructor(address provider_) {
-        if (provider_ == address(0)) revert ZeroAddress();
+    constructor(address provider_, address implementation_) {
+        if (provider_ == address(0) || implementation_ == address(0)) revert ZeroAddress();
         owner = BALLET;
         provider = provider_;
+        implementation = implementation_;
         expiresAt = block.timestamp + TERM;
     }
 
-    /// @notice Lower or raise the draw limit; it can never pass the lifetime cap.
+    /// @notice Lower or raise the WETH draw limit; it can never pass the deed value.
     function setDrawLimit(uint256 newLimit) external onlyOwner {
         if (newLimit == 0) revert ZeroAmount();
-        if (newLimit > LIFETIME_CAP_USDC) revert LimitAboveCeiling(newLimit, LIFETIME_CAP_USDC);
+        if (newLimit > LIFETIME_CAP_WETH) revert LimitAboveCeiling(newLimit, LIFETIME_CAP_WETH);
         emit DrawLimitSet(drawLimit, newLimit);
         drawLimit = newLimit;
     }
 
-    /// @notice Borrow USDC against the provider's Aave collateral through its
-    ///         delegation and pay the borrowed USDC to Ballet atomically.
-    function draw(uint256 amountUSDC) external onlyOwner nonReentrant {
-        if (block.timestamp >= expiresAt) revert Expired();
-        if (amountUSDC == 0) revert ZeroAmount();
-        if (drawn + amountUSDC > drawLimit) revert DrawLimitExceeded(drawn + amountUSDC, drawLimit);
+    /// @notice Borrow WETH against the provider's Aave collateral through its
+    ///         WETH delegation and deliver the WETH to Ballet atomically.
+    function drawWETH(uint256 amountWad) external onlyOwner nonReentrant {
+        _draw(amountWad, false);
+    }
 
-        uint256 allowance = IDrawdownBridgeDebt(USDC_DEBT).borrowAllowance(provider, address(this));
-        if (allowance < amountUSDC) revert DelegationMissing(provider, allowance, amountUSDC);
+    /// @notice Same draw, unwinding the borrowed WETH into ETH for Ballet.
+    function drawETH(uint256 amountWad) external onlyOwner nonReentrant {
+        _draw(amountWad, true);
+    }
+
+    function _draw(uint256 amountWad, bool asEth) private {
+        if (block.timestamp >= expiresAt) revert Expired();
+        if (amountWad == 0) revert ZeroAmount();
+        if (drawnWeth + amountWad > drawLimit) revert DrawLimitExceeded(drawnWeth + amountWad, drawLimit);
+
+        uint256 delegation = IDrawdownBridgeDebt(WETH_DEBT).borrowAllowance(provider, address(this));
+        if (delegation < amountWad) revert DelegationMissing(provider, delegation, amountWad);
 
         (uint256 collateralBase,,,,, uint256 healthBefore) = IDrawdownBridgePool(POOL).getUserAccountData(provider);
         if (collateralBase == 0) revert NoCollateral();
         if (healthBefore < MIN_HEALTH_FACTOR) revert HealthFactorTooLow(healthBefore);
 
-        uint256 balanceBefore = IDrawdownBridgeToken(USDC).balanceOf(address(this));
-        IDrawdownBridgePool(POOL).borrow(USDC, amountUSDC, 2, 0, provider);
-        uint256 received = IDrawdownBridgeToken(USDC).balanceOf(address(this)) - balanceBefore;
-        if (received != amountUSDC) revert BorrowDeltaMismatch(received, amountUSDC);
+        uint256 wethBefore = IDrawdownBridgeToken(WETH).balanceOf(address(this));
+        IDrawdownBridgePool(POOL).borrow(WETH, amountWad, 2, 0, provider);
+        uint256 received = IDrawdownBridgeToken(WETH).balanceOf(address(this)) - wethBefore;
+        if (received != amountWad) revert BorrowDeltaMismatch(received, amountWad);
 
         (,,,,, uint256 healthAfter) = IDrawdownBridgePool(POOL).getUserAccountData(provider);
         if (healthAfter < MIN_HEALTH_FACTOR) revert HealthFactorTooLow(healthAfter);
 
-        drawn += amountUSDC;
+        drawnWeth += amountWad;
 
-        uint256 balletBefore = IDrawdownBridgeToken(USDC).balanceOf(BALLET);
-        if (!IDrawdownBridgeToken(USDC).transfer(BALLET, amountUSDC)) revert TransferFailed();
-        uint256 settled = IDrawdownBridgeToken(USDC).balanceOf(BALLET) - balletBefore;
-        if (settled != amountUSDC) revert SettlementDeltaMismatch(settled, amountUSDC);
+        if (asEth) {
+            IDrawdownBridgeWeth(WETH).withdraw(amountWad);
+            uint256 balletBefore = BALLET.balance;
+            (bool ok,) = payable(BALLET).call{value: amountWad}("");
+            if (!ok) revert EthTransferFailed();
+            uint256 settled = BALLET.balance - balletBefore;
+            if (settled != amountWad) revert SettlementDeltaMismatch(settled, amountWad);
+            emit EthSettled(BALLET, amountWad);
+        } else {
+            uint256 balletBefore = IDrawdownBridgeToken(WETH).balanceOf(BALLET);
+            if (!IDrawdownBridgeToken(WETH).transfer(BALLET, amountWad)) revert TransferFailed();
+            uint256 settled = IDrawdownBridgeToken(WETH).balanceOf(BALLET) - balletBefore;
+            if (settled != amountWad) revert SettlementDeltaMismatch(settled, amountWad);
+        }
 
-        emit Drawn(provider, amountUSDC, drawn, healthBefore, healthAfter);
+        emit WethDrawn(provider, amountWad, drawnWeth, healthBefore, healthAfter);
     }
 
-    /// @notice Repay the provider's USDC variable debt from this contract's
-    ///         USDC balance. The amount is capped at the debt Aave reports.
-    function repay(uint256 amountUSDC) external onlyOwner nonReentrant {
-        if (amountUSDC == 0) revert ZeroAmount();
+    /// @notice Repay the provider's WETH variable debt from this contract's
+    ///         WETH balance. The amount is capped at the debt Aave reports.
+    function repayWETH(uint256 amountWad) external onlyOwner nonReentrant {
+        if (amountWad == 0) revert ZeroAmount();
 
-        uint256 debt = IDrawdownBridgeDebt(USDC_DEBT).balanceOf(provider);
+        uint256 debt = IDrawdownBridgeDebt(WETH_DEBT).balanceOf(provider);
         if (debt == 0) revert NothingOwed();
-        if (amountUSDC > debt) amountUSDC = debt;
+        if (amountWad > debt) amountWad = debt;
 
-        uint256 balance = IDrawdownBridgeToken(USDC).balanceOf(address(this));
-        if (balance < amountUSDC) revert InsufficientUSDC(balance, amountUSDC);
-        if (!IDrawdownBridgeToken(USDC).approve(POOL, amountUSDC)) revert ApproveFailed();
+        uint256 balance = IDrawdownBridgeToken(WETH).balanceOf(address(this));
+        if (balance < amountWad) revert InsufficientWeth(balance, amountWad);
+        if (!IDrawdownBridgeToken(WETH).approve(POOL, amountWad)) revert ApproveFailed();
 
-        uint256 repaid = IDrawdownBridgePool(POOL).repay(USDC, amountUSDC, 2, provider);
-        emit Repaid(provider, amountUSDC, repaid);
+        uint256 repaid = IDrawdownBridgePool(POOL).repay(WETH, amountWad, 2, provider);
+        emit Repaid(provider, amountWad, repaid);
+    }
+
+    /// @notice The ERC-6551 deed: NFT owner, recorded valuation, derived bound
+    ///         account and whether that account is deployed, with the facility
+    ///         limit, drawn WETH and expiry.
+    function deedStatus()
+        external
+        view
+        returns (
+            address deedOwner,
+            uint256 tokenId,
+            uint256 deedValueEth,
+            address boundAccount,
+            bool accountDeployed,
+            uint256 drawLimitWeth,
+            uint256 drawn,
+            uint256 expiry
+        )
+    {
+        tokenId = DEED_TOKEN_ID;
+        deedValueEth = DEED_VALUE_ETH;
+        try IDrawdownBridgeNft(EWB_NFT).ownerOf(DEED_TOKEN_ID) returns (address who) {
+            deedOwner = who;
+        } catch {}
+        IDrawdownBridgeRegistry registry = IDrawdownBridgeRegistry(REGISTRY);
+        try registry.account(implementation, ZERO_SALT, 1, EWB_NFT, DEED_TOKEN_ID) returns (address derived) {
+            boundAccount = derived;
+            accountDeployed = derived.code.length != 0;
+        } catch {}
+        drawLimitWeth = drawLimit;
+        drawn = drawnWeth;
+        expiry = expiresAt;
+    }
+
+    /// @notice WETH that can be drawn now: the smallest of the remaining draw
+    ///         limit, the provider's WETH delegation, Aave's borrow capacity in
+    ///         WETH and the WETH reserve liquidity. Zero when collateral is
+    ///         absent or the health factor is below the 2.0 floor.
+    function availableCredit() external view returns (uint256) {
+        if (block.timestamp >= expiresAt) return 0;
+        (uint256 collateralBase,, uint256 availableBorrowsBase,,, uint256 healthFactor) =
+            IDrawdownBridgePool(POOL).getUserAccountData(provider);
+        if (collateralBase == 0 || healthFactor < MIN_HEALTH_FACTOR) return 0;
+        uint256 price = IDrawdownBridgeOracle(AAVE_ORACLE).getAssetPrice(WETH);
+        if (price == 0) return 0;
+        uint256 capacity = (availableBorrowsBase * 1e18) / price;
+        uint256 delegation = IDrawdownBridgeDebt(WETH_DEBT).borrowAllowance(provider, address(this));
+        uint256 remainingCap = drawLimit > drawnWeth ? drawLimit - drawnWeth : 0;
+        uint256 liquidity = IDrawdownBridgeToken(WETH).balanceOf(AWETH);
+        uint256 credit = capacity < delegation ? capacity : delegation;
+        if (remainingCap < credit) credit = remainingCap;
+        if (liquidity < credit) credit = liquidity;
+        return credit;
     }
 
     /// @notice The provider's live Aave position.
@@ -187,13 +290,15 @@ contract EWBAaveDrawdownBridge {
         return IDrawdownBridgePool(POOL).getUserAccountData(user);
     }
 
-    /// @notice The provider's live USDC variable debt.
+    /// @notice The provider's live WETH variable debt.
     function debt() external view returns (uint256) {
-        return IDrawdownBridgeDebt(USDC_DEBT).balanceOf(provider);
+        return IDrawdownBridgeDebt(WETH_DEBT).balanceOf(provider);
     }
 
-    /// @notice The delegation this contract can still consume.
+    /// @notice The WETH delegation this contract can still consume.
     function allowance() external view returns (uint256) {
-        return IDrawdownBridgeDebt(USDC_DEBT).borrowAllowance(provider, address(this));
+        return IDrawdownBridgeDebt(WETH_DEBT).borrowAllowance(provider, address(this));
     }
+
+    receive() external payable {}
 }

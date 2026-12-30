@@ -23,6 +23,9 @@ interface IHandshakeOracle {
     function getFloorPriceETH() external view returns (uint256);
     function getETHUSDPrice() external view returns (uint256);
 }
+interface IHandshakeNft {
+    function ownerOf(uint256 tokenId) external view returns (address);
+}
 
 /// @notice Undeployed non-revolving Route B facility prototype. Checks a specific existing lock and
 /// accepted documentary evidence, then an eligible Aave
@@ -33,14 +36,14 @@ contract EWBDeedCreditHandshake {
     address public constant WHALE = 0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529;
     address public constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
-    address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
-    address public constant DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
+    address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
+    address public constant WETH_DEBT = 0xea51d7853eEFb32B6ee06b1C12E6dCCA88Be0FFe;
     address public constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
-    uint256 public constant RIGHT_A = 761;
-    uint256 public constant RIGHT_B = 871;
-    uint256 public constant FACE = 630 ether;
-    uint256 public constant FACILITY_CAP = 20_000e6;
-    uint256 public constant INITIAL_DRAW = 10_000e6;
+    uint256 public constant RIGHT = 5919;
+    uint256 public constant DEED_VALUE = 315 ether;
+    uint256 public constant FACE = DEED_VALUE;
+    uint256 public constant FACILITY_CAP = 20 ether;
+    uint256 public constant INITIAL_DRAW = 20 ether;
     uint256 public constant TERM = 730 days;
     uint256 public constant MIN_HF = 2e18;
 
@@ -104,19 +107,14 @@ contract EWBDeedCreditHandshake {
     function _configuration() private view {
         if (block.chainid != 1 || ORACLE.code.length == 0 || WHALE.code.length == 0 || NFT.code.length == 0 ||
             WHALE.codehash != whaleCodeHash || NFT.codehash != nftCodeHash ||
-            POOL.code.length == 0 || USDC.code.length == 0 || DEBT.code.length == 0 ||
+            POOL.code.length == 0 || WETH.code.length == 0 || WETH_DEBT.code.length == 0 ||
             IDeedWhaleVault(WHALE).owner() != BALLET || IDeedWhaleVault(WHALE).paused() ||
-            IHandshakeDebt(DEBT).POOL() != POOL ||
-            IHandshakeDebt(DEBT).UNDERLYING_ASSET_ADDRESS() != USDC) revert Configuration();
+            IHandshakeDebt(WETH_DEBT).POOL() != POOL ||
+            IHandshakeDebt(WETH_DEBT).UNDERLYING_ASSET_ADDRESS() != WETH) revert Configuration();
     }
 
-    function _right(uint256 id, uint256 idOfLock) private view {
-        (bool ok, bytes memory reason) = NFT.staticcall(abi.encodeWithSignature("ownerOf(uint256)", id));
-        if (ok || keccak256(reason) != keccak256(abi.encodeWithSignature("Error(string)",
-            "ERC721: owner query for nonexistent token"))) revert InvalidSecurity();
-        (uint8 tier, bool assigned) = IDeedWhaleVault(WHALE).tokenTiers(id);
-        if (!assigned || tier != 0 || !IDeedWhaleVault(WHALE).isMintingRightLocked(id) ||
-            IDeedWhaleVault(WHALE).tokenIdToLockId(id) != idOfLock) revert InvalidSecurity();
+    function _right() private view {
+        if (IHandshakeNft(NFT).ownerOf(RIGHT) != BALLET) revert InvalidSecurity();
     }
 
     /// @notice The draw is oracle-backed: the EWB oracle must answer a fresh floor
@@ -125,20 +123,24 @@ contract EWBDeedCreditHandshake {
     function _oracle() private view {
         uint256 floorEth = IHandshakeOracle(ORACLE).getFloorPriceETH();
         uint256 ethUsd = IHandshakeOracle(ORACLE).getETHUSDPrice();
-        if (floorEth == 0 || ethUsd == 0 || floorEth > FACE / 2) revert OracleUnavailable();
+        if (floorEth == 0 || ethUsd == 0 || floorEth > FACE) revert OracleUnavailable();
     }
 
+    /// @notice #5919 is minted and held by Ballet; the deed's 315 ETH valuation is
+    /// recorded in FACE and the agreement terms. When a non-zero lock is named,
+    /// that vault lock must be active, hold exactly #5919, carry the full 315 ETH
+    /// face and outlast the agreement. A zero lock is deed-only (no vault lock).
     function _security(uint256 idOfLock, uint256 expiry) private view {
         _configuration();
         _oracle();
-        if (idOfLock == 0 || expiry <= block.timestamp) revert InvalidSecurity();
-        _right(RIGHT_A, idOfLock);
-        _right(RIGHT_B, idOfLock);
+        if (expiry <= block.timestamp) revert InvalidSecurity();
+        _right();
+        if (idOfLock == 0) return;
         (uint256[] memory ids, uint256 face,,,uint256 lockExpiry,bool active,) =
             IDeedWhaleVault(WHALE).getLock(idOfLock);
-        if (!active || lockExpiry < expiry || face != FACE || ids.length != 2) revert InvalidSecurity();
-        if (!((ids[0] == RIGHT_A && ids[1] == RIGHT_B) ||
-              (ids[0] == RIGHT_B && ids[1] == RIGHT_A))) revert InvalidSecurity();
+        if (!active || lockExpiry < expiry || face != FACE || ids.length != 1 || ids[0] != RIGHT) {
+            revert InvalidSecurity();
+        }
     }
 
     function domainSeparator() public view returns (bytes32) {
@@ -197,7 +199,7 @@ contract EWBDeedCreditHandshake {
 
     function _credit(uint256 amount) private view returns (uint256 allowance) {
         _tranche(amount);
-        allowance = IHandshakeDebt(DEBT).borrowAllowance(provider, address(this));
+        allowance = IHandshakeDebt(WETH_DEBT).borrowAllowance(provider, address(this));
         // Ballet self-delegation is limited to the exact tranche. External providers
         // may grant up to the unused facility cap.
         if (allowance < amount || allowance > remainingFacility() ||
@@ -206,12 +208,12 @@ contract EWBDeedCreditHandshake {
             IHandshakePool(POOL).getUserAccountData(provider);
         address oracle = IDeedAddressesProvider(IDeedPool(POOL).ADDRESSES_PROVIDER()).getPriceOracle();
         if (oracle.code.length == 0) revert InsufficientCapacity();
-        uint256 price = IDeedPriceOracle(oracle).getAssetPrice(USDC);
+        uint256 price = IDeedPriceOracle(oracle).getAssetPrice(WETH);
         if (price == 0 || collateral == 0 || threshold == 0 || threshold > 10_000 || hf < MIN_HF)
             revert InsufficientCapacity();
         // No EWB LTV or price-based book coverage gate. Aave capacity and
         // the separately specified projected health factor still apply.
-        uint256 drawBase = (amount * price + 999_999) / 1e6;
+        uint256 drawBase = (amount * price + 1e18 - 1) / 1e18;
         if (available < drawBase || collateral * threshold < (debt + drawBase) * 20_000)
             revert InsufficientCapacity();
     }
@@ -280,7 +282,7 @@ contract EWBDeedCreditHandshake {
         _configuration();
         (,,availableBorrowsBase,,,healthFactor) = IHandshakePool(POOL).getUserAccountData(provider);
         return (provider, address(this), POOL, BALLET,
-            IHandshakeDebt(DEBT).borrowAllowance(provider, address(this)),
+            IHandshakeDebt(WETH_DEBT).borrowAllowance(provider, address(this)),
             availableBorrowsBase, healthFactor);
     }
 
@@ -343,20 +345,20 @@ contract EWBDeedCreditHandshake {
         drawn = true;
         cumulativeDrawn += amount;
         bytes32 accepted = acceptedCommitment;
-        uint256 beforeBalance = IHandshakeToken(USDC).balanceOf(address(this));
-        uint256 beforeBallet = IHandshakeToken(USDC).balanceOf(BALLET);
-        uint256 beforeDebt = IHandshakeDebt(DEBT).balanceOf(provider);
-        IHandshakePool(POOL).borrow(USDC, amount, 2, 0, provider);
+        uint256 beforeBalance = IHandshakeToken(WETH).balanceOf(address(this));
+        uint256 beforeBallet = IHandshakeToken(WETH).balanceOf(BALLET);
+        uint256 beforeDebt = IHandshakeDebt(WETH_DEBT).balanceOf(provider);
+        IHandshakePool(POOL).borrow(WETH, amount, 2, 0, provider);
         (,,,,,uint256 hfAfter) = IHandshakePool(POOL).getUserAccountData(provider);
         if (hfAfter < MIN_HF) revert InsufficientCapacity();
-        if (IHandshakeDebt(DEBT).borrowAllowance(provider, address(this)) != allowanceBefore - amount ||
-            IHandshakeDebt(DEBT).balanceOf(provider) <= beforeDebt ||
-            IHandshakeToken(USDC).balanceOf(address(this)) != beforeBalance + amount)
+        if (IHandshakeDebt(WETH_DEBT).borrowAllowance(provider, address(this)) != allowanceBefore - amount ||
+            IHandshakeDebt(WETH_DEBT).balanceOf(provider) <= beforeDebt ||
+            IHandshakeToken(WETH).balanceOf(address(this)) != beforeBalance + amount)
             revert InvalidSettlement();
         _security(lockId, expiresAt);
-        if (!IHandshakeToken(USDC).transfer(BALLET, amount) ||
-            IHandshakeToken(USDC).balanceOf(BALLET) != beforeBallet + amount ||
-            IHandshakeToken(USDC).balanceOf(address(this)) != beforeBalance)
+        if (!IHandshakeToken(WETH).transfer(BALLET, amount) ||
+            IHandshakeToken(WETH).balanceOf(BALLET) != beforeBallet + amount ||
+            IHandshakeToken(WETH).balanceOf(address(this)) != beforeBalance)
             revert InvalidSettlement();
         entered = false;
         emit Settled(accepted, provider, BALLET, amount);
