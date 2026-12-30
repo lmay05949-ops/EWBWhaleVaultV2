@@ -61,9 +61,12 @@ interface IEWBWhaleVaultBridgeView {
 // ── The deed authority gate ───────────────────────────────────────────────
 /// @notice The deed record the bridge requires before any USDC is released:
 ///         a bound deed (deedHash != 0), enforced at the current block, over
-///         this bridge's own vault.
+///         this bridge's own vault, and bound to the exact lock being financed
+///         (enforcedFor checks lockId is the deed's bound lock, whose rights
+///         the authority's enforced() reads as exactly #761 and #871).
 interface IDeedAuthorityGate {
     function enforced(uint256 minExpiry) external view returns (bool);
+    function enforcedFor(uint256 lockId, uint256 minExpiry) external view returns (bool);
     function vault() external view returns (address);
     function deedHash() external view returns (bytes32);
 }
@@ -247,6 +250,7 @@ contract EWBCreditBridge {
     error DeedAuthorityNotSet();
     error DeedNotEnforced();
     error DeedVaultMismatch(address deedVault);
+    error DeedLockMismatch(uint256 lockId);
     error ContractPaused();
     error DebtOutstanding();
     error Reentrant();
@@ -415,7 +419,7 @@ contract EWBCreditBridge {
         if (borrower == address(0)) revert ZeroAddress();
         if (principalUsdc == 0) revert ZeroValue();
         _requireConfigured();
-        _requireDeed();
+        _requireDeed(lockId);
 
         {
             uint256 openLoanId = lastLoanByLock[lockId];
@@ -881,8 +885,10 @@ contract EWBCreditBridge {
     }
 
     /// @dev Mandatory deed gate: no draw without a bound, currently enforced
-    ///      deed on this bridge's own vault. Fail closed on every branch.
-    function _requireDeed() private view {
+    ///      deed on this bridge's own vault that is bound to exactly this lock
+    ///      and its two rights (#761 and #871, checked by the authority's
+    ///      enforced()). Fail closed on every branch.
+    function _requireDeed(uint256 lockId) private view {
         address authority = deedAuthority;
         if (authority == address(0) || authority.code.length == 0) revert DeedAuthorityNotSet();
         IDeedAuthorityGate gate = IDeedAuthorityGate(authority);
@@ -890,6 +896,7 @@ contract EWBCreditBridge {
         if (deedVault != vault) revert DeedVaultMismatch(deedVault);
         if (gate.deedHash() == bytes32(0)) revert DeedNotEnforced();
         if (!gate.enforced(block.timestamp)) revert DeedNotEnforced();
+        if (!gate.enforcedFor(lockId, block.timestamp)) revert DeedLockMismatch(lockId);
     }
 
     function _value(uint256 lockId)

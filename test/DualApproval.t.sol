@@ -149,8 +149,14 @@ contract DualApprovalTest {
         auth.setImplementationApproval(IMPL, true);
         account(761);
         account(871);
+        address rec = handshake ? address(deal) : address(bridge);
+        // Release fails closed unless the recorder answers outstandingByLock.
+        // Neither WETH facility carries USDC principal, so it answers zero.
+        vm.mockCall(
+            rec, abi.encodeWithSignature("outstandingByLock(uint256)", uint256(7)), abi.encode(uint256(0))
+        );
         vm.prank(B);
-        auth.setRecorder(handshake ? address(deal) : address(bridge));
+        auth.setRecorder(rec);
     }
 
     function bindVault() internal {

@@ -157,6 +157,7 @@ contract EWBMintingRightsAuthority {
     error NotMatured(uint256 expiry);
     error NotBalletController();
     error UsdcOutstanding(uint256 outstandingUsdc);
+    error UsdcDebtUnreadable(uint256 lockId);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -312,16 +313,17 @@ contract EWBMintingRightsAuthority {
         uint256 debt = debtWeth();
         if (debt != 0) revert DebtOutstanding(debt);
         // The release gate covers outstanding USDC principal as well as WETH
-        // debt: a recorder that exposes outstandingByLock (EWBCreditBridge)
-        // must read zero for the bound lock.
-        if (recorder != address(0)) {
-            (bool ok, bytes memory data) =
-                recorder.staticcall(abi.encodeWithSelector(IRecorderUsdcDebt.outstandingByLock.selector, whaleLockId));
-            if (ok && data.length >= 32) {
-                uint256 usdcOutstanding = abi.decode(data, (uint256));
-                if (usdcOutstanding != 0) revert UsdcOutstanding(usdcOutstanding);
-            }
-        }
+        // debt and fails closed: a configured recorder must answer
+        // outstandingByLock(whaleLockId) with a full 32-byte word. An unset
+        // recorder, a missing getter, a revert or a short answer blocks release.
+        uint256 lockId = whaleLockId;
+        address rec = recorder;
+        if (rec == address(0) || lockId == 0) revert UsdcDebtUnreadable(lockId);
+        (bool ok, bytes memory data) =
+            rec.staticcall(abi.encodeWithSelector(IRecorderUsdcDebt.outstandingByLock.selector, lockId));
+        if (!ok || data.length < 32) revert UsdcDebtUnreadable(lockId);
+        uint256 usdcOutstanding = abi.decode(data, (uint256));
+        if (usdcOutstanding != 0) revert UsdcOutstanding(usdcOutstanding);
         if (block.timestamp < expiresAt) revert NotMatured(expiresAt);
         locked = false;
         emit Released(block.timestamp);
@@ -335,6 +337,13 @@ contract EWBMintingRightsAuthority {
             IAuthorityVault(vault).getLock(whaleLockId);
         return active && expiry >= expiresAt && face == DEED_VALUE_ETH && ids.length == 2
             && ((ids[0] == RIGHT_761 && ids[1] == RIGHT_871) || (ids[0] == RIGHT_871 && ids[1] == RIGHT_761));
+    }
+
+    /// @notice True only when the approved deed binds exactly this lock: lockId
+    ///         must be the bound whale lock, whose rights enforced() checks are
+    ///         exactly #761 and #871. Any other lock is refused.
+    function enforcedFor(uint256 lockId, uint256 minExpiry) external view returns (bool) {
+        return lockId != 0 && lockId == whaleLockId && enforced(minExpiry);
     }
 
     function deedApprovalDigest(bytes32 deedId, uint256 tokenId) public view returns (bytes32) {

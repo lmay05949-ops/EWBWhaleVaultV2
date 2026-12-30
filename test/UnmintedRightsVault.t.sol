@@ -18,6 +18,7 @@ contract UnmintedRightsVaultTest {
     address impl;
     TBA a;
     TBA b;
+    mapping(uint256 => uint256) public outstandingByLock;
 
     function deploy(string memory artifact, bytes memory args) internal returns (address deployed) {
         bytes memory code = abi.encodePacked(vm.getCode(artifact), args);

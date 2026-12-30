@@ -8,6 +8,7 @@ interface VmBridge {
     function prank(address sender) external;
     function warp(uint256 timestamp) external;
     function expectRevert(bytes4 selector) external;
+    function expectRevert(bytes calldata data) external;
     function expectPartialRevert(bytes4 selector) external;
 }
 
@@ -241,12 +242,18 @@ contract EWBCreditBridgeTest {
         bridge.finance(1, BORROWER, MAX_PRINCIPAL);
     }
 
+    function testFinanceRevertsWhenDeedLockDiffers() public {
+        deed.setWhaleLockId(2);
+        vm.expectRevert(abi.encodeWithSelector(EWBCreditBridge.DeedLockMismatch.selector, 1));
+        bridge.finance(1, BORROWER, MAX_PRINCIPAL);
+    }
+
     function testSetDeedAuthorityRefusesAnotherVault() public {
         DeedGateMock wrong = new DeedGateMock();
         wrong.setVault(address(0xDEAD));
         EWBCreditBridge fresh = new EWBCreditBridge();
         fresh.setVault(address(vault));
-        vm.expectRevert(EWBCreditBridge.DeedVaultMismatch.selector);
+        vm.expectRevert(abi.encodeWithSelector(EWBCreditBridge.DeedVaultMismatch.selector, address(0xDEAD)));
         fresh.setDeedAuthority(address(wrong));
     }
 

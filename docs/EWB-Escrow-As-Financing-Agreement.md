@@ -1,9 +1,10 @@
 # Can the existing Escrow be the financing agreement?
 
 Short answer: the Escrow can be the **settlement leg** (two-party approvals,
-conditional USDC release), but it cannot by itself be the **financing
-commitment**. Keeping it is fine; the enforceable commitment has to be created
-on the deed/bridge side and wired to the Escrow's address.
+conditional USDC release), but it is not the **financing commitment** and it is
+**not the `fundingAddress`** as currently designed. Funding and settlement are
+kept separate; the Escrow is left untouched. See
+`EWB-Funding-Settlement-Separation.md` for the current split.
 
 ## What the Escrow already covers (as described)
 
@@ -37,31 +38,26 @@ on the deed/bridge side and wired to the Escrow's address.
    and cannot stop an unlock; the authority's `locked` state and the bridge's
    `beforeUnlock` do that, and neither is wired to an escrow.
 
-## Minimal way to keep the Escrow and still have an enforceable commitment
+## Superseded: using the Escrow as the funding address
 
-Treat the Escrow as the **fundingAddress**, not as the agreement:
+The earlier suggestion to use the Escrow as `fundingAddress` is superseded:
+live reads of `0x056C4FC994aA6e60212D440bEf5c4C5AEf25630D` show no
+`approve(address,uint256)` selector (`0x095ea7b3`) in its bytecode and a zero
+USDC balance. That alone does not conclusively rule out every possible token
+authorization mechanism, but none has been established; the Escrow cannot be
+used as `fundingAddress` unchanged. A separate funded lender must hold the USDC
+and authorize the bridge.
 
-* the Escrow holds the USDC and approves `EWBCreditBridge` for the exact draw;
-  the bridge's `finance(lockId, borrower, principal)` pays the borrower from
-  `fundingAddress` and records the obligation (existing code);
-* add one gate to the bridge: `finance` requires
-  `EWBMintingRightsAuthority.enforced(block.timestamp)` and the bound deed
-  (`deedHash`) for the lock's rights — the missing enforceable link;
-* keep release conditional: the bridge already refuses `beforeUnlock` while
-  USDC is outstanding; the Escrow's release condition reads that, not a
-  separate deed settlement contract;
-* the authority's `release()` already requires expiry **and** zero WETH debt,
-  so the 730-day and repayment conditions stay where they were audited.
-
-Tradeoff: the bridge needs one new immutable (the authority address) and one
-extra external call per `finance`, and a fresh deployment/certification; the
-Escrow contract itself is not modified. Without that gate the Escrow can settle
-payments but nothing on chain ties a payment to the deed.
+The bridge gate now exists at source: `finance` requires the deed authority's
+`enforcedFor(lockId, now)` on the bridge's own vault, so the deed must be
+enforced for the exact lock (rights 761/871). The authority's `release()`
+requires expiry, zero WETH debt, and a readable `outstandingByLock(lockId)`
+(reading zero) from its configured recorder, failing closed otherwise.
 
 ## Status
 
-No fresh on-chain verification of the Escrow was possible here: no Escrow
-address appears in these repositories. The last live reads (block 26,744,031)
-still show every involved Aave account at 0 collateral / 0 debt / 0 delegation,
-`EWBCreditBridge` and `EWBMintingRightsAuthority` undeployed, and no lock over
-761/871. Financial HOLD remains active.
+Live reads (2026-12-30): the Escrow `0x056C…630D` holds 0 USDC and has no
+`approve` selector; no lender allowance to `EWBCreditBridge` has been verified;
+the bridge and authority are undeployed; every involved Aave account reads 0
+collateral / 0 debt / 0 delegation. Financial HOLD remains active; nothing is
+signed or broadcast.

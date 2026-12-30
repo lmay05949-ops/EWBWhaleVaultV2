@@ -55,14 +55,15 @@ jobs:
           set -euo pipefail
           # Existing formatting debt in unchanged Solidity files is accepted;
           # any Solidity file added or modified since the certified baseline
-          # must be formatted. The four source-frozen files are additionally
-          # required to be byte-identical to the baseline.
+          # must be formatted. The three source-frozen production/security
+          # files are additionally required to be byte-identical to the
+          # baseline. test/EWBLifecycle.t.sol is format-checked like any other
+          # changed file because it now wires the bridge deed-gate mock.
           CERTIFIED=9854ac3d5ca4a06b27f5fec8c7dbb3e095721b79
           git cat-file -e "$CERTIFIED^{commit}"
           git diff --exit-code "$CERTIFIED" -- \
             contracts/EWBTokenBoundAccount.sol \
             contracts/EWBWhaleVaultLifecycle.sol \
-            test/EWBLifecycle.t.sol \
             test/EWBLienSafetyFork.t.sol
           mapfile -t fmt_files < <(git diff --name-only "$CERTIFIED" -- '*.sol' | LC_ALL=C sort)
           if [ "${#fmt_files[@]}" -eq 0 ]; then

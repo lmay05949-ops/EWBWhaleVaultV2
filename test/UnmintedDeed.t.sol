@@ -217,6 +217,62 @@ contract UnmintedDeedTest {
         require(!authority.locked());
     }
 
+    function testReleaseFailsClosedOnRevertingRecorder() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+        vm.warp(block.timestamp + 731 days);
+        // A reverting recorder call blocks release rather than reading as zero.
+        vm.mockCallRevert(
+            address(this), abi.encodeWithSignature("outstandingByLock(uint256)", uint256(7)), bytes("")
+        );
+        vm.expectRevert(abi.encodeWithSelector(Authority.UsdcDebtUnreadable.selector, 7));
+        vm.prank(B);
+        authority.release();
+        require(authority.locked());
+    }
+
+    function testReleaseFailsClosedOnShortAnswer() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+        vm.warp(block.timestamp + 731 days);
+        // Fewer than 32 returned bytes is not a valid debt balance.
+        vm.mockCall(
+            address(this), abi.encodeWithSignature("outstandingByLock(uint256)", uint256(7)), hex"1234"
+        );
+        vm.expectRevert(abi.encodeWithSelector(Authority.UsdcDebtUnreadable.selector, 7));
+        vm.prank(B);
+        authority.release();
+        require(authority.locked());
+    }
+
+    function testEnforcedForBindsExactLockAndRights() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+        require(authority.enforcedFor(7, block.timestamp));
+        require(!authority.enforcedFor(8, block.timestamp));
+        require(!authority.enforcedFor(0, block.timestamp));
+        // A different right set on the bound lock ends both enforced() and enforcedFor().
+        uint256[] memory ids = new uint256[](2);
+        ids[0] = 761;
+        ids[1] = 636;
+        vm.mockCall(
+            V,
+            abi.encodeWithSignature("getLock(uint256)", 7),
+            abi.encode(ids, 630 ether, 0, 0, block.timestamp + 731 days, true, "mock")
+        );
+        require(!authority.enforced(block.timestamp));
+        require(!authority.enforcedFor(7, block.timestamp));
+    }
+
     function testRecordDrawCapIsTwentyWeth() public {
         roles();
         approve(761);
