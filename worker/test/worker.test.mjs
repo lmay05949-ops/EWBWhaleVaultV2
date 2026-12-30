@@ -280,17 +280,18 @@ test('verifier treats empty code as not deployed and matches explicit short runt
 });
 
 test('verifier masks immutable slots for the vault and authority runtime hashes', async () => {
-  const size = 4724;
+  const size = 5217;
   const zeroCode = '0x' + '00'.repeat(size);
   const template = await sha256HexOfCode(zeroCode);
   const bytes = new Uint8Array(size);
-  bytes.fill(0x11, 560, 592);
-  bytes.fill(0x22, 1787, 1819);
+  bytes.fill(0x11, 571, 603);
+  bytes.fill(0x22, 1838, 1870);
+  bytes.fill(0x33, 2679, 2711);
   const deployedHex = '0x' + Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
   const ok = await verifyRuntime('EWBUnmintedRightsVault', deployedHex, template.sha256, size);
   assert.equal(ok.status, 'verified');
   assert.equal(ok.match, true);
-  assert.equal(ok.immutableRanges, 2);
+  assert.equal(ok.immutableRanges, 3);
   const bad = await verifyRuntime('EWBUnmintedRightsVault', deployedHex, 'f'.repeat(64), size);
   assert.equal(bad.match, false);
   // A changed byte outside the immutable ranges must fail the match.

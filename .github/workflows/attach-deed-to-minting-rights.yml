@@ -105,7 +105,7 @@ jobs:
           test "$(query "$BRIDGE" 'maxPerLockUsdc()(uint256)')" = "10000000000"
           test "$(query "$BRIDGE" 'termSeconds()(uint256)')" = "63072000"
           same "$(query "$BRIDGE" 'fundingAddress()(address)')" "0x0000000000000000000000000000000000000000"
-          VERIFY=$(cast call --rpc-url "$LOCAL_RPC" "$BRIDGE" 'verifyLock(uint256)(uint256,uint256,uint256,256,uint256)' 1 | tr '\n' ' ')
+          VERIFY=$(cast call --rpc-url "$LOCAL_RPC" "$BRIDGE" 'verifyLock(uint256)(uint256,uint256,uint256,uint256,uint256)' 1 | tr '\n' ' ')
           test "$(echo "$VERIFY" | awk '{print $1}')" = "630000000000000000000"
           test "$(echo "$VERIFY" | awk '{print $3}')" = "315000000000000000000"
           test "$(echo "$VERIFY" | awk '{print $5}')" -ge 10000000000

@@ -107,11 +107,7 @@ contract EWBUnmintedRightsVault {
     ///         oracle's ETH/USD price. A view only: no lock is recorded and
     ///         nothing is reserved. This is the vault view EWBCreditBridge
     ///         reads on its tiered valuation path for a live lock.
-    function calculateFaceValue(uint256[] calldata tokenIds)
-        external
-        view
-        returns (uint256 faceETH, uint256 faceUSD)
-    {
+    function calculateFaceValue(uint256[] calldata tokenIds) external view returns (uint256 faceETH, uint256 faceUSD) {
         if (tokenIds.length == 0) revert NoTokens();
         for (uint256 i = 0; i < tokenIds.length; i++) {
             uint256 id = tokenIds[i];
