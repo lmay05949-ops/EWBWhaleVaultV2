@@ -431,9 +431,8 @@ contract DualApprovalTest {
 
     function testAtomicProviderDraw() public {
         activate(true);
-        Deal.Agreement memory a = Deal.Agreement(
-            DEED, DEED, DEED, 7, block.timestamp + 730 days, block.timestamp + 1 days
-        );
+        Deal.Agreement memory a =
+            Deal.Agreement(DEED, DEED, DEED, 7, block.timestamp + 730 days, block.timestamp + 1 days);
         bytes memory signatureBytes = hex"1234";
         vm.etch(L, hex"00");
         vm.mockCall(
