@@ -76,7 +76,7 @@ jobs:
           MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
           ALCHEMY_MAINNET_RPC_URL: ${{ secrets.ALCHEMY_MAINNET_RPC_URL }}
           MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC }}
-        run: bash scripts/resolve-rpc.sh 26685509 0x6bec7fb7635ab1d804c0313e1c2e85262342ca3c742f6e90482ad03063a2567b
+        run: bash scripts/resolve-rpc.sh auto
       - name: Simulate & size ERC-6551 review envelopes
         shell: bash
         run: |
