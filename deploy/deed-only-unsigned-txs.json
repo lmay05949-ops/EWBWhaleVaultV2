@@ -1,0 +1,161 @@
+{
+  "schema": "ewb-deed-only-unsigned-transactions/v1",
+  "status": "DRAFT_FOR_CERTIFICATION",
+  "financialStatus": "HOLD",
+  "signingEnabled": false,
+  "broadcastEnabled": false,
+  "authorizedBorrowingWeth": "0",
+  "chainId": 1,
+  "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "nonceAtPreparation": 714,
+  "nonceBlockRead": "read at latest block from PublicNode, 2026-12-30",
+  "warning": "CREATE addresses are predicted from Ballet nonce 714. Re-read the pending nonce at signing: a changed nonce changes every predicted address and every calldata that embeds one. Nothing here is signed or broadcast.",
+  "deedId": "0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af",
+  "deedIdDerivation": "keccak256(abi.encode(keccak256('EWB_MINTING_RIGHTS_DEED_V1'), chainId=1, controller=0xc82A...46cf, collection=0x0c06...e3A4, rightA=761, rightB=871, facePerRight=315e18, faceCombined=630e18, termSeconds=63072000, facilityCapWeth=20e18))",
+  "predicted": {
+    "implementation": "0x699447D81919e2644a98BAeeFF28E8f4C71B38df",
+    "vault": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+    "authority": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+    "account761": "0x9b33D0e2957610Aa984cE8Ad5fDA25b802Db009C",
+    "account871": "0x2dC2FBa97D811fd654Acd39590152d8D074f6D41"
+  },
+  "transactions": [
+    {
+      "step": 1,
+      "nonce": 714,
+      "to": null,
+      "call": "CREATE EWBUnmintedDeedAccount()",
+      "value": "0",
+      "data": "creation bytecode from `forge inspect contracts/EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount bytecode` (sha256 in deploy/deed-runtime-hashes.json)"
+    },
+    {
+      "step": 2,
+      "nonce": 715,
+      "to": null,
+      "call": "CREATE EWBUnmintedRightsVault(address oracle)",
+      "args": ["0x5A82A37899219f58cBd21D7F1873554eb5A21bEe"],
+      "value": "0",
+      "data": "creation bytecode of EWBUnmintedRightsVault + abi.encode(address oracle)"
+    },
+    {
+      "step": 3,
+      "nonce": 716,
+      "to": null,
+      "call": "CREATE EWBMintingRightsAuthority(address implementation, address vault)",
+      "args": ["0x699447D81919e2644a98BAeeFF28E8f4C71B38df", "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f"],
+      "value": "0",
+      "data": "creation bytecode of EWBMintingRightsAuthority + abi.encode(address,address)"
+    },
+    {
+      "step": 4,
+      "nonce": 717,
+      "to": "0x000000006551c19487814612e58FE06813775758",
+      "call": "createAccount(implementation, 0x00..00, 1, 0x0c06..e3A4, 761)",
+      "value": "0",
+      "data": "0x8a54c52f000000000000000000000000699447d81919e2644a98baeeff28e8f4c71b38df000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000c06d6a17eb208a9bc7bd698eb6f22379209e3a400000000000000000000000000000000000000000000000000000000000002f9",
+      "returns": "0x9b33D0e2957610Aa984cE8Ad5fDA25b802Db009C"
+    },
+    {
+      "step": 5,
+      "nonce": 718,
+      "to": "0x000000006551c19487814612e58FE06813775758",
+      "call": "createAccount(implementation, 0x00..00, 1, 0x0c06..e3A4, 871)",
+      "value": "0",
+      "data": "0x8a54c52f000000000000000000000000699447d81919e2644a98baeeff28e8f4c71b38df000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000c06d6a17eb208a9bc7bd698eb6f22379209e3a40000000000000000000000000000000000000000000000000000000000000367",
+      "returns": "0x2dC2FBa97D811fd654Acd39590152d8D074f6D41"
+    },
+    {
+      "step": 6,
+      "nonce": 719,
+      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "call": "setImplementationApproval(implementation, true)",
+      "value": "0",
+      "data": "0xe537b27b000000000000000000000000699447d81919e2644a98baeeff28e8f4c71b38df0000000000000000000000000000000000000000000000000000000000000001"
+    },
+    {
+      "step": 7,
+      "nonce": 720,
+      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "call": "setAuthority(761)",
+      "value": "0",
+      "data": "0xa90b9e7700000000000000000000000000000000000000000000000000000000000002f9"
+    },
+    {
+      "step": 8,
+      "nonce": 721,
+      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "call": "setAuthority(871)",
+      "value": "0",
+      "data": "0xa90b9e770000000000000000000000000000000000000000000000000000000000000367"
+    },
+    {
+      "step": 9,
+      "nonce": 722,
+      "to": "0x9b33D0e2957610Aa984cE8Ad5fDA25b802Db009C",
+      "call": "configureDeedRole(authority, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)",
+      "value": "0",
+      "data": "0xbd023bee00000000000000000000000070878369fd32a215a988b33e30e4200bb4e58ed3000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf"
+    },
+    {
+      "step": 10,
+      "nonce": 723,
+      "to": "0x2dC2FBa97D811fd654Acd39590152d8D074f6D41",
+      "call": "configureDeedRole(authority, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)",
+      "value": "0",
+      "data": "0xbd023bee00000000000000000000000070878369fd32a215a988b33e30e4200bb4e58ed3000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf"
+    },
+    {
+      "step": 11,
+      "nonce": 724,
+      "to": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+      "call": "setDeedAuthority(authority)",
+      "value": "0",
+      "data": "0xa3c5dd9600000000000000000000000070878369fd32a215a988b33e30e4200bb4e58ed3"
+    },
+    {
+      "step": 12,
+      "nonce": 725,
+      "to": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+      "call": "lockDeedRights([761,871], purpose, expiresAt)",
+      "purpose": "EWB minting-rights deed: unminted rights 761 and 871, 315 ETH each, 630 ETH combined, 730 days",
+      "expiresAt": "signing timestamp + 730 days (63,072,000 s); must be >= block.timestamp + 730 days, so add a small margin for block time",
+      "value": "0",
+      "data": "encode lockDeedRights(uint256[],string,uint256) with [761,871], the purpose string and expiresAt chosen at signing; returns lockId 1"
+    },
+    {
+      "step": 13,
+      "nonce": 726,
+      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "call": "approveDeedByController(deedId, 761)",
+      "value": "0",
+      "data": "0x7e4943020f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af00000000000000000000000000000000000000000000000000000000000002f9"
+    },
+    {
+      "step": 14,
+      "nonce": 727,
+      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "call": "approveDeedByController(deedId, 871)",
+      "value": "0",
+      "data": "0x7e4943020f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af0000000000000000000000000000000000000000000000000000000000000367"
+    },
+    {
+      "step": 15,
+      "nonce": 728,
+      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "call": "bindLock(1, deedId)",
+      "value": "0",
+      "data": "0x8dd2e43000000000000000000000000000000000000000000000000000000000000000010f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af"
+    }
+  ],
+  "readBack": [
+    "authority.enforced(now) == true",
+    "authority.lockState() -> (1, expiresAt, 630 ETH, oracleFloor, 0 debt, 0 drawn, deedId)",
+    "authority.deedStatus(761) and deedStatus(871): bound true, lockActive true, dualApproved true, certified false",
+    "vault.getLock(1) -> [761,871], 630 ETH, expiresAt, active true"
+  ],
+  "conditions": [
+    "certified commit and hashes recorded",
+    "Ballet pending nonce equals 714 at signing; otherwise regenerate",
+    "no borrowing, delegation, asset transfer or broadcast"
+  ]
+}

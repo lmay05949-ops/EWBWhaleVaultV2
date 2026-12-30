@@ -1,5 +1,6 @@
 name: Format changed Solidity files
-# Formats the changed .sol files on fix/erc6551-activation-gate with forge fmt.
+# Formats the changed .sol files on fix/erc6551-activation-gate with forge fmt
+# (also formats the new deed vault and its tests).
 
 on:
   push:

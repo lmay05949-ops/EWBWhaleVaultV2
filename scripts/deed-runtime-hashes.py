@@ -14,6 +14,7 @@ import subprocess
 TARGETS = [
     ("contracts/EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount", "EWBUnmintedDeedAccount"),
     ("contracts/EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", "EWBMintingRightsAuthority"),
+    ("contracts/EWBUnmintedRightsVault.sol:EWBUnmintedRightsVault", "EWBUnmintedRightsVault"),
     ("contracts/EWBTwoRightDeedBinding.sol:EWBTwoRightDeedBinding", "EWBTwoRightDeedBinding"),
 ]
 

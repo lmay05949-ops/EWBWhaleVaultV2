@@ -1,7 +1,7 @@
 {
   "schema": "ewb-deed-only-deployment-manifest/v1",
-  "status": "DRAFT_FOR_CERTIFICATION",
-  "note": "Deed activation only. Authorized borrowing stays 0 WETH (Financial HOLD). No transaction is signed or broadcast; addresses and hashes marked null are not yet verified.",
+  "status": "PENDING_CERTIFICATION",
+  "note": "Deed activation only. Authorized borrowing stays 0 WETH (Financial HOLD). Nothing signed or broadcast.",
   "financialStatus": "HOLD",
   "signingEnabled": false,
   "broadcastEnabled": false,
@@ -19,141 +19,64 @@
     "commitmentSeconds": 63072000,
     "facilityCapWeth": "20",
     "minimumHealthFactor": "2.0",
-    "deedId": null,
-    "deedIdStatus": "not chosen - a non-zero bytes32 is required"
+    "deedId": "0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af",
+    "deedIdDerivation": "keccak256(abi.encode(keccak256('EWB_MINTING_RIGHTS_DEED_V1'), chainId=1, controller, collection, 761, 871, 315e18, 630e18, 63072000, 20e18))"
   },
+  "hashRecord": "deploy/deed-runtime-hashes.json",
   "contracts": [
     {
       "order": 1,
       "name": "EWBUnmintedDeedAccount",
       "source": "contracts/EWBUnmintedDeedAccount.sol",
       "constructorArgs": [],
-      "runtimeBytes": null,
-      "runtimeSha256": null,
-      "creationSha256": null,
-      "hashRecord": "deploy/deed-runtime-hashes.json"
+      "runtimeBytes": 6144,
+      "runtimeSha256": "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544",
+      "creationBytes": 6176,
+      "creationSha256": "c4088e7e962f2cb25291994fadb298d2f39acb698995d311686267938cab5ded",
+      "hashCommit": "6d8eac4"
     },
     {
       "order": 2,
-      "name": "EWBMintingRightsAuthority",
-      "source": "contracts/EWBMintingRightsAuthority.sol",
-      "constructorArgs": ["implementation (EWBUnmintedDeedAccount)", "vault (compatible WhaleVault)"],
+      "name": "EWBUnmintedRightsVault",
+      "source": "contracts/EWBUnmintedRightsVault.sol",
+      "constructorArgs": ["oracle 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe"],
+      "role": "compatible WhaleVault for the unminted rights 761/871; leaves every existing vault and frozen tier untouched; never reads ownerOf for ownership",
       "runtimeBytes": null,
       "runtimeSha256": null,
-      "creationSha256": null,
-      "hashRecord": "deploy/deed-runtime-hashes.json"
+      "creationBytes": null,
+      "creationSha256": null
     },
     {
       "order": 3,
-      "name": "EWBTwoRightDeedBinding",
-      "source": "contracts/EWBTwoRightDeedBinding.sol",
-      "constructorArgs": ["borrowerCodeHash", "whaleCodeHash"],
-      "optional": true,
-      "note": "Documentary preflight prototype; not required for deed activation.",
-      "runtimeBytes": null,
-      "runtimeSha256": null,
-      "creationSha256": null,
-      "hashRecord": "deploy/deed-runtime-hashes.json"
+      "name": "EWBMintingRightsAuthority",
+      "source": "contracts/EWBMintingRightsAuthority.sol",
+      "constructorArgs": ["implementation", "vault (EWBUnmintedRightsVault)"],
+      "runtimeBytes": 15168,
+      "runtimeSha256": "2d06f45f0b272e5c4cea2ca29d1e2301eeba041cfeeea9a97a41c42e6215823b",
+      "creationBytes": 15672,
+      "creationSha256": "f37eb480ea133478bff8d320ae828beb0d3030415da4b195ecad9cfd5144ffe5",
+      "hashCommit": "6d8eac4"
     }
   ],
   "externalDependencies": {
     "erc6551Registry": "0x000000006551c19487814612e58FE06813775758",
     "ewbNft": "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4",
-    "ewbFloorOracle": "0x5A82A37899219f58cBd21D7F1873554eb5A21bEe",
-    "whaleVault": null,
-    "whaleVaultStatus": "no compatible lock over 761 and 871 exists yet; V1 0x7048fdFA11f70B7f4cD08ba5e8F7F299DCb07529 has tiersLocked true and lockCount 0 as last read",
-    "creditBridge": null,
-    "creditBridgeNote": "separate from deed activation; the Ballet settlement beneficiary is a bridge configuration, not an authority field"
+    "ewbFloorOracle": "0x5A82A37899219f58cBd21D7F1873554eb5A21bEe"
   },
-  "unsignedSequence": [
-    {
-      "step": 1,
-      "action": "Deploy the deed account implementation",
-      "target": null,
-      "call": "CREATE EWBUnmintedDeedAccount()",
-      "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "value": "0",
-      "blockedBy": "expected hashes and certification"
-    },
-    {
-      "step": 2,
-      "action": "Deploy the minting-rights authority",
-      "target": null,
-      "call": "CREATE EWBMintingRightsAuthority(implementation, vault)",
-      "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "value": "0",
-      "blockedBy": "step 1 address and a compatible vault address"
-    },
-    {
-      "step": 3,
-      "action": "Create both replacement ERC-6551 accounts",
-      "target": "0x000000006551c19487814612e58FE06813775758",
-      "call": "createAccount(implementation, 0x00..00, 1, 0x0c06..e3A4, tokenId) for 761 and 871",
-      "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "value": "0",
-      "blockedBy": "step 1 address"
-    },
-    {
-      "step": 4,
-      "action": "Approve the implementation and register both bound accounts",
-      "target": "EWBMintingRightsAuthority",
-      "call": "setImplementationApproval(implementation, true); setAuthority(761); setAuthority(871)",
-      "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "value": "0",
-      "blockedBy": "step 2 address and step 3 account addresses"
-    },
-    {
-      "step": 5,
-      "action": "Configure both accounts with Ballet as sole validation key",
-      "target": "EWBUnmintedDeedAccount(#761) then EWBUnmintedDeedAccount(#871)",
-      "call": "configureDeedRole(authority, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)",
-      "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "value": "0",
-      "blockedBy": "step 4"
-    },
-    {
-      "step": 6,
-      "action": "Record the WhaleVault lock over exactly 761 and 871",
-      "target": "compatible WhaleVault",
-      "call": "tier (if required) then lockMintingRights([761,871], purpose, expiresAt >= now + 730 days) with 630 ETH face",
-      "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "value": "0",
-      "blockedBy": "compatible vault not yet established"
-    },
-    {
-      "step": 7,
-      "action": "Authorize both rights on-chain as controller",
-      "target": "EWBMintingRightsAuthority",
-      "call": "approveDeedByController(deedId, 761); approveDeedByController(deedId, 871)",
-      "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "value": "0",
-      "blockedBy": "deedId not chosen"
-    },
-    {
-      "step": 8,
-      "action": "Bind the deed",
-      "target": "EWBMintingRightsAuthority",
-      "call": "bindLock(whaleLockId, deedId)",
-      "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-      "value": "0",
-      "blockedBy": "steps 6 and 7"
-    },
-    {
-      "step": 9,
-      "action": "Read back the recorded deed",
-      "target": "EWBMintingRightsAuthority",
-      "call": "enforced(now), lockState(), deedStatus(761), deedStatus(871), controller(), owner()",
-      "sender": "read only",
-      "value": "0",
-      "blockedBy": "steps 1-8"
-    }
-  ],
+  "predictedAtNonce714": {
+    "implementation": "0x699447D81919e2644a98BAeeFF28E8f4C71B38df",
+    "vault": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+    "authority": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+    "account761": "0x9b33D0e2957610Aa984cE8Ad5fDA25b802Db009C",
+    "account871": "0x2dC2FBa97D811fd654Acd39590152d8D074f6D41"
+  },
+  "unsignedTransactions": "deploy/deed-only-unsigned-txs.json",
   "openItems": [
-    "expected runtime and creation hashes recorded by .github/workflows/deed-runtime-hashes.yml (deploy/deed-runtime-hashes.json) for the certified commit",
-    "certified commit SHA approved by an independent reviewer",
-    "deedId (bytes32) chosen and recorded",
-    "compatible WhaleVault lock over 761 and 871, face 630 ETH, expiry >= 730 days",
-    "credit bridge deployment and Ballet settlement beneficiary configuration (separate milestone)",
-    "funded Aave position (separate milestone; authorized borrowing stays 0 WETH)"
+    "EWBUnmintedRightsVault hashes recorded by .github/workflows/deed-runtime-hashes.yml after this commit",
+    "Foundry suite green on the commit whose hashes are recorded (forge job for the latest commit)",
+    "independent approval of the exact reviewed commit and hashes",
+    "Ballet pending nonce still 714 at signing, otherwise regenerate the predicted addresses and calldata",
+    "credit bridge deployment and Ballet settlement beneficiary (separate financing milestone)",
+    "funded Aave position (separate; authorized borrowing stays 0 WETH)"
   ]
 }

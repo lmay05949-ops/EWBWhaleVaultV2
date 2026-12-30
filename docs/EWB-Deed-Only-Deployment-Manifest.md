@@ -1,69 +1,63 @@
-# Deed-only deployment manifest
+# Deed-only deployment manifest — updated
 
-Deed activation only — separate from the funded lending position. Declared deed
-value 630 ETH; authorized borrowing **0 WETH**; Financial HOLD active. Nothing
-here is signed, deployed or broadcast. Machine-readable copy:
-`deploy/deed-only-deployment-manifest.json`.
+Deed activation only; separate from financing. Declared 630 ETH; authorized
+borrowing **0 WETH**; Financial HOLD active. Nothing signed or broadcast.
+Machine-readable: `deploy/deed-only-deployment-manifest.json` and
+`deploy/deed-only-unsigned-txs.json`.
 
-## Terms
+## What changed
 
-| Term | Value |
-| --- | --- |
-| Chain | Ethereum Mainnet (1) |
-| Controller | Ballet `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` |
-| Collection | Exposed Walls Banksy `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4` |
-| Rights | `#761`, `#871` |
-| Declared face | 315 ETH each, 630 ETH combined |
-| Commitment | 730 days (63,072,000 s) |
-| Facility cap | 20 WETH shared |
-| Health floor | 2.0 |
-| Settlement beneficiary | Ballet `0xc82A…46cf` (bridge configuration, not an authority field) |
-| Deed ID | **not chosen** — a non-zero `bytes32` is required |
+* **Compatible WhaleVault resolved:** new `contracts/EWBUnmintedRightsVault.sol`
+  — deployable by Ballet, owned by Ballet, locks exactly the unminted rights
+  761 and 871 with a fixed 630 ETH face (315 ETH per right) and a 730-day
+  minimum term. It touches no existing vault and no frozen tier, and it never
+  reads `ownerOf` for ownership — only the collection's exact "nonexistent
+  token" revert proves the right is unminted. `tokenIdToLockId` is written once
+  and never cleared, so no right can be pledged twice. Unlock needs the expiry
+  and the wired authority to be released (its release already requires zero
+  debt).
+* **Deed ID generated:** `0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af`
+  = `keccak256(abi.encode(keccak256("EWB_MINTING_RIGHTS_DEED_V1"), 1, controller,
+  0x0c06…e3A4, 761, 871, 315e18, 630e18, 63072000, 20e18))`.
+* **Hashes recorded (commit `6d8eac4`):** `EWBUnmintedDeedAccount` runtime
+  6144 B `0d477c83…0544`, creation 6176 B `c4088e7e…dded`;
+  `EWBMintingRightsAuthority` runtime 15168 B `2d06f45f…823b`, creation
+  15672 B `f37eb480…ffe5`. `EWBUnmintedRightsVault` is added to the hash
+  recorder and its row is filled by the next run.
+* **Unsigned Ballet transactions prepared** (`deploy/deed-only-unsigned-txs.json`),
+  predicted at Ballet nonce 714: implementation `0x699447D8…38df`, vault
+  `0xcDB004aE…9c7f`, authority `0x70878369…8eD3`, accounts `0x9b33D0e2…009C`
+  and `0x2dC2FBa9…6D41`. Calldata is given for every call except
+  `lockDeedRights`, whose `expiresAt` is chosen at signing (≥ now + 730 days,
+  with a small margin).
 
-## Components
+## Dependency order (15 steps, all sent by Ballet, value 0)
 
-| Order | Contract / dependency | Constructor / role | Expected hashes |
-| --- | --- | --- | --- |
-| 1 | `EWBUnmintedDeedAccount` (`contracts/EWBUnmintedDeedAccount.sol`) | none | `deploy/deed-runtime-hashes.json` (recorded by CI for the certified commit) |
-| 2 | `EWBMintingRightsAuthority` (`contracts/EWBMintingRightsAuthority.sol`) | `(implementation, vault)` | same file |
-| 3 | `EWBTwoRightDeedBinding` (optional documentary prototype) | `(borrowerCodeHash, whaleCodeHash)` | same file |
-| — | ERC-6551 registry | `0x000000006551c19487814612e58FE06813775758` | external |
-| — | EWB NFT (collection) | `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4` | external |
-| — | EWB floor oracle | `0x5A82A37899219f58cBd21D7F1873554eb5A21bEe` | external |
-| — | WhaleVault | compatible vault with an unminted-right lock over 761+871 | **not established** (V1 `0x7048…07529` has `tiersLocked` true and `lockCount` 0 as last read) |
-| — | `EWBCreditBridge` | separate milestone; Ballet settlement beneficiary configured there | not part of deed activation |
+1. CREATE `EWBUnmintedDeedAccount()`
+2. CREATE `EWBUnmintedRightsVault(oracle 0x5a82…1bEe)`
+3. CREATE `EWBMintingRightsAuthority(implementation, vault)`
+4. Registry `createAccount(impl, 0, 1, 0x0c06…e3A4, 761)`
+5. Registry `createAccount(impl, 0, 1, 0x0c06…e3A4, 871)`
+6. Authority `setImplementationApproval(impl, true)`
+7. Authority `setAuthority(761)`
+8. Authority `setAuthority(871)`
+9. Account 761 `configureDeedRole(authority, Ballet)`
+10. Account 871 `configureDeedRole(authority, Ballet)`
+11. Vault `setDeedAuthority(authority)`
+12. Vault `lockDeedRights([761,871], purpose, expiresAt)`
+13. Authority `approveDeedByController(deedId, 761)`
+14. Authority `approveDeedByController(deedId, 871)`
+15. Authority `bindLock(1, deedId)`
 
-## Unsigned Ballet sequence (all from `0xc82A…46cf`, value 0)
+Then read back `enforced(now)`, `lockState()`, `deedStatus(761/871)`,
+`vault.getLock(1)`.
 
-1. Deploy `EWBUnmintedDeedAccount()` → implementation address.
-2. Deploy `EWBMintingRightsAuthority(implementation, vault)`.
-3. Registry `createAccount(implementation, 0x00…00, 1, 0x0c06…e3A4, 761)` and the
-   same for `871` → two replacement bound accounts.
-4. Authority `setImplementationApproval(implementation, true)`, then
-   `setAuthority(761)` and `setAuthority(871)`.
-5. Each account `configureDeedRole(authority, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)`
-   (Ballet is the only accepted validation key).
-6. Compatible WhaleVault: tier if required, then `lockMintingRights([761,871], purpose, expiresAt ≥ now + 730 days)` with 630 ETH face.
-7. Authority `approveDeedByController(deedId, 761)` and `(deedId, 871)`.
-8. Authority `bindLock(whaleLockId, deedId)`.
-9. Read back `enforced(now)`, `lockState()`, `deedStatus(761/871)`, `controller()`, `owner()`.
+## Still open
 
-The order is forced by the contracts: the implementation must have code before
-`setImplementationApproval`; the authority must be approved before
-`setAuthority`; both accounts must be bound on the authority before
-`configureDeedRole`; the lock must exist before `bindLock`; and the deed must be
-approved for both rights before `bindLock`.
-
-## Open items before a signing payload
-
-* Expected runtime/creation hashes for the certified commit (recorded by
-  `.github/workflows/deed-runtime-hashes.yml` into `deploy/deed-runtime-hashes.json`).
-* Independent review of the exact commit SHA (the formatter bot commit did not
-  run push-triggered workflows, so the passing `forge` run belongs to the parent
-  commit `0a44969`, not `84a74a9`).
-* A chosen `deedId` (`bytes32`).
-* A compatible WhaleVault lock over exactly 761 and 871.
-* Credit bridge deployment and settlement beneficiary (separate milestone).
-* Funded Aave position (separate milestone; authorized borrowing stays 0 WETH).
-
-No calldata and no signing QR have been generated. Financial HOLD remains active.
+* Hashes for `EWBUnmintedRightsVault` from the hash recorder run on this commit,
+  and a green Foundry run on that same commit.
+* Independent approval of the exact commit and its hashes.
+* Ballet's pending nonce must still be 714 at signing, or the predicted
+  addresses and calldata must be regenerated.
+* Credit bridge / settlement beneficiary and the funded Aave position remain
+  separate financing milestones.

@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.19;
+import {EWBUnmintedRightsVault as Vault} from "../contracts/EWBUnmintedRightsVault.sol";
+import {EWBUnmintedDeedAccount as TBA} from "../contracts/EWBUnmintedDeedAccount.sol";
+import {EWBMintingRightsAuthority as Authority} from "../contracts/EWBMintingRightsAuthority.sol";
+import {VmPair} from "./DualApproval.t.sol";
+
+contract UnmintedRightsVaultTest {
+    VmPair constant vm = VmPair(address(uint160(uint256(keccak256("hevm cheat code")))));
+    address constant B = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
+    address constant N = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
+    address constant O = address(0x2222);
+    address constant R = 0x000000006551c19487814612e58FE06813775758;
+    bytes32 constant DEED = keccak256("deed fixture v1");
+    address public constant provider = address(0x1234);
+    Vault vault;
+    Authority authority;
+    address impl;
+    TBA a;
+    TBA b;
+
+    function deploy(string memory artifact, bytes memory args) internal returns (address deployed) {
+        bytes memory code = abi.encodePacked(vm.getCode(artifact), args);
+        assembly { deployed := create(0, add(code, 32), mload(code)) }
+        require(deployed.code.length > 0);
+    }
+
+    function unminted(uint256 id) internal {
+        vm.mockCallRevert(
+            N,
+            abi.encodeWithSignature("ownerOf(uint256)", id),
+            abi.encodeWithSignature("Error(string)", "ERC721: owner query for nonexistent token")
+        );
+    }
+
+    function account(uint256 id) internal returns (TBA result) {
+        unminted(id);
+        address proxy = address(uint160(0x10000 + id));
+        vm.etch(
+            proxy,
+            abi.encodePacked(
+                hex"363d3d373d3d3d363d73",
+                impl,
+                hex"5af43d82803e903d91602b57fd5bf3",
+                abi.encode(bytes32(0), uint256(1), N, id)
+            )
+        );
+        vm.mockCall(
+            R,
+            abi.encodeWithSignature("account(address,bytes32,uint256,address,uint256)", impl, bytes32(0), 1, N, id),
+            abi.encode(proxy)
+        );
+        vm.prank(B);
+        authority.setAuthority(id);
+        return TBA(payable(proxy));
+    }
+
+    function setUp() public {
+        vm.chainId(1);
+        vm.etch(N, hex"00");
+        vm.etch(O, hex"00");
+        vm.mockCall(O, abi.encodeWithSignature("getETHUSDPrice()"), abi.encode(1500 ether));
+        unminted(761);
+        unminted(871);
+        vault = Vault(deploy("EWBUnmintedRightsVault.sol:EWBUnmintedRightsVault", abi.encode(O)));
+        impl = deploy("EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount", "");
+        authority =
+            Authority(deploy("EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", abi.encode(impl, address(vault))));
+        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(0));
+        vm.prank(B);
+        authority.setImplementationApproval(impl, true);
+        vm.prank(B);
+        authority.setRecorder(address(this));
+        vm.mockCall(
+            authority.ORACLE(), abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether)
+        );
+    }
+
+    function ids() internal pure returns (uint256[] memory out) {
+        out = new uint256[](2);
+        out[0] = 761;
+        out[1] = 871;
+    }
+
+    function testVaultOwnedByBallet() public {
+        require(vault.owner() == B && vault.controller() == B);
+        require(authority.balletControlsMintingRights());
+    }
+
+    function testLockRecordsTheDeed() public {
+        vm.prank(B);
+        uint256 id = vault.lockDeedRights(ids(), "EWB 730-day minting-rights deed", block.timestamp + 730 days);
+        require(id == 1 && vault.lockCount() == 1);
+        (uint256[] memory t, uint256 face, uint256 usd,, uint256 expiry, bool active, string memory purpose) =
+            vault.getLock(1);
+        require(t.length == 2 && t[0] == 761 && t[1] == 871);
+        require(face == 630 ether && usd == 630 ether * 1500);
+        require(expiry == block.timestamp + 730 days && active);
+        require(keccak256(bytes(purpose)) == keccak256("EWB 730-day minting-rights deed"));
+        require(vault.isMintingRightLocked(761) && vault.isMintingRightLocked(871));
+        require(vault.totalLockedFaceETH() == 630 ether);
+    }
+
+    function testOnlyBalletCanLock() public {
+        vm.expectRevert(Vault.NotOwner.selector);
+        vault.lockDeedRights(ids(), "deed", block.timestamp + 730 days);
+    }
+
+    function testRejectsWrongRights() public {
+        uint256[] memory wrong = new uint256[](2);
+        wrong[0] = 761;
+        wrong[1] = 636;
+        vm.prank(B);
+        vm.expectRevert(Vault.WrongRights.selector);
+        vault.lockDeedRights(wrong, "deed", block.timestamp + 730 days);
+    }
+
+    function testRejectsMintedRight() public {
+        vm.mockCall(N, abi.encodeWithSignature("ownerOf(uint256)", 761), abi.encode(B));
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Vault.RightMinted.selector, 761));
+        vault.lockDeedRights(ids(), "deed", block.timestamp + 730 days);
+    }
+
+    function testRejectsUnknownOwnerFailure() public {
+        vm.mockCallRevert(N, abi.encodeWithSignature("ownerOf(uint256)", 761), hex"11223344");
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Vault.UnknownOwnerFailure.selector, 761));
+        vault.lockDeedRights(ids(), "deed", block.timestamp + 730 days);
+    }
+
+    function testRejectsShortTerm() public {
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Vault.TermTooShort.selector, block.timestamp + 729 days));
+        vault.lockDeedRights(ids(), "deed", block.timestamp + 729 days);
+    }
+
+    function testRejectsDuplicatePledge() public {
+        vm.prank(B);
+        vault.lockDeedRights(ids(), "deed", block.timestamp + 730 days);
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Vault.RightAlreadyLocked.selector, 761));
+        vault.lockDeedRights(ids(), "second deed", block.timestamp + 730 days);
+    }
+
+    function testUnlockNeedsExpiryAndAuthorityRelease() public {
+        vm.prank(B);
+        vault.lockDeedRights(ids(), "deed", block.timestamp + 730 days);
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Vault.LockNotExpired.selector, 1, block.timestamp + 730 days));
+        vault.unlockDeedRights(1);
+
+        // Wire the authority and lock it so release is authoritative.
+        vm.prank(B);
+        vault.setDeedAuthority(address(authority));
+        a = account(761);
+        b = account(871);
+        vm.prank(B);
+        a.configureDeedRole(address(authority), B);
+        vm.prank(B);
+        b.configureDeedRole(address(authority), B);
+        vm.prank(B);
+        authority.approveDeedByController(DEED, 761);
+        vm.prank(B);
+        authority.approveDeedByController(DEED, 871);
+        vm.prank(B);
+        authority.bindLock(1, DEED);
+        require(authority.locked());
+
+        vm.warp(block.timestamp + 730 days);
+        // Expiry reached, but the deed authority is still locked: vault refuses.
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Vault.LockNotExpired.selector, 1, block.timestamp));
+        vault.unlockDeedRights(1);
+
+        vm.prank(B);
+        authority.release();
+        vm.prank(B);
+        vault.unlockDeedRights(1);
+        require(!vault.isMintingRightLocked(761));
+        // Links stay: the right cannot be pledged again.
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Vault.RightAlreadyLocked.selector, 761));
+        vault.lockDeedRights(ids(), "third deed", block.timestamp + 730 days);
+    }
+
+    function testVaultIsCompatibleWithTheAuthority() public {
+        vm.prank(B);
+        vault.lockDeedRights(ids(), "EWB 730-day minting-rights deed", block.timestamp + 731 days);
+        a = account(761);
+        b = account(871);
+        vm.prank(B);
+        a.configureDeedRole(address(authority), B);
+        vm.prank(B);
+        b.configureDeedRole(address(authority), B);
+        vm.prank(B);
+        authority.approveDeedByController(DEED, 761);
+        vm.prank(B);
+        authority.approveDeedByController(DEED, 871);
+        vm.prank(B);
+        authority.bindLock(1, DEED);
+        require(authority.enforced(block.timestamp));
+        (, uint256 expiry,,,,,) = vault.getLock(1);
+        require(authority.expiresAt() == expiry);
+        require(authority.deedHash() == DEED);
+        require(authority.deedValueEth() == 630 ether);
+    }
+}
