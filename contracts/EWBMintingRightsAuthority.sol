@@ -315,9 +315,8 @@ contract EWBMintingRightsAuthority {
         // debt: a recorder that exposes outstandingByLock (EWBCreditBridge)
         // must read zero for the bound lock.
         if (recorder != address(0)) {
-            (bool ok, bytes memory data) = recorder.staticcall(
-                abi.encodeWithSelector(IRecorderUsdcDebt.outstandingByLock.selector, whaleLockId)
-            );
+            (bool ok, bytes memory data) =
+                recorder.staticcall(abi.encodeWithSelector(IRecorderUsdcDebt.outstandingByLock.selector, whaleLockId));
             if (ok && data.length >= 32) {
                 uint256 usdcOutstanding = abi.decode(data, (uint256));
                 if (usdcOutstanding != 0) revert UsdcOutstanding(usdcOutstanding);

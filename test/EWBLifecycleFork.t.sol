@@ -8,14 +8,10 @@ import "../contracts/EWBTokenBoundAccount.sol";
 import {DeedGateMock} from "./DeedGateMock.sol";
 
 interface VmLifecycleFork {
-    function envOr(string calldata name, string calldata defaultValue)
-        external
-        returns (string memory);
+    function envOr(string calldata name, string calldata defaultValue) external returns (string memory);
     function envOr(string calldata name, uint256 defaultValue) external returns (uint256);
     function createSelectFork(string calldata urlOrAlias) external returns (uint256);
-    function createSelectFork(string calldata urlOrAlias, uint256 blockNumber)
-        external
-        returns (uint256);
+    function createSelectFork(string calldata urlOrAlias, uint256 blockNumber) external returns (uint256);
     function prank(address sender) external;
     function warp(uint256 timestamp) external;
     function deal(address who, uint256 balance) external;
@@ -32,13 +28,10 @@ interface IERC20LifecycleFork {
 }
 
 interface IERC6551RegistryLifecycleFork {
-    function account(
-        address implementation,
-        bytes32 salt,
-        uint256 chainId,
-        address tokenContract,
-        uint256 tokenId
-    ) external view returns (address);
+    function account(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
+        external
+        view
+        returns (address);
 
     function createAccount(
         address implementation,
@@ -58,8 +51,7 @@ interface IERC6551RegistryLifecycleFork {
 ///         the admin wallet owns token 4283 at the fork block, and skips
 ///         (returns) when the fork RPC is not set. Nothing is broadcast.
 contract EWBLifecycleForkTest {
-    VmLifecycleFork private constant vm =
-        VmLifecycleFork(address(uint160(uint256(keccak256("hevm cheat code")))));
+    VmLifecycleFork private constant vm = VmLifecycleFork(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     address private constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address private constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
@@ -85,8 +77,7 @@ contract EWBLifecycleForkTest {
         }
         if (holder != OWNER) return; // only when the admin wallet holds 4283
 
-        EWBFloorOracleFresh oracle =
-            new EWBFloorOracleFresh(0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419);
+        EWBFloorOracleFresh oracle = new EWBFloorOracleFresh(0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419);
         vm.prank(OWNER);
         oracle.setTierFloor(0, 315 ether);
         vm.prank(OWNER);
@@ -95,8 +86,7 @@ contract EWBLifecycleForkTest {
         oracle.setChainlinkMaxAge(30 days);
 
         EWBTokenBoundAccount implementation = new EWBTokenBoundAccount();
-        EWBWhaleVaultLifecycle vault =
-            new EWBWhaleVaultLifecycle(address(oracle), address(implementation));
+        EWBWhaleVaultLifecycle vault = new EWBWhaleVaultLifecycle(address(oracle), address(implementation));
         EWBCreditBridge bridge = new EWBCreditBridge();
 
         bridge.setVault(address(vault));
@@ -127,44 +117,28 @@ contract EWBLifecycleForkTest {
         require(account.code.length != 0, "account has no code on the fork");
         vm.deal(account, 22 ether);
         vm.prank(OWNER);
-        EWBTokenBoundAccount(payable(account)).execute(
-            WETH,
-            22 ether,
-            abi.encodeWithSelector(bytes4(keccak256("deposit()"))),
-            0
-        );
+        EWBTokenBoundAccount(payable(account))
+            .execute(WETH, 22 ether, abi.encodeWithSelector(bytes4(keccak256("deposit()"))), 0);
         require(IERC20LifecycleFork(WETH).balanceOf(account) == 22 ether, "weth backing");
 
         vm.prank(OWNER);
         EWBTokenBoundAccount(payable(account)).setLien(address(vault), 22 ether);
-        require(
-            EWBTokenBoundAccount(payable(account)).lienWETH() == 22 ether,
-            "lien not installed"
-        );
+        require(EWBTokenBoundAccount(payable(account)).lienWETH() == 22 ether, "lien not installed");
 
         vm.prank(OWNER);
         vault.bindRight(lockId, 4283);
-        require(
-            vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Bound,
-            "not bound on the fork"
-        );
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Bound, "not bound on the fork");
 
         vm.prank(OWNER);
         IERC20LifecycleFork(USDC).approve(address(bridge), 1e6);
         uint256 loanId = bridge.finance(lockId, address(0xBEEF), 1e6);
-        require(
-            vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed,
-            "not financed on the fork"
-        );
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed, "not financed on the fork");
 
         vm.prank(address(0xBEEF));
         IERC20LifecycleFork(USDC).approve(address(bridge), 1e6);
         vm.prank(address(0xBEEF));
         bridge.repay(loanId, 1e6);
-        require(
-            vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Repaid,
-            "not repaid on the fork"
-        );
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Repaid, "not repaid on the fork");
 
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotElapsed.selector);
@@ -175,10 +149,7 @@ contract EWBLifecycleForkTest {
         vault.releaseAccountLien(lockId);
         vm.prank(OWNER);
         vault.unlockMintingRights(lockId);
-        require(
-            vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Unlocked,
-            "not unlocked on the fork"
-        );
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Unlocked, "not unlocked on the fork");
         require(vault.totalLockedFaceETH() == 0, "face not released on the fork");
         require(!vault.isMintingRightLocked(4283), "token not freed on the fork");
     }

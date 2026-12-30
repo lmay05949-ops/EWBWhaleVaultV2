@@ -55,10 +55,7 @@ interface IEWBWhaleVaultBridgeView {
 
     function tokenTiers(uint256 tokenId) external view returns (uint8 tier, bool assigned);
 
-    function calculateFaceValue(uint256[] calldata tokenIds)
-        external
-        view
-        returns (uint256 faceETH, uint256 faceUSD);
+    function calculateFaceValue(uint256[] calldata tokenIds) external view returns (uint256 faceETH, uint256 faceUSD);
 }
 
 // ── The deed authority gate ───────────────────────────────────────────────
@@ -103,12 +100,7 @@ interface IERC20BridgeView {
 ///         collateral release, and the bridge reports every loan event to it.
 interface IEWBLifecycleVaultBridgeView {
     function LOCK_TERM() external view returns (uint256);
-    function reportFinancing(
-        uint256 lockId,
-        uint256 loanId,
-        uint256 principalUsdc,
-        uint256 dueAt
-    ) external;
+    function reportFinancing(uint256 lockId, uint256 loanId, uint256 principalUsdc, uint256 dueAt) external;
     function reportRepayment(uint256 lockId, uint256 amountUsdc) external;
     function recordDefault(uint256 lockId) external;
     function recordRecovery(uint256 lockId, uint256 amountUsdc, bytes32 recoveryRef) external;
@@ -235,10 +227,7 @@ contract EWBCreditBridge {
         uint256 facilityUsdcBefore
     );
     event RoundReconciled(
-        uint256 indexed roundId,
-        uint256 indexed lockId,
-        uint256 facilityUsdc,
-        uint256 totalOutstandingUsdc
+        uint256 indexed roundId, uint256 indexed lockId, uint256 facilityUsdc, uint256 totalOutstandingUsdc
     );
     event Defaulted(uint256 indexed loanId, uint256 indexed lockId, uint256 outstandingUsdc);
     event WrittenOff(uint256 indexed loanId, uint256 indexed lockId, uint256 amountUsdc);
@@ -447,8 +436,7 @@ contract EWBCreditBridge {
         // the round so the page can show it was confirmed for this principal.
         uint256 facilityUsdcBefore = IERC20BridgeView(usdc).balanceOf(fundingAddress);
 
-        (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd) =
-            _draw(lockId, borrower, principalUsdc);
+        (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd) = _draw(lockId, borrower, principalUsdc);
 
         loanCount += 1;
         loanId = loanCount;
@@ -499,40 +487,20 @@ contract EWBCreditBridge {
             });
             lastRoundByLock[lockId] = roundId;
             roundsByLock[lockId] += 1;
-            emit RoundOpened(
-                roundId,
-                loanId,
-                lockId,
-                borrower,
-                principalUsdc,
-                maxCreditUsdc,
-                facilityUsdcBefore
-            );
+            emit RoundOpened(roundId, loanId, lockId, borrower, principalUsdc, maxCreditUsdc, facilityUsdcBefore);
         }
 
         if (_isLifecycleVault()) {
             _report(
                 abi.encodeWithSelector(
-                    IEWBLifecycleVaultBridgeView.reportFinancing.selector,
-                    lockId,
-                    loanId,
-                    principalUsdc,
-                    loan.dueAt
+                    IEWBLifecycleVaultBridgeView.reportFinancing.selector, lockId, loanId, principalUsdc, loan.dueAt
                 ),
                 lockId
             );
         }
 
         emit Financed(
-            loanId,
-            lockId,
-            borrower,
-            principalUsdc,
-            loan.faceValueETH,
-            loan.faceValueUSD,
-            loan.dueAt,
-            floorETH,
-            ethUsd
+            loanId, lockId, borrower, principalUsdc, loan.faceValueETH, loan.faceValueUSD, loan.dueAt, floorETH, ethUsd
         );
     }
 
@@ -545,11 +513,7 @@ contract EWBCreditBridge {
     /// @notice Repay a loan from a named payer (for example a buyer or a
     ///         recovery source). Owner-only; the payer must have approved this
     ///         bridge for the USDC amount.
-    function repayFor(uint256 loanId, address payer, uint256 amountUsdc)
-        external
-        onlyOwner
-        nonReentrant
-    {
+    function repayFor(uint256 loanId, address payer, uint256 amountUsdc) external onlyOwner nonReentrant {
         if (payer == address(0)) revert ZeroAddress();
         _repay(loanId, payer, amountUsdc);
     }
@@ -565,8 +529,7 @@ contract EWBCreditBridge {
         loan.defaulted = true;
         if (_isLifecycleVault()) {
             _report(
-                abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.recordDefault.selector, loan.lockId),
-                loan.lockId
+                abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.recordDefault.selector, loan.lockId), loan.lockId
             );
         }
         emit Defaulted(loanId, loan.lockId, loan.outstandingUsdc);
@@ -588,15 +551,10 @@ contract EWBCreditBridge {
         totalWrittenOffUsdc += remaining;
         if (_isLifecycleVault()) {
             _report(
-                abi.encodeWithSelector(
-                    IEWBLifecycleVaultBridgeView.recordWriteOff.selector, loan.lockId, remaining
-                ),
+                abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.recordWriteOff.selector, loan.lockId, remaining),
                 loan.lockId
             );
-            _report(
-                abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.resolveLock.selector, loan.lockId),
-                loan.lockId
-            );
+            _report(abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.resolveLock.selector, loan.lockId), loan.lockId);
         }
         emit WrittenOff(loanId, loan.lockId, remaining);
         emit LoanClosedEvent(loanId, loan.lockId);
@@ -740,14 +698,7 @@ contract EWBCreditBridge {
         )
     {
         Loan storage loan = _loans[loanId];
-        return (
-            loan.faceValueETH,
-            loan.faceValueUSD,
-            loan.fundedAt,
-            loan.dueAt,
-            loan.closed,
-            loan.defaulted
-        );
+        return (loan.faceValueETH, loan.faceValueUSD, loan.fundedAt, loan.dueAt, loan.closed, loan.defaulted);
     }
 
     /// @notice The USDC amount this lock could be financed for at the current
@@ -790,13 +741,7 @@ contract EWBCreditBridge {
     function verifyLock(uint256 lockId)
         external
         view
-        returns (
-            uint256 faceETH,
-            uint256 faceUSD,
-            uint256 floorETH,
-            uint256 ethUsd,
-            uint256 maxCreditUsdc
-        )
+        returns (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd, uint256 maxCreditUsdc)
     {
         (faceETH, faceUSD, floorETH, ethUsd) = _value(lockId);
         maxCreditUsdc = _maxCreditUsdc(faceETH, ethUsd);
@@ -816,11 +761,7 @@ contract EWBCreditBridge {
         uint256 openLoanId = lastLoanByLock[lockId];
         if (openLoanId != 0 && !_loans[openLoanId].closed) return false;
         try this.verifyLock(lockId) returns (
-            uint256 faceETH,
-            uint256 faceUSD,
-            uint256 floorETH,
-            uint256 ethUsd,
-            uint256 maxCreditUsdc
+            uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd, uint256 maxCreditUsdc
         ) {
             faceETH;
             faceUSD;
@@ -871,8 +812,7 @@ contract EWBCreditBridge {
         Loan storage loan = _loans[round.loanId];
         steps[0] = round.faceValueETH != 0 && round.faceValueUSD != 0;
         steps[1] = round.floorETH != 0 && round.ethUsd != 0 && round.maxCreditUsdc != 0;
-        steps[2] =
-            round.principalUsdc != 0 && round.facilityUsdcBefore >= round.principalUsdc;
+        steps[2] = round.principalUsdc != 0 && round.facilityUsdcBefore >= round.principalUsdc;
         steps[3] = loan.fundedAt != 0 && loan.principalUsdc == round.principalUsdc;
         steps[4] = round.borrower != address(0) && loan.borrower == round.borrower;
         steps[5] = loan.closed || loan.repaidUsdc != 0 || loan.recoveredUsdc != 0;
@@ -884,25 +824,11 @@ contract EWBCreditBridge {
     function getRound(uint256 roundId)
         external
         view
-        returns (
-            uint256 lockId,
-            uint256 loanId,
-            address borrower,
-            uint256 principalUsdc,
-            uint256 openedAt,
-            uint8 state
-        )
+        returns (uint256 lockId, uint256 loanId, address borrower, uint256 principalUsdc, uint256 openedAt, uint8 state)
     {
         Round storage round = _rounds[roundId];
         if (round.roundId == 0) revert RoundNotFound(roundId);
-        return (
-            round.lockId,
-            round.loanId,
-            round.borrower,
-            round.principalUsdc,
-            round.openedAt,
-            uint8(round.state)
-        );
+        return (round.lockId, round.loanId, round.borrower, round.principalUsdc, round.openedAt, uint8(round.state));
     }
 
     /// @notice One round's recorded valuation and the facility USDC balance read
@@ -935,31 +861,22 @@ contract EWBCreditBridge {
     function getRoundReconciliation(uint256 roundId)
         external
         view
-        returns (
-            uint256 reconciledAt,
-            uint256 facilityUsdcAtReconcile,
-            uint256 totalOutstandingAtReconcile
-        )
+        returns (uint256 reconciledAt, uint256 facilityUsdcAtReconcile, uint256 totalOutstandingAtReconcile)
     {
         Round storage round = _rounds[roundId];
         if (round.roundId == 0) revert RoundNotFound(roundId);
-        return (
-            round.reconciledAt,
-            round.facilityUsdcAtReconcile,
-            round.totalOutstandingAtReconcile
-        );
+        return (round.reconciledAt, round.facilityUsdcAtReconcile, round.totalOutstandingAtReconcile);
     }
 
     // ── Internals ────────────────────────────────────────────────────────
 
     function _requireConfigured() private view {
+        if (vault == address(0) || oracle == address(0) || usdc == address(0) || fundingAddress == address(0)) {
+            revert NotConfigured();
+        }
         if (
-            vault == address(0) || oracle == address(0) || usdc == address(0)
-                || fundingAddress == address(0)
-        ) revert NotConfigured();
-        if (
-            ltvBps == 0 || ltvBps > 10000 || maxPerLockUsdc == 0 || termSeconds == 0
-                || usdcDecimals == 0 || usdcDecimals > 24
+            ltvBps == 0 || ltvBps > 10000 || maxPerLockUsdc == 0 || termSeconds == 0 || usdcDecimals == 0
+                || usdcDecimals > 24
         ) revert NotConfigured();
     }
 
@@ -1037,18 +954,13 @@ contract EWBCreditBridge {
         floorETH = sumFloor / n;
     }
 
-    function _tieredTokenFloor(uint256 tokenId, uint256[] memory one)
-        private
-        view
-        returns (uint256 tierFloor)
-    {
+    function _tieredTokenFloor(uint256 tokenId, uint256[] memory one) private view returns (uint256 tierFloor) {
         (uint8 tier, bool assigned) = IEWBWhaleVaultBridgeView(vault).tokenTiers(tokenId);
         if (!assigned) revert TierNotAssigned(tokenId);
         if (tier >= 4) revert InvalidTier(tier);
 
-        (bool ok, bytes memory data) = oracle.staticcall(
-            abi.encodeWithSelector(IEWBTieredOracleBridgeView.getTierFloorETH.selector, tier)
-        );
+        (bool ok, bytes memory data) =
+            oracle.staticcall(abi.encodeWithSelector(IEWBTieredOracleBridgeView.getTierFloorETH.selector, tier));
         if (!ok) {
             if (data.length == 0) revert OracleFloorZero();
             assembly {
@@ -1069,27 +981,20 @@ contract EWBCreditBridge {
     /// @dev Legacy single-floor oracle path, unchanged: one batch average
     ///      face within the oracle's ±5% floor deviation, with the old
     ///      manual-floor freshness read.
-    function _legacyFloor(uint256 faceETH, uint256 tokenCount)
-        private
-        view
-        returns (uint256 floorETH)
-    {
+    function _legacyFloor(uint256 faceETH, uint256 tokenCount) private view returns (uint256 floorETH) {
         floorETH = IEWBGorillaOracleBridgeView(oracle).getFloorPriceETH();
         if (floorETH == 0) revert OracleFloorZero();
 
         if (IEWBGorillaOracleBridgeView(oracle).useManualFloor()) {
             uint256 setAt = IEWBGorillaOracleBridgeView(oracle).manualFloorSetAt();
             uint256 maxAge = IEWBGorillaOracleBridgeView(oracle).manualFloorMaxAge();
-            if (
-                setAt == 0 || maxAge == 0 || block.timestamp < setAt
-                    || block.timestamp - setAt > maxAge
-            ) revert OracleFloorStale(setAt, maxAge);
+            if (setAt == 0 || maxAge == 0 || block.timestamp < setAt || block.timestamp - setAt > maxAge) {
+                revert OracleFloorStale(setAt, maxAge);
+            }
         }
 
         uint256 perTokenFaceETH = faceETH / tokenCount;
-        uint256 diff = perTokenFaceETH > floorETH
-            ? perTokenFaceETH - floorETH
-            : floorETH - perTokenFaceETH;
+        uint256 diff = perTokenFaceETH > floorETH ? perTokenFaceETH - floorETH : floorETH - perTokenFaceETH;
         if (diff * 10000 > floorETH * maxDeviationBps) {
             revert PriceDeviation(perTokenFaceETH, floorETH, maxDeviationBps);
         }
@@ -1132,11 +1037,7 @@ contract EWBCreditBridge {
 
     /// @dev USD is taken at 18 decimals from ETH wei and the oracle's 18-decimal
     ///      ETH/USD price, then converted to USDC base units at usdcDecimals.
-    function _maxCreditUsdc(uint256 faceETH, uint256 ethUsd)
-        private
-        view
-        returns (uint256)
-    {
+    function _maxCreditUsdc(uint256 faceETH, uint256 ethUsd) private view returns (uint256) {
         uint256 usd18 = (faceETH * ethUsd) / 1e18;
         return (usd18 * ltvBps * (uint256(10) ** usdcDecimals)) / (10000 * 1e18);
     }
@@ -1174,19 +1075,14 @@ contract EWBCreditBridge {
                 bytes32 recoveryRef = keccak256(abi.encode(loanId, beforeOutstanding, amountUsdc));
                 _report(
                     abi.encodeWithSelector(
-                        IEWBLifecycleVaultBridgeView.recordRecovery.selector,
-                        loan.lockId,
-                        amountUsdc,
-                        recoveryRef
+                        IEWBLifecycleVaultBridgeView.recordRecovery.selector, loan.lockId, amountUsdc, recoveryRef
                     ),
                     loan.lockId
                 );
             } else {
                 _report(
                     abi.encodeWithSelector(
-                        IEWBLifecycleVaultBridgeView.reportRepayment.selector,
-                        loan.lockId,
-                        amountUsdc
+                        IEWBLifecycleVaultBridgeView.reportRepayment.selector, loan.lockId, amountUsdc
                     ),
                     loan.lockId
                 );
@@ -1204,9 +1100,8 @@ contract EWBCreditBridge {
     /// @dev True when the wired vault answers `LOCK_TERM()`: the lifecycle
     ///      vault, to which this bridge reports every loan event.
     function _isLifecycleVault() private view returns (bool) {
-        (bool ok, bytes memory data) = vault.staticcall(
-            abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.LOCK_TERM.selector)
-        );
+        (bool ok, bytes memory data) =
+            vault.staticcall(abi.encodeWithSelector(IEWBLifecycleVaultBridgeView.LOCK_TERM.selector));
         return ok && data.length >= 32 && abi.decode(data, (uint256)) > 0;
     }
 
@@ -1236,10 +1131,7 @@ contract EWBCreditBridge {
         round.facilityUsdcAtReconcile = IERC20BridgeView(usdc).balanceOf(fundingAddress);
         round.totalOutstandingAtReconcile = totalOutstandingUsdc;
         emit RoundReconciled(
-            round.roundId,
-            round.lockId,
-            round.facilityUsdcAtReconcile,
-            round.totalOutstandingAtReconcile
+            round.roundId, round.lockId, round.facilityUsdcAtReconcile, round.totalOutstandingAtReconcile
         );
     }
 

@@ -36,11 +36,7 @@ contract LifeMockFeed {
         _updatedAt = updatedAt_;
     }
 
-    function latestRoundData()
-        external
-        view
-        returns (uint80, int256, uint256, uint256, uint80)
-    {
+    function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80) {
         return (1, _answer, _updatedAt, _updatedAt, 1);
     }
 }
@@ -60,13 +56,11 @@ contract LifeMockCollection {
 }
 
 contract LifeMockRegistry {
-    function _initCode(
-        address implementation,
-        bytes32 salt,
-        uint256 chainId,
-        address tokenContract,
-        uint256 tokenId
-    ) private pure returns (bytes memory) {
+    function _initCode(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
+        private
+        pure
+        returns (bytes memory)
+    {
         return abi.encodePacked(
             hex"3d60ad80600a3d3981f3",
             hex"363d3d373d3d3d363d73",
@@ -76,23 +70,19 @@ contract LifeMockRegistry {
         );
     }
 
-    function _salt(
-        address implementation,
-        bytes32 salt,
-        uint256 chainId,
-        address tokenContract,
-        uint256 tokenId
-    ) private pure returns (bytes32) {
+    function _salt(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
+        private
+        pure
+        returns (bytes32)
+    {
         return keccak256(abi.encode(implementation, salt, chainId, tokenContract, tokenId));
     }
 
-    function account(
-        address implementation,
-        bytes32 salt,
-        uint256 chainId,
-        address tokenContract,
-        uint256 tokenId
-    ) public view returns (address) {
+    function account(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
+        public
+        view
+        returns (address)
+    {
         bytes32 hash = keccak256(_initCode(implementation, salt, chainId, tokenContract, tokenId));
         return address(
             uint160(
@@ -198,8 +188,7 @@ contract LifeBadBoundAccount {
 ///         double credit; unauthorized write-off reverts; ERC-6551 account
 ///         lien protects the WETH during debt.
 contract EWBLifecycleTest {
-    VmLifecycle private constant vm =
-        VmLifecycle(address(uint160(uint256(keccak256("hevm cheat code")))));
+    VmLifecycle private constant vm = VmLifecycle(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     address private constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address private constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
@@ -262,10 +251,7 @@ contract EWBLifecycleTest {
         return 1 ether;
     }
 
-    function _reserveBind(uint256 tokenId, uint8 tier, uint256 expiry)
-        private
-        returns (uint256 lockId)
-    {
+    function _reserveBind(uint256 tokenId, uint8 tier, uint256 expiry) private returns (uint256 lockId) {
         vm.prank(OWNER);
         lockId = vault.reserveRight(tier, "EWB right", expiry);
         LifeMockCollection(COLLECTION).mintTo(OWNER, tokenId);
@@ -275,9 +261,8 @@ contract EWBLifecycleTest {
         tiers[0] = tier;
         vm.prank(OWNER);
         vault.setTokenTiers(ids, tiers);
-        address account = LifeMockRegistry(REGISTRY).createAccount(
-            address(implementation), bytes32(0), 1, COLLECTION, tokenId
-        );
+        address account =
+            LifeMockRegistry(REGISTRY).createAccount(address(implementation), bytes32(0), 1, COLLECTION, tokenId);
         LifeMockWETH(WETH).setBalance(account, _tierFace(tier));
         vm.prank(OWNER);
         vault.bindRight(lockId, tokenId);
@@ -304,7 +289,7 @@ contract EWBLifecycleTest {
 
         uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed, "financed");
-        (, , , , , , uint256 claim, uint256 recordLoan, uint256 dueAt) = vault.claimOf(lockId);
+        (,,,,,, uint256 claim, uint256 recordLoan, uint256 dueAt) = vault.claimOf(lockId);
         require(recordLoan == loanId && claim == 10_000e6, "loan reported to the vault");
         require(dueAt == NOW + LOCK_TERM, "due date");
 
@@ -339,7 +324,7 @@ contract EWBLifecycleTest {
         bridge.finance(lockId, BORROWER, 10_000e6);
 
         // The vault itself refuses a due date beyond expiresAt.
-        (, , , , uint256 expiresAt,,) = vault.getLock(lockId);
+        (,,,, uint256 expiresAt,,) = vault.getLock(lockId);
         vm.prank(address(bridge));
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LoanOutlivesCollateral.selector);
         vault.reportFinancing(lockId, 77, 1_000e6, expiresAt + 1);
@@ -348,14 +333,13 @@ contract EWBLifecycleTest {
     function testExtensionExtendsCollateralExpirySafely() public {
         uint256 lockId = _reserveBind(6037, 0, 0);
         bridge.finance(lockId, BORROWER, 10_000e6);
-        (, , , , uint256 expiresAt,,) = vault.getLock(lockId);
+        (,,,, uint256 expiresAt,,) = vault.getLock(lockId);
         require(expiresAt == NOW + LOCK_TERM, "initial expiry");
 
         uint256 newDue = expiresAt + 30 days;
         vm.prank(OWNER);
         vault.extendLoan(lockId, newDue);
-        (uint256[] memory ids, uint256 faceETH, , , uint256 extendedExpiry, bool active,) =
-            vault.getLock(lockId);
+        (uint256[] memory ids, uint256 faceETH,,, uint256 extendedExpiry, bool active,) = vault.getLock(lockId);
         require(ids.length == 1 && faceETH == 315 ether && active, "lock kept");
         require(extendedExpiry == newDue, "collateral expiry extended with the loan");
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed, "still financed");
@@ -378,9 +362,9 @@ contract EWBLifecycleTest {
         // The NFT moves to another holder while the debt stands.
         LifeMockCollection(COLLECTION).mintTo(OTHER, 5001);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed, "still financed");
-        (, , , , , bool active,) = vault.getLock(lockId);
+        (,,,,, bool active,) = vault.getLock(lockId);
         require(active && vault.isMintingRightLocked(5001), "lock remains active");
-        (, , , , , , uint256 claim, uint256 recordLoan,) = vault.claimOf(lockId);
+        (,,,,,, uint256 claim, uint256 recordLoan,) = vault.claimOf(lockId);
         require(claim == 100_000e6 && recordLoan == loanId, "claim unchanged by transfer");
 
         _payBridge(100_000e6);
@@ -411,8 +395,7 @@ contract EWBLifecycleTest {
 
         // A wrong account implementation's token() does not bind.
         LifeBadBoundAccount bad = new LifeBadBoundAccount();
-        EWBWhaleVaultLifecycle badVault =
-            new EWBWhaleVaultLifecycle(address(oracle), address(bad));
+        EWBWhaleVaultLifecycle badVault = new EWBWhaleVaultLifecycle(address(oracle), address(bad));
         vm.prank(OWNER);
         badVault.setTokenTiers(ids, tiers);
         vm.prank(OWNER);
@@ -433,9 +416,8 @@ contract EWBLifecycleTest {
         vault.setTokenTiers(ids, tiers);
         vm.prank(OWNER);
         uint256 lockId = vault.reserveRight(0, "EWB right", 0);
-        address account = LifeMockRegistry(REGISTRY).createAccount(
-            address(implementation), bytes32(0), 1, COLLECTION, 5110
-        );
+        address account =
+            LifeMockRegistry(REGISTRY).createAccount(address(implementation), bytes32(0), 1, COLLECTION, 5110);
         LifeMockWETH(WETH).setBalance(account, 314 ether);
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.BackingMoved.selector);
@@ -454,7 +436,7 @@ contract EWBLifecycleTest {
         vault.recordDefault(lockId);
         vm.prank(OWNER);
         vault.recordRecovery(lockId, 40_000e6, keccak256("recovery-1"));
-        (, , , uint256 recoveredUsdc,,, uint256 claim,,) = vault.claimOf(lockId);
+        (,,, uint256 recoveredUsdc,,, uint256 claim,,) = vault.claimOf(lockId);
         require(recoveredUsdc == 40_000e6 && claim == 60_000e6, "residual claim kept");
 
         vm.prank(OWNER);
@@ -485,8 +467,7 @@ contract EWBLifecycleTest {
         vault.recordDefault(lockId);
         vm.prank(OWNER);
         vault.recordRecovery(lockId, 12_000e6, keccak256("excess-recovery"));
-        (, , , uint256 recoveredUsdc,, uint256 excessUsdc, uint256 claim,,) =
-            vault.claimOf(lockId);
+        (,,, uint256 recoveredUsdc,, uint256 excessUsdc, uint256 claim,,) = vault.claimOf(lockId);
         require(recoveredUsdc == 10_000e6 && excessUsdc == 2_000e6, "excess recorded apart");
         require(claim == 0, "claim cleared");
 
@@ -508,8 +489,7 @@ contract EWBLifecycleTest {
         vm.prank(OWNER);
         vault.recordWriteOff(lockId, 100_000e6);
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Defaulted, "not repaid");
-        (, , uint256 repaidUsdc,, uint256 writtenOffUsdc,, uint256 claim,,) =
-            vault.claimOf(lockId);
+        (,, uint256 repaidUsdc,, uint256 writtenOffUsdc,, uint256 claim,,) = vault.claimOf(lockId);
         require(repaidUsdc == 0 && writtenOffUsdc == 100_000e6 && claim == 0, "write-off apart");
 
         vm.prank(OWNER);
@@ -559,7 +539,7 @@ contract EWBLifecycleTest {
         vm.prank(address(bridge));
         vm.expectPartialRevert(EWBWhaleVaultLifecycle.LockNotInState.selector);
         vault.reportRepayment(lockId, 1);
-        (, , uint256 repaidUsdc,,,, uint256 claim,,) = vault.claimOf(lockId);
+        (,, uint256 repaidUsdc,,,, uint256 claim,,) = vault.claimOf(lockId);
         require(repaidUsdc == 100_000e6 && claim == 0, "no double credit");
 
         // Default and recovery replay protection.
@@ -599,15 +579,13 @@ contract EWBLifecycleTest {
         // the lien through execute.
         vm.prank(OWNER);
         vm.expectPartialRevert(EWBTokenBoundAccount.LienProtected.selector);
-        EWBTokenBoundAccount(payable(account)).execute(
-            WETH, 0, abi.encodeWithSelector(bytes4(keccak256("withdraw(uint256)")), 1 ether), 0
-        );
+        EWBTokenBoundAccount(payable(account))
+            .execute(WETH, 0, abi.encodeWithSelector(bytes4(keccak256("withdraw(uint256)")), 1 ether), 0);
         LifeMockCollection(COLLECTION).mintTo(OTHER, 5900);
         vm.prank(OTHER);
         vm.expectPartialRevert(EWBTokenBoundAccount.LienProtected.selector);
-        EWBTokenBoundAccount(payable(account)).execute(
-            WETH, 0, abi.encodeWithSelector(bytes4(keccak256("withdraw(uint256)")), 1 ether), 0
-        );
+        EWBTokenBoundAccount(payable(account))
+            .execute(WETH, 0, abi.encodeWithSelector(bytes4(keccak256("withdraw(uint256)")), 1 ether), 0);
 
         // Default; the lender takes its lien from the account.
         uint256 loanId = bridge.finance(lockId, BORROWER, 10_000e6);
@@ -630,9 +608,7 @@ contract EWBLifecycleTest {
             lockId,
             WETH,
             0,
-            abi.encodeWithSelector(
-                bytes4(keccak256("transfer(address,uint256)")), address(vault), 10 ether
-            )
+            abi.encodeWithSelector(bytes4(keccak256("transfer(address,uint256)")), address(vault), 10 ether)
         );
         require(LifeMockWETH(WETH).balanceOf(address(vault)) == 10 ether, "lender recovered WETH");
         require(LifeMockWETH(WETH).balanceOf(account) == 12 ether, "remaining backing");
@@ -647,10 +623,7 @@ contract EWBLifecycleTest {
         require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Resolved, "resolved");
         vm.prank(OWNER);
         vault.unlockMintingRights(lockId);
-        require(
-            vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Unlocked,
-            "unlocked after the lien is claimed"
-        );
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Unlocked, "unlocked after the lien is claimed");
     }
 
     // ── bindAndFinance: the bind and the loan in one transaction ──────
@@ -665,9 +638,8 @@ contract EWBLifecycleTest {
         tiers[0] = tier;
         vm.prank(OWNER);
         vault.setTokenTiers(ids, tiers);
-        address account = LifeMockRegistry(REGISTRY).createAccount(
-            address(implementation), bytes32(0), 1, COLLECTION, tokenId
-        );
+        address account =
+            LifeMockRegistry(REGISTRY).createAccount(address(implementation), bytes32(0), 1, COLLECTION, tokenId);
         LifeMockWETH(WETH).setBalance(account, _tierFace(tier));
     }
 
@@ -681,11 +653,8 @@ contract EWBLifecycleTest {
         vm.prank(OWNER);
         vault.bindAndFinance(lockId, 5151, BORROWER, 10_000e6);
 
-        require(
-            vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed,
-            "bound and financed in one transaction"
-        );
-        (, , , , , , uint256 claim, uint256 recordLoan, uint256 dueAt) = vault.claimOf(lockId);
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Financed, "bound and financed in one transaction");
+        (,,,,,, uint256 claim, uint256 recordLoan, uint256 dueAt) = vault.claimOf(lockId);
         require(recordLoan == 1 && claim == 10_000e6, "loan reported to the vault");
         require(dueAt == NOW + LOCK_TERM, "due date equals the 365-day bound expiry");
         (, uint256 faceETH,,, uint256 expiresAt, bool active,) = vault.getLock(lockId);
@@ -713,10 +682,7 @@ contract EWBLifecycleTest {
         vm.expectPartialRevert(EWBCreditBridge.ZeroAddress.selector);
         vault.bindAndFinance(lockId, 5152, address(0), 10_000e6);
 
-        require(
-            vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Reserved,
-            "the bind reverted with the finance"
-        );
+        require(vault.stateOf(lockId) == EWBWhaleVaultLifecycle.State.Reserved, "the bind reverted with the finance");
         require(!vault.tokenIdLocked(5152), "the token is not locked");
         require(vault.tokenIdToLockId(5152) == 0, "no lock link recorded");
         require(bridge.outstandingDebt(lockId) == 0, "no debt recorded");
