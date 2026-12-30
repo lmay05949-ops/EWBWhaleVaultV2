@@ -1,0 +1,30 @@
+{
+  "solc": "0.8.19",
+  "optimizerRuns": 200,
+  "evmVersion": "cancun",
+  "viaIr": false,
+  "financialStatus": "HOLD",
+  "contracts": {
+    "EWBUnmintedDeedAccount": {
+      "source": "EWBUnmintedDeedAccount.sol",
+      "creationBytes": 6176,
+      "creationSha256": "c4088e7e962f2cb25291994fadb298d2f39acb698995d311686267938cab5ded",
+      "runtimeBytes": 6144,
+      "runtimeSha256": "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544"
+    },
+    "EWBMintingRightsAuthority": {
+      "source": "EWBMintingRightsAuthority.sol",
+      "creationBytes": 15672,
+      "creationSha256": "f37eb480ea133478bff8d320ae828beb0d3030415da4b195ecad9cfd5144ffe5",
+      "runtimeBytes": 15168,
+      "runtimeSha256": "2d06f45f0b272e5c4cea2ca29d1e2301eeba041cfeeea9a97a41c42e6215823b"
+    },
+    "EWBTwoRightDeedBinding": {
+      "source": "EWBTwoRightDeedBinding.sol",
+      "creationBytes": 6394,
+      "creationSha256": "c9697fe30c5a12968858d0075ccd94cfd21f1ff59dd73b9ceb4edd940a23861a",
+      "runtimeBytes": 5133,
+      "runtimeSha256": "1eb7973961d17ef057ee36d21f74543c35c12c4e7550baa2328be782731d4c95"
+    }
+  }
+}
