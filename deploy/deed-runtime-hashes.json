@@ -14,17 +14,17 @@
     },
     "EWBMintingRightsAuthority": {
       "source": "EWBMintingRightsAuthority.sol",
-      "creationBytes": 16097,
-      "creationSha256": "5882dfc403ac8018f5a99a56277b59f4c9d86eb4ad2f0bf27abd657c4fbfb16b",
-      "runtimeBytes": 15593,
-      "runtimeSha256": "962955f53028e63e5f5c2530f7fdb0a0660c34432d5edbfe4c0fbb783be77281"
+      "creationBytes": 16213,
+      "creationSha256": "15596d6ddda7209d1996c739c0570d6b3a61b059da0879e8f186780a0cbd46d5",
+      "runtimeBytes": 15702,
+      "runtimeSha256": "3586d02c152b0650e4524d77e6462670a44ce57e7fba5861aa40732a56539eea"
     },
     "EWBUnmintedRightsVault": {
       "source": "EWBUnmintedRightsVault.sol",
-      "creationBytes": 4790,
-      "creationSha256": "5a8663adb3787fa1bf587edc876f235791ebc6d8eada845a98b59215376a943e",
-      "runtimeBytes": 4584,
-      "runtimeSha256": "4d6856ded94d1f7a7a16266aae60348c6aadff79970b18d55ec7da0c0aef2eca"
+      "creationBytes": 4930,
+      "creationSha256": "349188a719d2f62de3dbb4d79fd620f85f7b6855d139aec5562d8eb4298f17b6",
+      "runtimeBytes": 4724,
+      "runtimeSha256": "ddcbe3cabcb0cca7d0a510f8a311e96115bf6126fe205f71b0754dd1f8dd626b"
     },
     "EWBTwoRightDeedBinding": {
       "source": "EWBTwoRightDeedBinding.sol",

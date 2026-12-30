@@ -119,7 +119,74 @@ jobs:
             live-readiness-execution.log
           if-no-files-found: warn
 
-  fresh-readiness:
+  fresh-payload-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Payload integrity gate (offline, no RPC)
+        shell: bash
+        run: |
+          set -euo pipefail
+          jq -n '{gate:"payload-integrity",financialHold:true,payloadUnchanged:false,rpcRequired:false}' > fresh-payload-integrity.json
+          echo "6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df  unsigned-review.json" | sha256sum -c -
+          CHAIN=$(jq -r '.chainId' unsigned-review.json)
+          test "$CHAIN" = "1"
+          TO=$(jq -r '.to' unsigned-review.json)
+          # Contract creation: to is null, so there is NO four-byte function
+          # selector. Do not parse the first four bytes as one.
+          test "$TO" = "null"
+          VALUE=$(jq -r '.value' unsigned-review.json)
+          test "$VALUE" = "0"
+          DATA=$(jq -r '.data' unsigned-review.json)
+          [[ "$DATA" == 0x* ]]
+          DATA_NO0X=${DATA#0x}
+          [[ "$DATA_NO0X" =~ ^[0-9a-fA-F]+$ ]]
+          test $(( ${#DATA_NO0X} % 2 )) -eq 0
+          # Split creation bytecode and ABI-encoded constructor args separately.
+          ADMIN=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
+          ARGS=$(cast abi-encode "constructor(address,address)" "$ADMIN" "$ADMIN")
+          ARGS_NO0X=${ARGS#0x}
+          ARGS_NO0X=${ARGS_NO0X,,}
+          ARGS_LEN=${#ARGS_NO0X}
+          test $(( ${#DATA_NO0X} > ARGS_LEN ))
+          SUFFIX=${DATA_NO0X: -$ARGS_LEN}
+          test "${SUFFIX,,}" = "$ARGS_NO0X"
+          CREATION_HEX=${DATA_NO0X:0:${#DATA_NO0X}-$ARGS_LEN}
+          test ${#CREATION_HEX} -gt 0
+          # Round-trip the constructor arguments.
+          DECODED=$(cast abi-decode "f(address,address)" "0x$ARGS_NO0X" | tr 'A-Z' 'a-z')
+          echo "$DECODED" | grep -q "${ADMIN,,}"
+          # Compare the payload creation bytecode with the compiled source.
+          COMPILED=$(forge inspect contracts/EWBAtomicDrawdownDelegatee.sol:EWBAtomicDrawdownDelegatee bytecode --use 0.8.26)
+          COMPILED=${COMPILED#0x}
+          test "${CREATION_HEX,,}" = "${COMPILED,,}"
+          CREATION_SHA256=$(printf '%s' "$CREATION_HEX" | xxd -r -p | sha256sum | awk '{print $1}')
+          COMPILED_SHA256=$(printf '%s' "$COMPILED" | xxd -r -p | sha256sum | awk '{print $1}')
+          test "$CREATION_SHA256" = "$COMPILED_SHA256"
+          # Keccak-256 of the calldata is separate from the SHA-256 manifest
+          # hashes of the bytecode; they are not interchangeable.
+          CALLDATA_KECCAK=$(cast keccak "$DATA")
+          echo "payload_file_sha256=6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df"
+          echo "creation_bytecode_sha256=$CREATION_SHA256"
+          echo "calldata_keccak256=$CALLDATA_KECCAK"
+          echo "constructor_args_selector=none (contract creation, to=null)"
+          jq -n --arg sha "$CREATION_SHA256" --arg keccak "$CALLDATA_KECCAK" '{gate:"payload-integrity",financialHold:true,payloadUnchanged:true,rpcRequired:false,creationBytecodeSha256:$sha,calldataKeccak256:$keccak,creationHasSelector:false,constructorArgsRoundTrip:true}' > fresh-payload-integrity.json
+      - name: Package payload integrity result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fresh-payload-integrity-${{ github.run_id }}
+          path: |
+            unsigned-review.json
+            fresh-payload-integrity.json
+          if-no-files-found: warn
+
+  fresh-mainnet-readiness:
+    needs: fresh-payload-integrity
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -130,24 +197,33 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
-      - name: Verify payload and capture current Mainnet block
+      - name: Mainnet readiness gate (authenticated RPC)
         shell: bash
         run: |
           set -euo pipefail
-          jq -n '{financialHold:true,realFundingVerified:false,readinessStatus:"BLOCKED",settlementVerified:false,blocker:"Fresh certification incomplete"}' > fresh-readiness-result.json
-          echo "6435afc798d47daa60c9d33f932055c2c5a3faa955705c51825f2c81375d61df  unsigned-review.json" | sha256sum -c -
+          jq -n '{gate:"mainnet-readiness",financialHold:true,realFundingVerified:false,readinessStatus:"BLOCKED",settlementVerified:false,blocker:"Fresh certification incomplete"}' > fresh-readiness-result.json
           if [[ -z "${MAINNET_RPC_URL:-}" ]]; then
             reason="Authenticated RPC secret unavailable"
-            echo "::warning::$reason; skipping fresh certification (set MAINNET_RPC_URL to enable)."
-            jq -n --arg reason "$reason" '{readOnlyFork:true,financialHold:true,realFundingVerified:false,readinessStatus:"BLOCKED",settlementVerified:false,settlementStatus:"NOT_EXECUTED",blocker:$reason,testStatus:"NOT_RUN",skipped:true,transactionPrepared:"false"}' > fresh-readiness-result.json
+            echo "::warning::$reason; skipping Mainnet readiness (set MAINNET_RPC_URL to enable)."
+            jq -n --arg reason "$reason" '{gate:"mainnet-readiness",rpcRequired:true,rpcAvailable:false,readOnlyFork:true,financialHold:true,realFundingVerified:false,readinessStatus:"BLOCKED",settlementVerified:false,settlementStatus:"NOT_EXECUTED",blocker:$reason,testStatus:"NOT_RUN",skipped:true,transactionPrepared:"false"}' > fresh-readiness-result.json
             echo "Fresh certification not executed: $reason" | tee fresh-readiness-execution.log
             exit 0
           fi
-          chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null)
-          [[ "$chain" == 1 ]]
-          block=$(cast block-number --rpc-url "$MAINNET_RPC_URL" 2>/dev/null)
-          [[ "$block" =~ ^[0-9]+$ ]] && (( block > 26706000 ))
-          cast block "$block" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1
+          if ! chain=$(cast chain-id --rpc-url "$MAINNET_RPC_URL" 2>/dev/null) || [[ "$chain" != "1" ]]; then
+            reason="RPC_FAILURE: authenticated RPC chain ID validation failed"
+            echo "::error::$reason"
+            jq -n --arg reason "$reason" '{gate:"mainnet-readiness",rpcRequired:true,rpcAvailable:false,financialHold:true,realFundingVerified:false,readinessStatus:"BLOCKED",settlementVerified:false,settlementStatus:"NOT_EXECUTED",blocker:$reason,testStatus:"NOT_RUN",transactionPrepared:"false"}' > fresh-readiness-result.json
+            echo "Fresh certification not executed: $reason" | tee fresh-readiness-execution.log
+            exit 1
+          fi
+          block=$(cast block-number --rpc-url "$MAINNET_RPC_URL" 2>/dev/null || true)
+          if ! [[ "$block" =~ ^[0-9]+$ ]] || ! (( block > 26706000 )) || ! cast block "$block" --rpc-url "$MAINNET_RPC_URL" >/dev/null 2>&1; then
+            reason="RPC_FAILURE: authenticated RPC could not read the current Mainnet block"
+            echo "::error::$reason"
+            jq -n --arg reason "$reason" '{gate:"mainnet-readiness",rpcRequired:true,rpcAvailable:false,financialHold:true,realFundingVerified:false,readinessStatus:"BLOCKED",settlementVerified:false,settlementStatus:"NOT_EXECUTED",blocker:$reason,testStatus:"NOT_RUN",transactionPrepared:"false"}' > fresh-readiness-result.json
+            echo "Fresh certification not executed: $reason" | tee fresh-readiness-execution.log
+            exit 1
+          fi
           echo "LIVE_READINESS_BLOCK=$block" >> "$GITHUB_ENV"
           echo "EWB_FRESH_RPC_READY=1" >> "$GITHUB_ENV"
           echo "Fresh Mainnet snapshot: $block"
@@ -158,7 +234,7 @@ jobs:
           set -euo pipefail
           forge test --match-contract EWBLiveDrawdownReadinessMainnetFork --fork-url "$MAINNET_RPC_URL" --fork-block-number "$LIVE_READINESS_BLOCK" --use 0.8.26 -vv 2>&1 | tee fresh-readiness-execution.log
           jq --arg block "$LIVE_READINESS_BLOCK" -e '.chainId == 1 and (.forkBlockNumber|tostring) == $block and .financialHold == true' live-readiness-result.json >/dev/null
-          jq '. + {settlementVerified:false, settlementStatus:"NOT_EXECUTED", financialHold:true}' live-readiness-result.json > fresh-readiness-result.json
+          jq '. + {settlementVerified:false, settlementStatus:"NOT_EXECUTED", financialHold:true, gate:"mainnet-readiness", rpcRequired:true}' live-readiness-result.json > fresh-readiness-result.json
           jq -e '.realFundingVerified == true and .readinessStatus == "READY"' fresh-readiness-result.json >/dev/null
       - name: Package fresh snapshot evidence (no signing or broadcast)
         if: always()

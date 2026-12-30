@@ -19,15 +19,16 @@ Machine-readable: `deploy/deed-only-deployment-manifest.json` and
 * **Deed ID generated:** `0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af`
   = `keccak256(abi.encode(keccak256("EWB_MINTING_RIGHTS_DEED_V1"), 1, controller,
   0x0c06…e3A4, 761, 871, 315e18, 630e18, 63072000, 20e18))`.
-* **Hashes (EWBWhaleVaultV2 source at `d59c9f6`, post-format):**
+* **Hashes (EWBWhaleVaultV2 source at `578a024`):**
   `EWBUnmintedDeedAccount` creation 6176 B `c4088e7e…5ded`, runtime 6144 B
-  `0d477c83…0544`; `EWBMintingRightsAuthority` creation 16097 B `5882dfc4…b16b`,
-  runtime 15593 B `962955f5…7281`; `EWBUnmintedRightsVault` creation 4790 B
-  `5a8663ad…943e`, runtime 4584 B `4d6856de…2eca`. The authority hash moved
-  again with the fail-closed USDC release check (`UsdcDebtUnreadable`) and the
-  `enforcedFor` lock binding; the predicted CREATE addresses are nonce-based
-  and unchanged. `scripts/verify-deed-hashes.py` recomputes the sha256 from the
-  committed `.hex` files and fails on any disagreement with the manifest.
+  `0d477c83…0544`; `EWBMintingRightsAuthority` creation 16213 B `15596d6d…46d5`,
+  runtime 15702 B `3586d02c…9eea`; `EWBUnmintedRightsVault` creation 4930 B
+  `349188a7…f17b6` (prefix `349188a7`), runtime 4724 B `ddcbe3ca…626b`. The
+  vault hash moved with `tokenTiers()` for the deed rights and the authority
+  hash moved with reading the floor from the vault oracle (fresh tiered
+  `EWBFloorOracleFresh` 315/22). `scripts/verify-deed-hashes.py` recomputes the
+  sha256 from the committed `.hex` files and fails on any disagreement with the
+  manifest.
 * **Unsigned Ballet transactions prepared** (`deploy/deed-only-unsigned-txs.json`),
   predicted at Ballet nonce 714: implementation `0x699447D8…38df`, vault
   `0xcDB004aE…9c7f`, authority `0x70878369…8eD3`, accounts `0x9b33D0e2…009C`
