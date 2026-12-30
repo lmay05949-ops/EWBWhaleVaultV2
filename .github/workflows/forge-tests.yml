@@ -45,6 +45,9 @@ jobs:
         # The activation suite is mandatory in erc6551-activation-gate-ci.yml
         # (fork-preflight + unconditional aggregate). Never treat this exclusion
         # as activation certification or permission to publish/sign/broadcast.
+        # Fork tests pick their own RPC and block from FORK_RPC_URL and
+        # FORK_BLOCK_NUMBER; MAINNET_RPC_URL stays empty as before so the
+        # suites pinned to an old archive block still skip without archive state.
         run: |
           set -euo pipefail
           test "$PUBLISH_BATCH" = false
@@ -54,6 +57,8 @@ jobs:
           test "$CLAIM_LIEN" = FAIL_CLOSED
           test -n "$FORK_BLOCK_NUMBER"
           test -n "$FORK_RPC_URL"
-          forge test --fork-url "$FORK_RPC_URL" --fork-block-number "$FORK_BLOCK_NUMBER" --no-match-path 'test/PR31ActivationForkGate.t.sol' -vvv
+          forge test --no-match-path 'test/PR31ActivationForkGate.t.sol' -vvv
+        env:
+          MAINNET_RPC_URL: ""
       - name: Round loop fork record
         run: if [ -f round-loop-fork-result.json ]; then cat round-loop-fork-result.json; fi
