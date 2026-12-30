@@ -56,7 +56,11 @@ def main():
     bytecode_dir.mkdir(parents=True, exist_ok=True)
     for target, name in TARGETS[:3]:
         creation = inspect(target, "bytecode")
-        (bytecode_dir / (name + ".hex")).write_text("0x" + creation.hex() + "\n")
+        text = "0x" + creation.hex()
+        # Wrapped at 120 characters per line so every line stays readable by
+        # tools that cut long lines; join the lines for the verbatim 0x string.
+        lines = [text[i:i + 120] for i in range(0, len(text), 120)]
+        (bytecode_dir / (name + ".hex")).write_text("\n".join(lines) + "\n")
         print(name + " creation bytes: " + str(len(creation)))
 
 
