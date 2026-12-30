@@ -47,8 +47,7 @@ contract EWBMintingRightsAuthority {
 
     bytes32 private constant ZERO_SALT = bytes32(0);
     bytes4 private constant ERC1271_MAGIC = 0x1626ba7e;
-    uint256 private constant SECP256K1_HALF_ORDER =
-        0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
+    uint256 private constant SECP256K1_HALF_ORDER = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
 
     uint256 public constant RIGHT_761 = 761;
     uint256 public constant RIGHT_871 = 871;
@@ -191,11 +190,7 @@ contract EWBMintingRightsAuthority {
     /// @notice True when the signature is by the right's bound ERC-6551 account:
     ///         checked through ERC-1271 on that account (ecrecover fallback only
     ///         if the bound account has no code).
-    function verifySigner(uint256 tokenId, bytes32 digest, bytes calldata signature)
-        external
-        view
-        returns (bool)
-    {
+    function verifySigner(uint256 tokenId, bytes32 digest, bytes calldata signature) external view returns (bool) {
         address account = rights[tokenId].account;
         if (account == address(0)) return false;
         if (account.code.length != 0) {
