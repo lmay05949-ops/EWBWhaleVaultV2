@@ -225,9 +225,7 @@ contract UnmintedDeedTest {
         authority.bindLock(7, DEED);
         vm.warp(block.timestamp + 731 days);
         // A reverting recorder call blocks release rather than reading as zero.
-        vm.mockCallRevert(
-            address(this), abi.encodeWithSignature("outstandingByLock(uint256)", uint256(7)), bytes("")
-        );
+        vm.mockCallRevert(address(this), abi.encodeWithSignature("outstandingByLock(uint256)", uint256(7)), bytes(""));
         vm.expectRevert(abi.encodeWithSelector(Authority.UsdcDebtUnreadable.selector, 7));
         vm.prank(B);
         authority.release();
@@ -242,9 +240,7 @@ contract UnmintedDeedTest {
         authority.bindLock(7, DEED);
         vm.warp(block.timestamp + 731 days);
         // Fewer than 32 returned bytes is not a valid debt balance.
-        vm.mockCall(
-            address(this), abi.encodeWithSignature("outstandingByLock(uint256)", uint256(7)), hex"1234"
-        );
+        vm.mockCall(address(this), abi.encodeWithSignature("outstandingByLock(uint256)", uint256(7)), hex"1234");
         vm.expectRevert(abi.encodeWithSelector(Authority.UsdcDebtUnreadable.selector, 7));
         vm.prank(B);
         authority.release();
