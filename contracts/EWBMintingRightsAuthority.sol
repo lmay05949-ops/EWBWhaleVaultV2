@@ -400,41 +400,44 @@ contract EWBMintingRightsAuthority {
         bool certified;
     }
 
+    struct DeedView {
+        address controller_;
+        uint256 mintingRight;
+        uint256 faceValuePerRight;
+        uint256 combinedDeedValue;
+        bytes32 deed;
+        uint256 lockTerm;
+        bool lockActive;
+        bool dualApproved;
+        uint256 facilityCap;
+        bool bound;
+        address account;
+        uint256 oracleFloor;
+        bool financialHold;
+        bool certified;
+    }
+
     /// @notice Read-only deed status for one bound right.
-    function deedStatus(uint256 tokenId)
-        external
-        view
-        returns (
-            address controller_,
-            uint256 mintingRight,
-            uint256 faceValuePerRight,
-            uint256 combinedDeedValue,
-            bytes32 deed,
-            uint256 lockTerm,
-            bool lockActive,
-            bool dualApproved,
-            uint256 facilityCap,
-            bool bound,
-            address account,
-            uint256 oracleFloor,
-            bool financialHold,
-            bool certified
-        )
-    {
-        controller_ = BALLET;
-        mintingRight = tokenId;
-        faceValuePerRight = PROPOSED_VALUE_ETH;
-        combinedDeedValue = DEED_VALUE_ETH;
-        deed = deedHash;
-        lockTerm = TERM;
-        lockActive = _vaultLockActive();
-        dualApproved = deedHash != bytes32(0) && boundAccountApproved(deedHash, tokenId);
-        facilityCap = FACILITY_CAP_WETH;
-        bound = authoritySet[tokenId] && boundAccount[tokenId] != address(0);
-        account = boundAccount[tokenId];
-        oracleFloor = oracleFloorEth;
-        financialHold = true;
-        certified = false;
+    function deedStatus(uint256 tokenId) external view returns (DeedView memory v) {
+        v.controller_ = BALLET;
+        v.mintingRight = tokenId;
+        v.faceValuePerRight = PROPOSED_VALUE_ETH;
+        v.combinedDeedValue = DEED_VALUE_ETH;
+        v.deed = deedHash;
+        v.lockTerm = TERM;
+        v.lockActive = _vaultLockActive();
+        v.dualApproved = _dualApproved(tokenId);
+        v.facilityCap = FACILITY_CAP_WETH;
+        v.bound = authoritySet[tokenId] && boundAccount[tokenId] != address(0);
+        v.account = boundAccount[tokenId];
+        v.oracleFloor = oracleFloorEth;
+        v.financialHold = true;
+        v.certified = false;
+    }
+
+    function _dualApproved(uint256 tokenId) private view returns (bool) {
+        if (deedHash == bytes32(0)) return false;
+        return boundAccountApproved(deedHash, tokenId);
     }
 
     /// @notice Read-only position status from the actual Aave delegator. The

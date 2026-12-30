@@ -18,25 +18,24 @@ interface IBoundDeedPeer {
 }
 
 interface IBoundDeedStatus {
-    function deedStatus(uint256 tokenId)
-        external
-        view
-        returns (
-            address controller_,
-            uint256 mintingRight,
-            uint256 faceValuePerRight,
-            uint256 combinedDeedValue,
-            bytes32 deed,
-            uint256 lockTerm,
-            bool lockActive,
-            bool dualApproved,
-            uint256 facilityCap,
-            bool bound,
-            address account,
-            uint256 oracleFloor,
-            bool financialHold,
-            bool certified
-        );
+    struct BoundDeedView {
+        address controller_;
+        uint256 mintingRight;
+        uint256 faceValuePerRight;
+        uint256 combinedDeedValue;
+        bytes32 deed;
+        uint256 lockTerm;
+        bool lockActive;
+        bool dualApproved;
+        uint256 facilityCap;
+        bool bound;
+        address account;
+        uint256 oracleFloor;
+        bool financialHold;
+        bool certified;
+    }
+
+    function deedStatus(uint256 tokenId) external view returns (BoundDeedView memory);
 
     struct BoundPositionView {
         address provider;
@@ -180,34 +179,19 @@ contract EWBUnmintedDeedAccount is IERC6551Account {
         if (authority == address(0)) return (
             address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, false, true, false
         );
-        try IBoundDeedStatus(authority).deedStatus(id) returns (
-            address c,
-            uint256 right,
-            uint256 face,
-            uint256 combined,
-            bytes32 deed,
-            uint256 term,
-            bool active,
-            bool approved,
-            uint256 cap,
-            bool,
-            address,
-            uint256 floorEth,
-            bool hold,
-            bool cert
-        ) {
-            controller_ = c;
-            mintingRight = right;
-            faceValuePerRight = face;
-            combinedDeedValue = combined;
-            deedHash_ = deed;
-            lockTerm = term;
-            lockActive = active;
-            dualApproved = approved;
-            facilityCapWeth = cap;
-            oracleFloorEth = floorEth;
-            financialHold = hold;
-            certified = cert;
+        try IBoundDeedStatus(authority).deedStatus(id) returns (IBoundDeedStatus.BoundDeedView memory d) {
+            controller_ = d.controller_;
+            mintingRight = d.mintingRight;
+            faceValuePerRight = d.faceValuePerRight;
+            combinedDeedValue = d.combinedDeedValue;
+            deedHash_ = d.deed;
+            lockTerm = d.lockTerm;
+            lockActive = d.lockActive;
+            dualApproved = d.dualApproved;
+            facilityCapWeth = d.facilityCap;
+            oracleFloorEth = d.oracleFloor;
+            financialHold = d.financialHold;
+            certified = d.certified;
         } catch {
             return (address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, false, true, false);
         }
