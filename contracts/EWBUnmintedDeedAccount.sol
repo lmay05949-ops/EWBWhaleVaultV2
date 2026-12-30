@@ -17,6 +17,47 @@ interface IBoundDeedPeer {
     function deedAuthority() external view returns (address);
 }
 
+interface IBoundDeedStatus {
+    function deedStatus(uint256 tokenId)
+        external
+        view
+        returns (
+            address controller_,
+            uint256 mintingRight,
+            uint256 faceValuePerRight,
+            uint256 combinedDeedValue,
+            bytes32 deed,
+            uint256 lockTerm,
+            bool lockActive,
+            bool dualApproved,
+            uint256 facilityCap,
+            bool bound,
+            address account,
+            uint256 oracleFloor,
+            bool financialHold,
+            bool certified
+        );
+
+    function positionStatus()
+        external
+        view
+        returns (
+            address provider_,
+            uint256 actualCollateralBase,
+            uint256 debtBase,
+            uint256 availableBorrowsBase,
+            uint256 healthFactor,
+            uint256 outstandingDebtWeth,
+            uint256 wethDelegation,
+            uint256 wethPrice,
+            uint256 availableCreditWeth,
+            uint256 statedDeedValueEth,
+            uint256 oracleFloor,
+            bool financialHold,
+            bool certified
+        );
+}
+
 /// @notice Validation only. No asset recovery or execution. Never fund these accounts.
 /// The certified general-purpose account implementation remains a separate deployment.
 contract EWBUnmintedDeedAccount is IERC6551Account {
@@ -100,6 +141,93 @@ contract EWBUnmintedDeedAccount is IERC6551Account {
         deedSignerRevoked = true;
         ++state;
         emit DeedRoleRevoked(deedSigner);
+    }
+
+    /// @notice Read-only account status: this right's deed and lock state from
+    ///         the pinned authority, with the deed's stated face and the oracle
+    ///         floor kept apart from Aave's actual collateral, debt and
+    ///         available credit. No execution or withdrawal permission is added.
+    function status()
+        external
+        view
+        returns (
+            address controller_,
+            uint256 mintingRight,
+            uint256 faceValuePerRight,
+            uint256 combinedDeedValue,
+            bytes32 deedHash_,
+            uint256 lockTerm,
+            bool lockActive,
+            bool dualApproved,
+            uint256 facilityCapWeth,
+            uint256 outstandingDebtWeth,
+            uint256 availableCreditWeth,
+            uint256 actualCollateralBase,
+            uint256 oracleFloorEth,
+            bool financialHold,
+            bool certified
+        )
+    {
+        (uint256 chain, address collection, uint256 id) = token();
+        if (chain != 1 || collection != DEED_NFT) return (
+            address(0), 0, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, true, false
+        );
+        address authority = deedAuthority;
+        if (authority == address(0)) return (
+            address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, true, false
+        );
+        try IBoundDeedStatus(authority).deedStatus(id) returns (
+            address c,
+            uint256 right,
+            uint256 face,
+            uint256 combined,
+            bytes32 deed,
+            uint256 term,
+            bool active,
+            bool approved,
+            uint256 cap,
+            bool,
+            address,
+            uint256 floorEth,
+            bool hold,
+            bool cert
+        ) {
+            controller_ = c;
+            mintingRight = right;
+            faceValuePerRight = face;
+            combinedDeedValue = combined;
+            deedHash_ = deed;
+            lockTerm = term;
+            lockActive = active;
+            dualApproved = approved;
+            facilityCapWeth = cap;
+            oracleFloorEth = floorEth;
+            financialHold = hold;
+            certified = cert;
+        } catch {
+            return (address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, true, false);
+        }
+        try IBoundDeedStatus(authority).positionStatus() returns (
+            address,
+            uint256 collateral,
+            uint256,
+            uint256,
+            uint256,
+            uint256 debt,
+            uint256,
+            uint256,
+            uint256 credit,
+            uint256,
+            uint256,
+            bool hold,
+            bool cert
+        ) {
+            actualCollateralBase = collateral;
+            outstandingDebtWeth = debt;
+            availableCreditWeth = credit;
+            financialHold = hold && financialHold;
+            certified = cert && certified;
+        } catch {}
     }
 
     /// The envelope is deedId || r || s || v. Only the pinned authority can

@@ -44,6 +44,22 @@ interface IAuthorityVault {
         );
 }
 
+interface IStatusPool {
+    function getUserAccountData(address user)
+        external
+        view
+        returns (uint256, uint256, uint256, uint256, uint256, uint256);
+}
+
+interface IStatusToken {
+    function balanceOf(address account) external view returns (uint256);
+    function borrowAllowance(address fromUser, address toUser) external view returns (uint256);
+}
+
+interface IStatusOracle {
+    function getAssetPrice(address asset) external view returns (uint256);
+}
+
 contract EWBMintingRightsAuthority {
     address public constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address public constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
@@ -357,6 +373,120 @@ contract EWBMintingRightsAuthority {
     function rightStatus(uint256 tokenId) external view returns (address account, bool bound) {
         return (boundAccount[tokenId], authoritySet[tokenId]);
     }
+
+    address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
+    address public constant AAVE_ORACLE = 0x54586bE62E3c3580375aE3723C145253060Ca0C2;
+    address public constant A_WETH = 0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8;
+    address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
+
+    /// @notice Read-only deed status for one bound right: controller, right id,
+    ///         stated face, combined deed value, deed hash, term, the
+    ///         enforcement vault's live lock flag, whether both this right's
+    ///         bound account approved the deed, facility cap, oracle floor
+    ///         (separate from the stated value), Financial HOLD and certification.
+    function deedStatus(uint256 tokenId)
+        external
+        view
+        returns (
+            address controller_,
+            uint256 mintingRight,
+            uint256 faceValuePerRight,
+            uint256 combinedDeedValue,
+            bytes32 deed,
+            uint256 lockTerm,
+            bool lockActive,
+            bool dualApproved,
+            uint256 facilityCap,
+            bool bound,
+            address account,
+            uint256 oracleFloor,
+            bool financialHold,
+            bool certified
+        )
+    {
+        controller_ = BALLET;
+        mintingRight = tokenId;
+        faceValuePerRight = PROPOSED_VALUE_ETH;
+        combinedDeedValue = DEED_VALUE_ETH;
+        deed = deedHash;
+        lockTerm = TERM;
+        lockActive = _vaultLockActive();
+        dualApproved = deedHash != bytes32(0) && boundAccountApproved(deedHash, tokenId);
+        facilityCap = FACILITY_CAP_WETH;
+        bound = authoritySet[tokenId] && boundAccount[tokenId] != address(0);
+        account = boundAccount[tokenId];
+        oracleFloor = oracleFloorEth;
+        financialHold = true;
+        certified = false;
+    }
+
+    /// @notice Read-only position status from the actual Aave delegator, with
+    ///         the deed's stated value and oracle floor kept apart from actual
+    ///         collateral, outstanding debt and available credit.
+    function positionStatus()
+        external
+        view
+        returns (
+            address provider_,
+            uint256 actualCollateralBase,
+            uint256 debtBase,
+            uint256 availableBorrowsBase,
+            uint256 healthFactor,
+            uint256 outstandingDebtWeth,
+            uint256 wethDelegation,
+            uint256 wethPrice,
+            uint256 availableCreditWeth,
+            uint256 statedDeedValueEth,
+            uint256 oracleFloor,
+            bool financialHold,
+            bool certified
+        )
+    {
+        provider_ = provider;
+        statedDeedValueEth = deedValueEth;
+        oracleFloor = oracleFloorEth;
+        financialHold = true;
+        certified = false;
+        if (provider == address(0)) return (
+            provider_, 0, 0, 0, 0, 0, 0, 0, 0, statedDeedValueEth, oracleFloor, financialHold, certified
+        );
+        try IStatusPool(POOL).getUserAccountData(provider) returns (
+            uint256 collateral, uint256 debt, uint256 available, uint256, uint256, uint256 hf
+        ) {
+            actualCollateralBase = collateral;
+            debtBase = debt;
+            availableBorrowsBase = available;
+            healthFactor = hf;
+            uint256 price = IStatusOracle(AAVE_ORACLE).getAssetPrice(WETH);
+            wethPrice = price;
+            uint256 capacity = price == 0 ? 0 : (available * 1e18) / price;
+            availableCreditWeth = capacity;
+        } catch {}
+        try IStatusToken(WETH_DEBT).balanceOf(provider) returns (uint256 d) {
+            outstandingDebtWeth = d;
+        } catch {}
+        try IStatusToken(WETH_DEBT).borrowAllowance(provider, address(this)) returns (uint256 a) {
+            wethDelegation = a;
+        } catch {}
+        if (wethDelegation < availableCreditWeth) availableCreditWeth = wethDelegation;
+        uint256 remaining = FACILITY_CAP_WETH > drawnWeth ? FACILITY_CAP_WETH - drawnWeth : 0;
+        if (remaining < availableCreditWeth) availableCreditWeth = remaining;
+        try IStatusToken(A_WETH).balanceOf(A_WETH) returns (uint256 liq) {
+            if (liq < availableCreditWeth) availableCreditWeth = liq;
+        } catch {}
+    }
+
+    function _vaultLockActive() private view returns (bool) {
+        if (!locked || whaleLockId == 0) return false;
+        try IAuthorityVault(vault).getLock(whaleLockId) returns (
+            uint256[] memory, uint256, uint256, uint256, uint256, bool active, string memory
+        ) {
+            return active;
+        } catch {
+            return false;
+        }
+    }
+
 
     function _unminted(uint256 id) private view returns (bool) {
         (bool ok, bytes memory reason) = NFT.staticcall(abi.encodeWithSignature("ownerOf(uint256)", id));
