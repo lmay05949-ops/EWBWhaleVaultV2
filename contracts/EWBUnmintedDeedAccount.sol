@@ -3,6 +3,20 @@ pragma solidity 0.8.19;
 
 import {IERC6551Account} from "./EWBTokenBoundAccount.sol";
 
+interface IBoundDeedAuthority {
+    function boundAccount(uint256 id) external view returns (address);
+    function implementation() external view returns (address);
+    function approvedImplementations(address impl) external view returns (bool);
+    function owner() external view returns (address);
+    function deedHash() external view returns (bytes32);
+    function deedApprovalDigest(bytes32 deedId, uint256 id) external view returns (bytes32);
+}
+
+interface IBoundDeedPeer {
+    function deedSigner() external view returns (address);
+    function deedAuthority() external view returns (address);
+}
+
 /// @notice Validation only. No asset recovery or execution. Never fund these accounts.
 /// The certified general-purpose account implementation remains a separate deployment.
 contract EWBUnmintedDeedAccount is IERC6551Account {
@@ -114,17 +128,3 @@ contract EWBUnmintedDeedAccount is IERC6551Account {
         return ecrecover(digest, v, bytes32(sig[32:64]), s) == deedSigner ? MAGIC_ERC1271 : bytes4(0);
     }
 }
-
-    interface IBoundDeedAuthority {
-        function boundAccount(uint256 id) external view returns (address);
-        function implementation() external view returns (address);
-        function approvedImplementations(address impl) external view returns (bool);
-        function owner() external view returns (address);
-        function deedHash() external view returns (bytes32);
-        function deedApprovalDigest(bytes32 deedId, uint256 id) external view returns (bytes32);
-    }
-
-    interface IBoundDeedPeer {
-        function deedSigner() external view returns (address);
-        function deedAuthority() external view returns (address);
-    }
