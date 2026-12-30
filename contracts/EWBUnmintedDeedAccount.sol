@@ -119,10 +119,9 @@ contract EWBUnmintedDeedAccount is IERC6551Account {
     function configureDeedRole(address authority, address validationKey) external {
         if (msg.sender != DEED_ADMIN) revert NotOwner();
         uint256 id = _unmintedRight();
-        if (
-            id == 0 || deedAuthority != address(0) || authority.code.length == 0
-                || validationKey != DEED_ADMIN
-        ) revert InvalidDeedRole();
+        if (id == 0 || deedAuthority != address(0) || authority.code.length == 0 || validationKey != DEED_ADMIN) {
+            revert InvalidDeedRole();
+        }
         IBoundDeedAuthority auth = IBoundDeedAuthority(authority);
         if (
             auth.owner() != DEED_ADMIN || auth.controller() != DEED_ADMIN || auth.boundAccount(id) != address(this)

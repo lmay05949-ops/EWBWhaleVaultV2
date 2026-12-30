@@ -205,9 +205,13 @@ contract UnmintedDeedTest {
         approve(871);
         vm.prank(B);
         authority.bindLock(7, DEED);
-        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(19 ether));
+        vm.mockCall(
+            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(19 ether)
+        );
         authority.recordDraw(19 ether, 0);
-        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(21 ether));
+        vm.mockCall(
+            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(21 ether)
+        );
         vm.expectRevert(abi.encodeWithSelector(Authority.FacilityExceeded.selector, 21 ether, 20 ether));
         authority.recordDraw(2 ether, 19 ether);
     }
@@ -222,7 +226,9 @@ contract UnmintedDeedTest {
         vm.mockCall(
             authority.POOL(),
             abi.encodeWithSignature("getUserAccountData(address)", provider),
-            abi.encode(uint256(50_000e8), uint256(0), uint256(50_000e8), uint256(8400), uint256(8100), type(uint256).max)
+            abi.encode(
+                uint256(50_000e8), uint256(0), uint256(50_000e8), uint256(8400), uint256(8100), type(uint256).max
+            )
         );
         vm.mockCall(
             authority.AAVE_ORACLE(),
@@ -251,7 +257,8 @@ contract UnmintedDeedTest {
 
     function testNoExecution() public {
         roles();
-        (bool ok,) = address(a).call(abi.encodeWithSignature("execute(address,uint256,bytes,uint8)", B, 0, bytes(""), 0));
+        (bool ok,) =
+            address(a).call(abi.encodeWithSignature("execute(address,uint256,bytes,uint8)", B, 0, bytes(""), 0));
         require(!ok);
     }
 

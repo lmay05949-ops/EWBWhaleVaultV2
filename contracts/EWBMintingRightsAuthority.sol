@@ -527,8 +527,7 @@ contract EWBMintingRightsAuthority {
         view_.financialHold = true;
         view_.certified = false;
         if (provider == address(0)) return view_;
-        (uint256 collateral, uint256 debt, uint256 available, uint256 threshold, uint256 hf) =
-            _aavePosition(provider);
+        (uint256 collateral, uint256 debt, uint256 available, uint256 threshold, uint256 hf) = _aavePosition(provider);
         view_.actualCollateralBase = collateral;
         view_.debtBase = debt;
         view_.availableBorrowsBase = available;
@@ -611,7 +610,6 @@ contract EWBMintingRightsAuthority {
             return false;
         }
     }
-
 
     function _unminted(uint256 id) private view returns (bool) {
         (bool ok, bytes memory reason) = NFT.staticcall(abi.encodeWithSignature("ownerOf(uint256)", id));
