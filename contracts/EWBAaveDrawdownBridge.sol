@@ -71,7 +71,7 @@ interface IDrawdownBridgeRegistry {
 contract EWBAaveDrawdownBridge {
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
-    address public constant WETH_DEBT = 0xea51d7853eEFb32B6ee06b1C12E6dCCA88Be0FFe;
+    address public constant WETH_DEBT = 0xeA51d7853EEFb32b6ee06b1C12E6dcCA88Be0fFE;
     address public constant AWETH = 0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8;
     address public constant AAVE_ORACLE = 0x54586bE62E3c3580375aE3723C145253060Ca0C2;
     address public constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
