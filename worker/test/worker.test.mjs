@@ -63,7 +63,7 @@ function baseHandler(method, params) {
       return '0x';
     }
     if (to === ORACLE) {
-      if (selector === SELECTORS.owner) return '0x' + addrWord(BALLET);
+      if (selector === SELECTORS.owner || selector === SELECTORS.OWNER) return '0x' + addrWord(BALLET);
       if (selector === SELECTORS.TIER_COUNT) return '0x' + word(4);
       if (selector === SELECTORS.getTierFloorETH) return '0x' + word(arg0 === 0n ? 315n * 10n ** 18n : 22n * 10n ** 18n);
       if (selector === SELECTORS.getFloorPriceETH) return '0x' + word(315n * 10n ** 18n);

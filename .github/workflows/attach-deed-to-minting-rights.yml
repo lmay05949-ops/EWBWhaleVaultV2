@@ -97,7 +97,7 @@ jobs:
           ACC871=$(query "$AUTHORITY" 'boundAccount(uint256)(address)' 871)
           echo "oracle=$ORACLE vault=$VAULT authority=$AUTHORITY implementation=$IMPLEMENTATION account761=$ACC761 account871=$ACC871"
           same "$(query "$AUTHORITY" 'vault()(address)')" "$VAULT"
-          same "$(query "$ORACLE" 'owner()(address)')" "$ADMIN"
+          same "$(query "$ORACLE" 'OWNER()(address)')" "$ADMIN"
           same "$(query "$VAULT" 'owner()(address)')" "$ADMIN"
           same "$(query "$AUTHORITY" 'owner()(address)')" "$ADMIN"
           same "$(query "$AUTHORITY" 'controller()(address)')" "$ADMIN"

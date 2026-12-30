@@ -71,6 +71,7 @@ const SIGNATURES = Object.freeze({
   oracle: 'oracle()',
   oracleFloorEth: 'oracleFloorEth()',
   owner: 'owner()',
+  OWNER: 'OWNER()',
   status: 'status()',
   TIER_COUNT: 'TIER_COUNT()',
   token: 'token()',

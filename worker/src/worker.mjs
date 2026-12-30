@@ -220,7 +220,8 @@ const decToken = (raw) => {
 };
 
 async function callField(rpcFn, to, selector, args, blockTag, decoder, label) {
-  const data = selector + (args || '');
+  const extra = args ? String(args).replace(/^0x/, '') : '';
+  const data = selector + extra;
   const result = await ethCall(rpcFn, to, data, blockTag);
   return valueResult(result, decoder, label);
 }
@@ -245,7 +246,7 @@ async function readOracle(rpcFn, cfg, blockTag) {
   const addr = cfg.oracle.address;
   const q = (name, selectorKey, args, decoder) => callField(rpcFn, addr, SELECTORS[selectorKey], args, blockTag, decoder, 'oracle.' + name);
   const values = {
-    owner: await q('owner', 'owner', '', decAddress),
+    owner: await q('OWNER', 'OWNER', '', decAddress),
     tierCount: await q('TIER_COUNT', 'TIER_COUNT', '', decUint),
     tier0FloorWei: await q('getTierFloorETH(0)', 'getTierFloorETH', wordHex(0), decUint),
     tier1FloorWei: await q('getTierFloorETH(1)', 'getTierFloorETH', wordHex(1), decUint),
