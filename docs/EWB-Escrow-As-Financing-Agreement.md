@@ -26,12 +26,13 @@ kept separate; the Escrow is left untouched. See
    the LTV and the term, and the borrower's obligation to repay. Today the only
    contract that records that is `EWBCreditBridge` (principal, outstanding,
    due date, default, write-off) — and it is not deployed.
-2. **No contract enforces the deed → lender link.** The bridge checks
-   `vault.getLock` and the tiered oracle, and never reads
-   `EWBMintingRightsAuthority` or a `deedId`. The authority records the deed
-   (`approveDeedByController`, `bindLock`, `enforced`) but holds no funds and
-   cannot move USDC. So "the deed is recognised by a funded lending position"
-   is not true on chain yet (audit at block 26,744,031: 0 collateral, 0 debt,
+2. **The deed → lender link is source-only.** At source the bridge now reads
+   `EWBMintingRightsAuthority`: `setDeedAuthority` wires it once, and `finance`
+   requires `enforced(now)` plus `enforcedFor(lockId, now)`, so the enforced
+   deed must be bound to the exact lock (rights 761/871). The authority records
+   the deed and holds no funds; it cannot move USDC. Neither contract is
+   deployed, so "the deed is recognised by a funded lending position" is not
+   true on chain yet (audit at block 26,744,031: 0 collateral, 0 debt,
    0 delegation, bridge and authority undeployed).
 3. **The Escrow's own records are payment records, not security.** A
    conditional USDC release does not create a lien over unminted rights 761/871

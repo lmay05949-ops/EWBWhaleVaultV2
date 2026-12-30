@@ -22,7 +22,11 @@ The authority verifies a 97-byte envelope consisting of the 32-byte deed ID foll
 
 The deed terms are unchanged: 315 ETH declared face per right (630 ETH combined),
 730-day term, one shared 20 WETH facility cap, minimum health factor 2.0, release
-only after expiry and with zero WETH debt, and no second pledge of the same right.
+only after expiry, with zero WETH debt and a readable zero USDC principal
+(`outstandingByLock(lockId)` from the configured recorder; release fails closed),
+and no second pledge of the same right.
+The bridge draw also requires the bound deed enforced for the exact lock
+(`enforcedFor(lockId, now)`), never an enforced deed for another lock.
 The Aave capacity reads WETH liquidity as the underlying held by the aToken
 contract (`WETH.balanceOf(aWETH)`), capped by available borrows, the 2.0 health
 floor, the delegation to the recorder and the remaining facility cap.
