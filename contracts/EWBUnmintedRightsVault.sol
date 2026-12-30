@@ -50,12 +50,7 @@ contract EWBUnmintedRightsVault {
     mapping(uint256 => uint256) public tokenIdToLockId;
 
     event DeedRightsLocked(
-        uint256 indexed lockId,
-        uint256[] tokenIds,
-        uint256 faceETH,
-        uint256 faceUSD,
-        string purpose,
-        uint256 expiresAt
+        uint256 indexed lockId, uint256[] tokenIds, uint256 faceETH, uint256 faceUSD, string purpose, uint256 expiresAt
     );
     event DeedRightsUnlocked(uint256 indexed lockId);
     event DeedAuthoritySet(address indexed authority);
@@ -177,15 +172,16 @@ contract EWBUnmintedRightsVault {
         )
     {
         Lock storage lock = _locks[lockId];
-        return (
-            lock.tokenIds,
-            lock.faceValueETH,
-            lock.faceValueUSD,
-            lock.lockedAt,
-            lock.expiresAt,
-            lock.active,
-            lock.purpose
-        );
+        return
+            (
+                lock.tokenIds,
+                lock.faceValueETH,
+                lock.faceValueUSD,
+                lock.lockedAt,
+                lock.expiresAt,
+                lock.active,
+                lock.purpose
+            );
     }
 
     /// @dev Never treats ownerOf as ownership: only the exact ERC-721

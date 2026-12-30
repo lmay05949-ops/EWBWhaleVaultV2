@@ -64,16 +64,15 @@ contract UnmintedRightsVaultTest {
         unminted(871);
         vault = Vault(deploy("EWBUnmintedRightsVault.sol:EWBUnmintedRightsVault", abi.encode(O)));
         impl = deploy("EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount", "");
-        authority =
-            Authority(deploy("EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", abi.encode(impl, address(vault))));
+        authority = Authority(
+            deploy("EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", abi.encode(impl, address(vault)))
+        );
         vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(0));
         vm.prank(B);
         authority.setImplementationApproval(impl, true);
         vm.prank(B);
         authority.setRecorder(address(this));
-        vm.mockCall(
-            authority.ORACLE(), abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether)
-        );
+        vm.mockCall(authority.ORACLE(), abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether));
     }
 
     function ids() internal pure returns (uint256[] memory out) {
