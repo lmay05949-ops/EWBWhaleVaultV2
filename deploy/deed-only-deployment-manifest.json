@@ -12,7 +12,10 @@
   "terms": {
     "collection": "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4",
     "collectionName": "Exposed Walls Banksy",
-    "rights": [761, 871],
+    "rights": [
+      761,
+      871
+    ],
     "declaredFaceEthPerRight": "315",
     "declaredFaceEthCombined": "630",
     "commitmentDays": 730,
@@ -39,19 +42,24 @@
       "order": 2,
       "name": "EWBUnmintedRightsVault",
       "source": "contracts/EWBUnmintedRightsVault.sol",
-      "constructorArgs": ["oracle 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe"],
+      "constructorArgs": [
+        "oracle 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe"
+      ],
       "role": "compatible WhaleVault for the unminted rights 761/871; leaves every existing vault and frozen tier untouched; never reads ownerOf for ownership",
-      "runtimeBytes": 4724,
-      "runtimeSha256": "ddcbe3cabcb0cca7d0a510f8a311e96115bf6126fe205f71b0754dd1f8dd626b",
-      "creationBytes": 4930,
-      "creationSha256": "349188a719d2f62de3dbb4d79fd620f85f7b6855d139aec5562d8eb4298f17b6",
+      "runtimeBytes": 5217,
+      "runtimeSha256": "fa77398e68d3e5764e9b627a7e31a315f7fd35229ee6edb7fbfb118a4fc207cd",
+      "creationBytes": 5430,
+      "creationSha256": "40596df2ab2776bea618b0f3ba8925c7cd6986ed6a483c0e29ba546bab32e75e",
       "hashSource": "adds tokenTiers() for the deed rights so the bridge can read the tier floor; verified byte-for-byte by scripts/verify-deed-hashes.py against deploy/creation-bytecode and deploy/runtime-bytecode"
     },
     {
       "order": 3,
       "name": "EWBMintingRightsAuthority",
       "source": "contracts/EWBMintingRightsAuthority.sol",
-      "constructorArgs": ["implementation", "vault (EWBUnmintedRightsVault)"],
+      "constructorArgs": [
+        "implementation",
+        "vault (EWBUnmintedRightsVault)"
+      ],
       "runtimeBytes": 15702,
       "runtimeSha256": "3586d02c152b0650e4524d77e6462670a44ce57e7fba5861aa40732a56539eea",
       "creationBytes": 16213,

@@ -124,17 +124,21 @@
     },
     "EWBUnmintedRightsVault": {
       "source": "EWBUnmintedRightsVault.sol",
-      "creationBytes": 4930,
-      "creationSha256": "349188a719d2f62de3dbb4d79fd620f85f7b6855d139aec5562d8eb4298f17b6",
-      "runtimeBytes": 4724,
-      "runtimeSha256": "ddcbe3cabcb0cca7d0a510f8a311e96115bf6126fe205f71b0754dd1f8dd626b",
+      "creationBytes": 5430,
+      "creationSha256": "40596df2ab2776bea618b0f3ba8925c7cd6986ed6a483c0e29ba546bab32e75e",
+      "runtimeBytes": 5217,
+      "runtimeSha256": "fa77398e68d3e5764e9b627a7e31a315f7fd35229ee6edb7fbfb118a4fc207cd",
       "immutableReferences": [
         [
-          560,
+          571,
           32
         ],
         [
-          1787,
+          1838,
+          32
+        ],
+        [
+          2679,
           32
         ]
       ]
