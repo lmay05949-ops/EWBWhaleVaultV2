@@ -49,11 +49,10 @@ interface IOracleAttach {
 ///      transaction is broadcast. Run through
 ///      `.github/workflows/attach-deed-to-minting-rights.yml`.
 contract AttachDeedToMintingRights {
-    VmDeedAttach private constant vm =
-        VmDeedAttach(address(uint160(uint256(keccak256("hevm cheat code")))));
+    VmDeedAttach private constant vm = VmDeedAttach(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     address public constant ADMIN = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
-    address public constant ORACLE = 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe;
+    address public constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
     address public constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
     address public constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant IMPLEMENTATION_CANDIDATE = 0x699447D81919e2644a98BAeeFF28E8f4C71B38df;
