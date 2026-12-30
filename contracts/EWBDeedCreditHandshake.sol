@@ -105,7 +105,9 @@ contract EWBDeedCreditHandshake {
 
     constructor(address provider_, bytes32 whaleHash_, bytes32 nftHash_) {
         if (provider_ == address(0) || provider_ == address(this) || whaleHash_ == bytes32(0) || nftHash_ == bytes32(0))
-        revert Configuration();
+        {
+            revert Configuration();
+        }
         provider = provider_;
         whaleCodeHash = whaleHash_;
         nftCodeHash = nftHash_;
