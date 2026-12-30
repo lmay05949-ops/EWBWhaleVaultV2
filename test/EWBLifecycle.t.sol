@@ -5,6 +5,7 @@ import "../contracts/EWBWhaleVaultLifecycle.sol";
 import "../contracts/EWBFloorOracleFresh.sol";
 import "../contracts/EWBCreditBridge.sol";
 import "../contracts/EWBTokenBoundAccount.sol";
+import {DeedGateMock} from "./DeedGateMock.sol";
 
 interface VmLifecycle {
     function prank(address sender) external;
@@ -248,6 +249,9 @@ contract EWBLifecycleTest {
         bridge.setUsdc(USDC);
         bridge.setFundingAddress(FUNDING);
         bridge.setMaxPerLockUsdc(200_000e6);
+        DeedGateMock deed = new DeedGateMock();
+        deed.setVault(address(vault));
+        bridge.setDeedAuthority(address(deed));
         vm.prank(OWNER);
         vault.setCreditBridge(address(bridge));
     }

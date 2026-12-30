@@ -2,6 +2,7 @@
 pragma solidity ^0.8.19;
 
 import "../contracts/EWBCreditBridge.sol";
+import {DeedGateMock} from "./DeedGateMock.sol";
 
 interface VmRoundLoop {
     function prank(address sender) external;
@@ -210,6 +211,10 @@ contract EWBRoundLoopTest {
         bridge.setUsdc(address(usdc));
         bridge.setFundingAddress(FUNDING);
         bridge.setMaxPerLockUsdc(MAX_PRINCIPAL);
+
+        DeedGateMock deed = new DeedGateMock();
+        deed.setVault(address(vault));
+        bridge.setDeedAuthority(address(deed));
 
         usdc.mint(FUNDING, FACILITY);
         vm.prank(FUNDING);
@@ -557,6 +562,9 @@ contract EWBRoundLoopForkTest {
         bridge.setUsdc(address(usdc));
         bridge.setFundingAddress(FUNDING);
         bridge.setMaxPerLockUsdc(1_000_000_000 * ONE_USDC);
+        DeedGateMock deed = new DeedGateMock();
+        deed.setVault(address(vault));
+        bridge.setDeedAuthority(address(deed));
 
         uint256 principal;
         {

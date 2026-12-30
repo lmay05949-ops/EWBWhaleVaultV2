@@ -61,6 +61,16 @@ interface IEWBWhaleVaultBridgeView {
         returns (uint256 faceETH, uint256 faceUSD);
 }
 
+// ── The deed authority gate ───────────────────────────────────────────────
+/// @notice The deed record the bridge requires before any USDC is released:
+///         a bound deed (deedHash != 0), enforced at the current block, over
+///         this bridge's own vault.
+interface IDeedAuthorityGate {
+    function enforced(uint256 minExpiry) external view returns (bool);
+    function vault() external view returns (address);
+    function deedHash() external view returns (bytes32);
+}
+
 /// @notice The fresh tiered oracle (`EWBFloorOracleFresh`): one floor per tier.
 ///         Its `TIER_COUNT()` getter is how the bridge recognises it; the old
 ///         single-floor oracle does not answer it.
@@ -164,6 +174,8 @@ contract EWBCreditBridge {
     address public oracle;
     address public usdc;
     address public fundingAddress;
+    /// @notice The deed authority whose enforced deed must hold before a draw.
+    address public deedAuthority;
     uint256 public ltvBps;
     uint256 public maxPerLockUsdc;
     uint256 public maxDeviationBps;
@@ -243,6 +255,9 @@ contract EWBCreditBridge {
     error InvalidDecimals();
     error UsdcDecimalsUnavailable();
     error NotConfigured();
+    error DeedAuthorityNotSet();
+    error DeedNotEnforced();
+    error DeedVaultMismatch(address deedVault);
     error ContractPaused();
     error DebtOutstanding();
     error Reentrant();
@@ -347,6 +362,19 @@ contract EWBCreditBridge {
         emit ConfigUpdated(fundingAddress_, 0);
     }
 
+    /// @notice Point the bridge at the deed authority. One-time wiring: the
+    ///         authority must be a contract whose `vault()` is this bridge's
+    ///         vault, so a deed on another vault can never satisfy the gate.
+    function setDeedAuthority(address deedAuthority_) external onlyOwner noDebt {
+        if (deedAuthority_ == address(0) || deedAuthority_.code.length == 0) revert ZeroAddress();
+        if (deedAuthority != address(0)) revert ZeroAddress();
+        if (vault == address(0)) revert NotConfigured();
+        address deedVault = IDeedAuthorityGate(deedAuthority_).vault();
+        if (deedVault != vault) revert DeedVaultMismatch(deedVault);
+        deedAuthority = deedAuthority_;
+        emit ConfigUpdated(deedAuthority_, 1);
+    }
+
     function setLtvBps(uint256 ltvBps_) external onlyOwner noDebt {
         if (ltvBps_ == 0 || ltvBps_ > 10000) revert InvalidBps();
         ltvBps = ltvBps_;
@@ -398,6 +426,7 @@ contract EWBCreditBridge {
         if (borrower == address(0)) revert ZeroAddress();
         if (principalUsdc == 0) revert ZeroValue();
         _requireConfigured();
+        _requireDeed();
 
         {
             uint256 openLoanId = lastLoanByLock[lockId];
@@ -932,6 +961,18 @@ contract EWBCreditBridge {
             ltvBps == 0 || ltvBps > 10000 || maxPerLockUsdc == 0 || termSeconds == 0
                 || usdcDecimals == 0 || usdcDecimals > 24
         ) revert NotConfigured();
+    }
+
+    /// @dev Mandatory deed gate: no draw without a bound, currently enforced
+    ///      deed on this bridge's own vault. Fail closed on every branch.
+    function _requireDeed() private view {
+        address authority = deedAuthority;
+        if (authority == address(0) || authority.code.length == 0) revert DeedAuthorityNotSet();
+        IDeedAuthorityGate gate = IDeedAuthorityGate(authority);
+        address deedVault = gate.vault();
+        if (deedVault != vault) revert DeedVaultMismatch(deedVault);
+        if (gate.deedHash() == bytes32(0)) revert DeedNotEnforced();
+        if (!gate.enforced(block.timestamp)) revert DeedNotEnforced();
     }
 
     function _value(uint256 lockId)

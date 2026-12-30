@@ -5,6 +5,7 @@ import "../contracts/EWBWhaleVaultLifecycle.sol";
 import "../contracts/EWBFloorOracleFresh.sol";
 import "../contracts/EWBCreditBridge.sol";
 import "../contracts/EWBTokenBoundAccount.sol";
+import {DeedGateMock} from "./DeedGateMock.sol";
 
 interface VmLifecycleFork {
     function envOr(string calldata name, string calldata defaultValue)
@@ -106,6 +107,9 @@ contract EWBLifecycleForkTest {
         bridge.setLtvBps(8100);
         bridge.setMaxDeviationBps(500);
         bridge.setTermSeconds(365 days);
+        DeedGateMock deed = new DeedGateMock();
+        deed.setVault(address(vault));
+        bridge.setDeedAuthority(address(deed));
         vm.prank(OWNER);
         vault.setCreditBridge(address(bridge));
 

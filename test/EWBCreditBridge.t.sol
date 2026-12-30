@@ -2,6 +2,7 @@
 pragma solidity ^0.8.19;
 
 import "../contracts/EWBCreditBridge.sol";
+import {DeedGateMock} from "./DeedGateMock.sol";
 
 interface VmBridge {
     function prank(address sender) external;
@@ -172,6 +173,7 @@ contract EWBCreditBridgeTest {
     MockUSDCBridge private usdc;
     MockVaultBridge private vault;
     MockOracleBridge private oracle;
+    DeedGateMock private deed;
 
     function setUp() public {
         now = 1_800_000_000;
@@ -192,6 +194,10 @@ contract EWBCreditBridgeTest {
         bridge.setUsdc(address(usdc));
         bridge.setFundingAddress(FUNDING);
         bridge.setMaxPerLockUsdc(MAX_PRINCIPAL);
+
+        deed = new DeedGateMock();
+        deed.setVault(address(vault));
+        bridge.setDeedAuthority(address(deed));
 
         usdc.mint(FUNDING, FACILITY);
         vm.prank(FUNDING);
@@ -220,6 +226,43 @@ contract EWBCreditBridgeTest {
 
     function _financeDefault() private returns (uint256) {
         return bridge.finance(1, BORROWER, MAX_PRINCIPAL);
+    }
+
+    function testFinanceRevertsWithoutDeedAuthority() public {
+        EWBCreditBridge bare = new EWBCreditBridge();
+        bare.setVault(address(vault));
+        bare.setOracle(address(oracle));
+        bare.setUsdc(address(usdc));
+        bare.setFundingAddress(FUNDING);
+        bare.setMaxPerLockUsdc(MAX_PRINCIPAL);
+        vm.expectRevert(EWBCreditBridge.DeedAuthorityNotSet.selector);
+        bare.finance(1, BORROWER, MAX_PRINCIPAL);
+    }
+
+    function testFinanceRevertsWhenDeedNotEnforced() public {
+        deed.setEnforced(false);
+        vm.expectRevert(EWBCreditBridge.DeedNotEnforced.selector);
+        bridge.finance(1, BORROWER, MAX_PRINCIPAL);
+    }
+
+    function testFinanceRevertsWhenDeedHashEmpty() public {
+        deed.setDeedHash(bytes32(0));
+        vm.expectRevert(EWBCreditBridge.DeedNotEnforced.selector);
+        bridge.finance(1, BORROWER, MAX_PRINCIPAL);
+    }
+
+    function testSetDeedAuthorityRefusesAnotherVault() public {
+        DeedGateMock wrong = new DeedGateMock();
+        wrong.setVault(address(0xDEAD));
+        EWBCreditBridge fresh = new EWBCreditBridge();
+        fresh.setVault(address(vault));
+        vm.expectRevert(abi.encodeWithSelector(EWBCreditBridge.DeedVaultMismatch.selector, address(0xDEAD)));
+        fresh.setDeedAuthority(address(wrong));
+    }
+
+    function testSetDeedAuthorityIsOneTime() public {
+        vm.expectRevert(EWBCreditBridge.ZeroAddress.selector);
+        bridge.setDeedAuthority(address(deed));
     }
 
     function _loanSummary(uint256 loanId)

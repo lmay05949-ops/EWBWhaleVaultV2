@@ -5,6 +5,7 @@ import "../contracts/EWBWhaleVaultFresh.sol";
 import "../contracts/EWBFloorOracleFresh.sol";
 import "../contracts/EWBCreditBridge.sol";
 import "../contracts/EWBTokenBoundAccount.sol";
+import {DeedGateMock} from "./DeedGateMock.sol";
 
 interface VmFinance {
     function prank(address sender) external;
@@ -262,6 +263,9 @@ contract EWBFinanceIntegrationTest {
         bridge.setUsdc(USDC);
         bridge.setFundingAddress(FUNDING);
         bridge.setMaxPerLockUsdc(200_000e6);
+        DeedGateMock deed = new DeedGateMock();
+        deed.setVault(address(vault));
+        bridge.setDeedAuthority(address(deed));
         vm.prank(OWNER);
         vault.setCreditBridge(address(bridge));
     }
@@ -417,6 +421,9 @@ contract EWBFinanceIntegrationTest {
         other.setUsdc(USDC);
         other.setFundingAddress(FUNDING);
         other.setMaxPerLockUsdc(200_000e6);
+        DeedGateMock otherDeed = new DeedGateMock();
+        otherDeed.setVault(address(brokenVault));
+        other.setDeedAuthority(address(otherDeed));
 
         // Neither TIER_COUNT() (fresh) nor getFloorPriceETH() (legacy) answers.
         vm.expectRevert();

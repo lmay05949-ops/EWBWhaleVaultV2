@@ -5,6 +5,7 @@ pragma solidity ^0.8.19;
 // EWBCreditBridge's existing mocks (imported from the unit suite). These are
 // unit-level stress probes: they move no real USDC and deploy nothing.
 import "./EWBCreditBridge.t.sol";
+import {DeedGateMock} from "./DeedGateMock.sol";
 
 interface VmStress {
     function prank(address sender) external;
@@ -52,6 +53,10 @@ contract EWBCreditLineStressTest {
         bridge.setUsdc(address(usdc));
         bridge.setFundingAddress(FUNDING);
         bridge.setMaxPerLockUsdc(MAX_PRINCIPAL);
+
+        DeedGateMock deed = new DeedGateMock();
+        deed.setVault(address(vault));
+        bridge.setDeedAuthority(address(deed));
 
         usdc.mint(FUNDING, FACILITY);
         vm.prank(FUNDING);

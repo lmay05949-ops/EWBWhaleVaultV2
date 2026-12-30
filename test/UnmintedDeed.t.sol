@@ -16,6 +16,7 @@ contract UnmintedDeedTest {
     address impl;
     TBA a;
     TBA b;
+    mapping(uint256 => uint256) public outstandingByLock;
 
     function deploy(string memory artifact, bytes memory args) internal returns (address deployed) {
         bytes memory code = abi.encodePacked(vm.getCode(artifact), args);
@@ -194,6 +195,23 @@ contract UnmintedDeedTest {
         vm.prank(B);
         authority.release();
         vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(0));
+        vm.prank(B);
+        authority.release();
+        require(!authority.locked());
+    }
+
+    function testReleaseBlockedByUsdcPrincipal() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+        vm.warp(block.timestamp + 731 days);
+        outstandingByLock[7] = 5_000e6;
+        vm.expectRevert(abi.encodeWithSelector(Authority.UsdcOutstanding.selector, 5_000e6));
+        vm.prank(B);
+        authority.release();
+        outstandingByLock[7] = 0;
         vm.prank(B);
         authority.release();
         require(!authority.locked());

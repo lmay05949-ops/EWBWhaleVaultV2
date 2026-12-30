@@ -37,6 +37,10 @@ interface IAuthorityDeedSigner {
     function deedSigner() external view returns (address);
 }
 
+interface IRecorderUsdcDebt {
+    function outstandingByLock(uint256 lockId) external view returns (uint256);
+}
+
 interface IBoundDeedKey {
     function deedSigner() external view returns (address);
     function deedSignerRevoked() external view returns (bool);
@@ -152,6 +156,7 @@ contract EWBMintingRightsAuthority {
     error DebtOutstanding(uint256 debtWeth);
     error NotMatured(uint256 expiry);
     error NotBalletController();
+    error UsdcOutstanding(uint256 outstandingUsdc);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -306,6 +311,18 @@ contract EWBMintingRightsAuthority {
         if (!locked) revert InvalidState();
         uint256 debt = debtWeth();
         if (debt != 0) revert DebtOutstanding(debt);
+        // The release gate covers outstanding USDC principal as well as WETH
+        // debt: a recorder that exposes outstandingByLock (EWBCreditBridge)
+        // must read zero for the bound lock.
+        if (recorder != address(0)) {
+            (bool ok, bytes memory data) = recorder.staticcall(
+                abi.encodeWithSelector(IRecorderUsdcDebt.outstandingByLock.selector, whaleLockId)
+            );
+            if (ok && data.length >= 32) {
+                uint256 usdcOutstanding = abi.decode(data, (uint256));
+                if (usdcOutstanding != 0) revert UsdcOutstanding(usdcOutstanding);
+            }
+        }
         if (block.timestamp < expiresAt) revert NotMatured(expiresAt);
         locked = false;
         emit Released(block.timestamp);
