@@ -18,6 +18,7 @@ on:
       - ".github/workflows/attach-deed-to-minting-rights.yml"
       - "script/AttachDeedToMintingRights.s.sol"
       - "scripts/build-deed-unsigned-txs.py"
+      - "scripts/check-deployed-runtime.py"
   workflow_dispatch:
 
 permissions:
@@ -85,9 +86,6 @@ jobs:
           query() { cast call --rpc-url "$LOCAL_RPC" "$1" "$2" "${@:3}" | awk '{print $1}'; }
           lower() { echo "$1" | tr 'A-Z' 'a-z'; }
           same() { test "$(lower "$1")" = "$(lower "$2")"; }
-          sha256_code() {
-            cast code "$1" --rpc-url "$LOCAL_RPC" | sed 's/^0x//' | tr -d '\n' | xxd -r -p | sha256sum | awk '{print $1}'
-          }
           VAULT=$(jq -r '.transactions[] | select(.transactionType == "CREATE" and .contractName == "EWBUnmintedRightsVault") | .contractAddress' "$TXS" | tail -n 1)
           test -n "$VAULT"
           ORACLE=$(query "$VAULT" 'oracle()(address)')
@@ -122,11 +120,23 @@ jobs:
           test "$(query "$VAULT" 'isMintingRightLocked(uint256)(bool)' 871)" = "true"
           test "$(query "$VAULT" 'tokenIdToLockId(uint256)(uint256)' 761)" = "1"
           test "$(query "$VAULT" 'tokenIdToLockId(uint256)(uint256)' 871)" = "1"
-          test "$(sha256_code "$IMPLEMENTATION")" = "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544"
+          EXP_IMPL=$(jq -r '.contracts.EWBUnmintedDeedAccount.runtimeSha256' deploy/deed-runtime-hashes.json)
           EXP_VAULT=$(jq -r '.contracts.EWBUnmintedRightsVault.runtimeSha256' deploy/deed-runtime-hashes.json)
           EXP_AUTHORITY=$(jq -r '.contracts.EWBMintingRightsAuthority.runtimeSha256' deploy/deed-runtime-hashes.json)
-          test "$(sha256_code "$VAULT")" = "$EXP_VAULT"
-          test "$(sha256_code "$AUTHORITY")" = "$EXP_AUTHORITY"
+          # Contracts with constructor immutables (vault.oracle and the
+          # authority's owner/implementation/vault) embed those addresses in
+          # their runtime code, so the deployed hash differs from the template.
+          # The artifact's immutableReferences ranges are zeroed in both and
+          # the rest of the runtime must match byte-for-byte.
+          python3 scripts/check-deployed-runtime.py EWBUnmintedDeedAccount \
+            out/EWBUnmintedDeedAccount.sol/EWBUnmintedDeedAccount.json \
+            "$(cast code "$IMPLEMENTATION" --rpc-url "$LOCAL_RPC")" "$EXP_IMPL"
+          python3 scripts/check-deployed-runtime.py EWBUnmintedRightsVault \
+            out/EWBUnmintedRightsVault.sol/EWBUnmintedRightsVault.json \
+            "$(cast code "$VAULT" --rpc-url "$LOCAL_RPC")" "$EXP_VAULT"
+          python3 scripts/check-deployed-runtime.py EWBMintingRightsAuthority \
+            out/EWBMintingRightsAuthority.sol/EWBMintingRightsAuthority.json \
+            "$(cast code "$AUTHORITY" --rpc-url "$LOCAL_RPC")" "$EXP_AUTHORITY"
           echo "PASS: local-fork deed attachment wires every link and both accounts use the 315 ETH oracle value"
           {
             echo "IMPL=$IMPLEMENTATION"
