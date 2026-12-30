@@ -211,7 +211,7 @@ contract EWBUnmintedDeedAccount is IERC6551Account {
         } catch {
             return (address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, false, true, false);
         }
-        try IBoundDeedStatus(authority).positionStatus() returns (BoundPositionView memory p) {
+        try IBoundDeedStatus(authority).positionStatus() returns (IBoundDeedStatus.BoundPositionView memory p) {
             actualCollateralBase = p.actualCollateralBase;
             outstandingDebtWeth = p.outstandingDebtWeth;
             availableCreditWeth = p.authorizedDrawdownWeth;

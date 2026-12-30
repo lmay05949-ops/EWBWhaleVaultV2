@@ -470,6 +470,8 @@ contract EWBMintingRightsAuthority {
         uint256 hfRoom = maxDebt > debt ? maxDebt - debt : 0;
         uint256 roomBase = available < hfRoom ? available : hfRoom;
         uint256 capacity = (roomBase * 1e18) / price;
+        uint256 liquidity = _reserveLiquidity();
+        if (liquidity < capacity) capacity = liquidity;
         view_.calculatedCapacityWeth = capacity;
         uint256 authorized = view_.wethDelegation < capacity ? view_.wethDelegation : capacity;
         uint256 remaining = FACILITY_CAP_WETH > drawnWeth ? FACILITY_CAP_WETH - drawnWeth : 0;
@@ -503,6 +505,14 @@ contract EWBMintingRightsAuthority {
     function _debtOf(address who) private view returns (uint256) {
         try IStatusToken(WETH_DEBT).balanceOf(who) returns (uint256 d) {
             return d;
+        } catch {
+            return 0;
+        }
+    }
+
+    function _reserveLiquidity() private view returns (uint256) {
+        try IStatusToken(A_WETH).balanceOf(A_WETH) returns (uint256 liq) {
+            return liq;
         } catch {
             return 0;
         }
