@@ -6,23 +6,28 @@ import {IDeedWhaleVault, IDeedPool, IDeedAddressesProvider, IDeedPriceOracle} fr
 interface IHandshakePool is IDeedPool {
     function borrow(address asset, uint256 amount, uint256 mode, uint16 referral, address onBehalfOf) external;
 }
+
 interface IHandshakeDebt {
     function POOL() external view returns (address);
     function UNDERLYING_ASSET_ADDRESS() external view returns (address);
     function borrowAllowance(address from, address to) external view returns (uint256);
     function balanceOf(address account) external view returns (uint256);
 }
+
 interface IHandshake1271 {
     function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4);
 }
+
 interface IHandshakeToken {
     function balanceOf(address account) external view returns (uint256);
     function transfer(address recipient, uint256 amount) external returns (bool);
 }
+
 interface IHandshakeOracle {
     function getFloorPriceETH() external view returns (uint256);
     function getETHUSDPrice() external view returns (uint256);
 }
+
 interface IHandshakeNft {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
@@ -47,8 +52,11 @@ contract EWBDeedCreditHandshake {
     uint256 public constant TERM = 730 days;
     uint256 public constant MIN_HF = 2e18;
 
-    bytes32 private constant DOMAIN_TYPEHASH = keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
-    bytes32 private constant AGREEMENT_TYPEHASH = keccak256("PrivateCreditAgreement(address provider,address beneficiary,uint256 facilityCap,uint256 initialDraw,bytes32 deedHash,bytes32 evidenceHash,bytes32 termsHash,uint256 lockId,uint256 expiresAt,uint256 acceptanceDeadline)");
+    bytes32 private constant DOMAIN_TYPEHASH =
+        keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
+    bytes32 private constant AGREEMENT_TYPEHASH = keccak256(
+        "PrivateCreditAgreement(address provider,address beneficiary,uint256 facilityCap,uint256 initialDraw,bytes32 deedHash,bytes32 evidenceHash,bytes32 termsHash,uint256 lockId,uint256 expiresAt,uint256 acceptanceDeadline)"
+    );
     bytes32 private constant NAME_HASH = keccak256("EWB Private Credit Agreement");
     bytes32 private constant VERSION_HASH = keccak256("1");
     uint256 private constant SECP256K1_HALF_ORDER = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
@@ -96,8 +104,8 @@ contract EWBDeedCreditHandshake {
     event Settled(bytes32 indexed commitment, address indexed provider, address indexed beneficiary, uint256 amount);
 
     constructor(address provider_, bytes32 whaleHash_, bytes32 nftHash_) {
-        if (provider_ == address(0) || provider_ == address(this) ||
-            whaleHash_ == bytes32(0) || nftHash_ == bytes32(0)) revert Configuration();
+        if (provider_ == address(0) || provider_ == address(this) || whaleHash_ == bytes32(0) || nftHash_ == bytes32(0))
+        revert Configuration();
         provider = provider_;
         whaleCodeHash = whaleHash_;
         nftCodeHash = nftHash_;
@@ -105,12 +113,13 @@ contract EWBDeedCreditHandshake {
     }
 
     function _configuration() private view {
-        if (block.chainid != 1 || ORACLE.code.length == 0 || WHALE.code.length == 0 || NFT.code.length == 0 ||
-            WHALE.codehash != whaleCodeHash || NFT.codehash != nftCodeHash ||
-            POOL.code.length == 0 || WETH.code.length == 0 || WETH_DEBT.code.length == 0 ||
-            IDeedWhaleVault(WHALE).owner() != BALLET || IDeedWhaleVault(WHALE).paused() ||
-            IHandshakeDebt(WETH_DEBT).POOL() != POOL ||
-            IHandshakeDebt(WETH_DEBT).UNDERLYING_ASSET_ADDRESS() != WETH) revert Configuration();
+        if (
+            block.chainid != 1 || ORACLE.code.length == 0 || WHALE.code.length == 0 || NFT.code.length == 0
+                || WHALE.codehash != whaleCodeHash || NFT.codehash != nftCodeHash || POOL.code.length == 0
+                || WETH.code.length == 0 || WETH_DEBT.code.length == 0 || IDeedWhaleVault(WHALE).owner() != BALLET
+                || IDeedWhaleVault(WHALE).paused() || IHandshakeDebt(WETH_DEBT).POOL() != POOL
+                || IHandshakeDebt(WETH_DEBT).UNDERLYING_ASSET_ADDRESS() != WETH
+        ) revert Configuration();
     }
 
     function _right() private view {
@@ -136,7 +145,7 @@ contract EWBDeedCreditHandshake {
         if (expiry <= block.timestamp) revert InvalidSecurity();
         _right();
         if (idOfLock == 0) return;
-        (uint256[] memory ids, uint256 face,,,uint256 lockExpiry,bool active,) =
+        (uint256[] memory ids, uint256 face,,, uint256 lockExpiry, bool active,) =
             IDeedWhaleVault(WHALE).getLock(idOfLock);
         if (!active || lockExpiry < expiry || face != FACE || ids.length != 1 || ids[0] != RIGHT) {
             revert InvalidSecurity();
@@ -150,8 +159,21 @@ contract EWBDeedCreditHandshake {
     /// @notice Typed agreement digest for this deployed instance. Terms are a
     /// commitment to privately exchanged documentation, not published plaintext.
     function agreementDigest(Agreement memory a) public view returns (bytes32) {
-        bytes32 structHash = keccak256(abi.encode(AGREEMENT_TYPEHASH, provider, BALLET, FACILITY_CAP, INITIAL_DRAW,
-            a.deed, a.evidence, a.terms, a.idOfLock, a.expiry, a.deadline));
+        bytes32 structHash = keccak256(
+            abi.encode(
+                AGREEMENT_TYPEHASH,
+                provider,
+                BALLET,
+                FACILITY_CAP,
+                INITIAL_DRAW,
+                a.deed,
+                a.evidence,
+                a.terms,
+                a.idOfLock,
+                a.expiry,
+                a.deadline
+            )
+        );
         return keccak256(abi.encodePacked(hex"1901", domainSeparator(), structHash));
     }
 
@@ -175,9 +197,11 @@ contract EWBDeedCreditHandshake {
     }
 
     function _bind(Agreement calldata a) private {
-        if (deedHash != bytes32(0) || cancelled || a.deed == bytes32(0) || a.evidence == bytes32(0) ||
-            a.terms == bytes32(0) || a.expiry < block.timestamp + TERM ||
-            a.deadline < block.timestamp || a.deadline > a.expiry) revert InvalidState();
+        if (
+            deedHash != bytes32(0) || cancelled || a.deed == bytes32(0) || a.evidence == bytes32(0)
+                || a.terms == bytes32(0) || a.expiry < block.timestamp + TERM || a.deadline < block.timestamp
+                || a.deadline > a.expiry
+        ) revert InvalidState();
         _security(a.idOfLock, a.expiry);
         deedHash = a.deed;
         evidenceHash = a.evidence;
@@ -193,8 +217,7 @@ contract EWBDeedCreditHandshake {
     }
 
     function _tranche(uint256 amount) private view {
-        if (amount == 0 || amount > remainingFacility() ||
-            (!drawn && amount != INITIAL_DRAW)) revert InvalidTranche();
+        if (amount == 0 || amount > remainingFacility() || (!drawn && amount != INITIAL_DRAW)) revert InvalidTranche();
     }
 
     function _credit(uint256 amount) private view returns (uint256 allowance) {
@@ -202,20 +225,23 @@ contract EWBDeedCreditHandshake {
         allowance = IHandshakeDebt(WETH_DEBT).borrowAllowance(provider, address(this));
         // Ballet self-delegation is limited to the exact tranche. External providers
         // may grant up to the unused facility cap.
-        if (allowance < amount || allowance > remainingFacility() ||
-            (provider == BALLET && allowance != amount)) revert MissingAllowance();
-        (uint256 collateral, uint256 debt, uint256 available, uint256 threshold,,uint256 hf) =
+        if (allowance < amount || allowance > remainingFacility() || (provider == BALLET && allowance != amount)) {
+            revert MissingAllowance();
+        }
+        (uint256 collateral, uint256 debt, uint256 available, uint256 threshold,, uint256 hf) =
             IHandshakePool(POOL).getUserAccountData(provider);
         address oracle = IDeedAddressesProvider(IDeedPool(POOL).ADDRESSES_PROVIDER()).getPriceOracle();
         if (oracle.code.length == 0) revert InsufficientCapacity();
         uint256 price = IDeedPriceOracle(oracle).getAssetPrice(WETH);
-        if (price == 0 || collateral == 0 || threshold == 0 || threshold > 10_000 || hf < MIN_HF)
+        if (price == 0 || collateral == 0 || threshold == 0 || threshold > 10_000 || hf < MIN_HF) {
             revert InsufficientCapacity();
+        }
         // No EWB LTV or price-based book coverage gate. Aave capacity and
         // the separately specified projected health factor still apply.
         uint256 drawBase = (amount * price + 1e18 - 1) / 1e18;
-        if (available < drawBase || collateral * threshold < (debt + drawBase) * 20_000)
+        if (available < drawBase || collateral * threshold < (debt + drawBase) * 20_000) {
             revert InsufficientCapacity();
+        }
     }
 
     /// @notice A contract provider may call directly if its reviewed authorization
@@ -242,7 +268,9 @@ contract EWBDeedCreditHandshake {
         if (provider.code.length != 0) {
             try IHandshake1271(provider).isValidSignature(digest, signature) returns (bytes4 magic) {
                 return magic == ERC1271_MAGIC;
-            } catch { return false; }
+            } catch {
+                return false;
+            }
         }
         if (signature.length != 65) return false;
         bytes32 r;
@@ -258,8 +286,10 @@ contract EWBDeedCreditHandshake {
     }
 
     function _accept(bytes32 expectedCommitment) private {
-        if (deedHash == bytes32(0) || cancelled || drawn || acceptedCommitment != bytes32(0) ||
-            block.timestamp > acceptanceDeadline || expectedCommitment != commitment()) revert InvalidState();
+        if (
+            deedHash == bytes32(0) || cancelled || drawn || acceptedCommitment != bytes32(0)
+                || block.timestamp > acceptanceDeadline || expectedCommitment != commitment()
+        ) revert InvalidState();
         _security(lockId, expiresAt);
         _credit(INITIAL_DRAW);
         acceptedCommitment = expectedCommitment;
@@ -275,23 +305,40 @@ contract EWBDeedCreditHandshake {
 
     /// @notice Read-only identification of the actual debt-account -> delegatee
     /// -> Pool route. Raw Aave base units, not a committed credit facility.
-    function creditSnapshot() external view returns (
-        address debtAccount, address delegatee, address lendingPool, address beneficiary,
-        uint256 allowance, uint256 availableBorrowsBase, uint256 healthFactor
-    ) {
+    function creditSnapshot()
+        external
+        view
+        returns (
+            address debtAccount,
+            address delegatee,
+            address lendingPool,
+            address beneficiary,
+            uint256 allowance,
+            uint256 availableBorrowsBase,
+            uint256 healthFactor
+        )
+    {
         _configuration();
-        (,,availableBorrowsBase,,,healthFactor) = IHandshakePool(POOL).getUserAccountData(provider);
-        return (provider, address(this), POOL, BALLET,
+        (,, availableBorrowsBase,,, healthFactor) = IHandshakePool(POOL).getUserAccountData(provider);
+        return (
+            provider,
+            address(this),
+            POOL,
+            BALLET,
             IHandshakeDebt(WETH_DEBT).borrowAllowance(provider, address(this)),
-            availableBorrowsBase, healthFactor);
+            availableBorrowsBase,
+            healthFactor
+        );
     }
 
     /// @notice Exposes the exact reverting gate to Etherscan Read Contract.
     /// A successful snapshot is not a guaranteed borrow or legal certification.
     /// For a not-yet-bound deed, simulate bindAcceptAndDraw separately by eth_call.
-    function drawdownReadiness(uint256 amount) external view returns (
-        bool ready, uint256 allowance, bytes memory failure
-    ) {
+    function drawdownReadiness(uint256 amount)
+        external
+        view
+        returns (bool ready, uint256 allowance, bytes memory failure)
+    {
         try this.checkDraw(amount) returns (uint256 approved) {
             return (true, approved, bytes(""));
         } catch (bytes memory reason) {
@@ -301,8 +348,10 @@ contract EWBDeedCreditHandshake {
 
     /// @notice Snapshot preflight only; not legal or funding certification.
     function checkDraw(uint256 amount) public view returns (uint256 allowance) {
-        if (deedHash == bytes32(0) || cancelled || acceptedCommitment == bytes32(0) ||
-            acceptedCommitment != commitment()) revert InvalidState();
+        if (
+            deedHash == bytes32(0) || cancelled || acceptedCommitment == bytes32(0)
+                || acceptedCommitment != commitment()
+        ) revert InvalidState();
         _security(lockId, expiresAt);
         return _credit(amount);
     }
@@ -349,17 +398,23 @@ contract EWBDeedCreditHandshake {
         uint256 beforeBallet = IHandshakeToken(WETH).balanceOf(BALLET);
         uint256 beforeDebt = IHandshakeDebt(WETH_DEBT).balanceOf(provider);
         IHandshakePool(POOL).borrow(WETH, amount, 2, 0, provider);
-        (,,,,,uint256 hfAfter) = IHandshakePool(POOL).getUserAccountData(provider);
+        (,,,,, uint256 hfAfter) = IHandshakePool(POOL).getUserAccountData(provider);
         if (hfAfter < MIN_HF) revert InsufficientCapacity();
-        if (IHandshakeDebt(WETH_DEBT).borrowAllowance(provider, address(this)) != allowanceBefore - amount ||
-            IHandshakeDebt(WETH_DEBT).balanceOf(provider) <= beforeDebt ||
-            IHandshakeToken(WETH).balanceOf(address(this)) != beforeBalance + amount)
+        if (
+            IHandshakeDebt(WETH_DEBT).borrowAllowance(provider, address(this)) != allowanceBefore - amount
+                || IHandshakeDebt(WETH_DEBT).balanceOf(provider) <= beforeDebt
+                || IHandshakeToken(WETH).balanceOf(address(this)) != beforeBalance + amount
+        ) {
             revert InvalidSettlement();
+        }
         _security(lockId, expiresAt);
-        if (!IHandshakeToken(WETH).transfer(BALLET, amount) ||
-            IHandshakeToken(WETH).balanceOf(BALLET) != beforeBallet + amount ||
-            IHandshakeToken(WETH).balanceOf(address(this)) != beforeBalance)
+        if (
+            !IHandshakeToken(WETH).transfer(BALLET, amount)
+                || IHandshakeToken(WETH).balanceOf(BALLET) != beforeBallet + amount
+                || IHandshakeToken(WETH).balanceOf(address(this)) != beforeBalance
+        ) {
             revert InvalidSettlement();
+        }
         entered = false;
         emit Settled(accepted, provider, BALLET, amount);
     }
