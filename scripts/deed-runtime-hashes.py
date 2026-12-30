@@ -26,6 +26,36 @@ def inspect(target, field):
     return bytes.fromhex(value[2:])
 
 
+def immutable_ranges(target):
+    """Byte ranges in the runtime where constructor immutables are written.
+
+    Read from the compiled artifact (out/<file>/<name>.json). The template
+    runtime keeps those slots zero; a deployed instance fills them with its
+    constructor values, so on-chain runtime verification masks exactly these
+    ranges before comparing with the recorded template hash.
+    """
+    path = target.replace("contracts/", "out/").replace(":", "/") + ".json"
+    p = pathlib.Path(path)
+    if not p.exists():
+        # Artifact file is named after the contract, not the source path.
+        contract = target.split(":")[1]
+        source = target.split(":")[0].split("/")[-1]
+        p = pathlib.Path("out") / source / (contract + ".json")
+    if not p.exists():
+        return []
+    artifact = json.loads(p.read_text())
+    refs = artifact.get("deployedBytecode", {}).get("immutableReferences")
+    if refs is None:
+        refs = artifact.get("immutableReferences", {})
+    ranges = []
+    if isinstance(refs, dict):
+        for entries in refs.values():
+            for entry in entries or []:
+                ranges.append([int(entry["start"]), int(entry["length"])])
+    ranges.sort()
+    return ranges
+
+
 def main():
     out = {
         "solc": "0.8.19",
@@ -44,6 +74,7 @@ def main():
             "creationSha256": hashlib.sha256(creation).hexdigest(),
             "runtimeBytes": len(runtime),
             "runtimeSha256": hashlib.sha256(runtime).hexdigest(),
+            "immutableReferences": immutable_ranges(target),
         }
     path = pathlib.Path("deploy/deed-runtime-hashes.json")
     path.parent.mkdir(parents=True, exist_ok=True)
