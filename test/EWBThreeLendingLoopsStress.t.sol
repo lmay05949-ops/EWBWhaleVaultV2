@@ -80,7 +80,8 @@ contract EWBThreeLendingLoopsStressTest {
     function _checkLive() private view {
         uint256 perLock = bridge.outstandingByLock(1) + bridge.outstandingByLock(2) + bridge.outstandingByLock(3);
         require(perLock == bridge.totalOutstandingUsdc(), "per-lock debt != total outstanding");
-        require(usdc.balanceOf(FUNDING) == FACILITY - bridge.totalOutstandingUsdc(), "facility accounting broken");
+        uint256 expectedFacility = FACILITY - bridge.totalOutstandingUsdc() - bridge.totalWrittenOffUsdc();
+        require(usdc.balanceOf(FUNDING) == expectedFacility, "facility accounting broken");
         require(
             bridge.totalPrincipalUsdc()
                 == bridge.totalRepaidUsdc() + bridge.totalRecoveredUsdc() + bridge.totalWrittenOffUsdc()
@@ -93,8 +94,7 @@ contract EWBThreeLendingLoopsStressTest {
     /// partial repayment first, a refused early reconcile, full repayment,
     /// reconciliation and a fresh round only after the checks pass.
     function testStress_LoopOneThreeRoundsOnOneLock() public {
-        uint256[3] memory principals =
-            [uint256(189_000 * ONE_USDC), 120_000 * ONE_USDC, 45_000 * ONE_USDC];
+        uint256[3] memory principals = [uint256(189_000 * ONE_USDC), 120_000 * ONE_USDC, 45_000 * ONE_USDC];
         uint256 repaid;
 
         for (uint256 r = 0; r < 3; r++) {
