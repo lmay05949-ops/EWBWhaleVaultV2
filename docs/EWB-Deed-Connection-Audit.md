@@ -6,21 +6,50 @@ Checklist status: **0 of 7 fully verified**.
 
 ## Priority: source of `makeDeclaration` and `executeTransferToDeed`
 
-### `makeDeclaration` — source NOT available
+### `makeDeclaration` — ABI audit complete, source still NOT available
 
 * No Solidity source for the Trademark / Licence bridge exists in the
-  repositories on this device (`EWB-Lock-Adapter` holds only
-  `abi/EWBLicenceBridge.json` and `abi/combined.json`) and the contract is not
-  deployed, so Sourcify has nothing. Only the ABI can be audited today.
-* What the ABI shows: `makeDeclaration(string declaration)`,
-  `anchorSPVAgreement(string ipfsHash)`, `getBridgeStatus()` returning
-  `(certAnchored, licenceAnch, legalOpinionAnch, spvAgreementAnch,
-  declarationSet, active, royaltiesTotal, …)`, plus `transferOwnership`
-  (single-step) and no visible access control on the anchor functions
-  (`docs/EWB-Code-Review.md` L-04, L-06, L-07).
-* **Verdict: not verified — source outstanding.** The ABI alone cannot prove
-  who may call `makeDeclaration`, whether an anchor can be overwritten, or what
-  `declarationSet` means. No address exists on Mainnet for this contract.
+  repositories on this device or on Sourcify (not deployed). The full ABI was
+  supplied and matches `EWB-Lock-Adapter/abi/EWBLicenceBridge.json` byte for
+  byte (41 entries), so the ABI audit below is complete; the source audit is
+  still outstanding.
+* **The ABI shows what the bridge is and is not.** It holds trademark
+  constants (`TRADEMARK_NUMBER/CLASS/OWNER/FILED/REGISTERED/EXPIRY`), four
+  document anchors, one declaration string, a royalty ledger and an owner. It
+  has **no function** that references a deed ID, the WhaleVault, minting-right
+  token IDs 761/871, ERC-6551 accounts, the Delta vault or Aave. Its link to
+  the deed is documentary only.
+* `makeDeclaration(string declaration)`: nonpayable, takes one free-text
+  string; emits `DeclarationMade(declaration, timestamp)` and the ABI exposes
+  `legalDeclaration()`, `declarationMade()` and `declarationTimestamp()`. The
+  ABI cannot show whether a second call overwrites the first, whether it
+  reverts once `declarationMade` is true, or who is allowed to call it — no
+  access-control modifier appears in the ABI.
+* `anchorSPVAgreement(string ipfsHash)` (with `anchorCertificate`,
+  `anchorLegalOpinion`, `anchorLicenceAgreement`): each stores a string IPFS
+  hash and sets a boolean, emitting `DocumentAnchored(docType, ipfsHash,
+  timestamp)`. No overwrite guard and no access control are visible; if the
+  source overwrites, a second caller could replace an anchored document while
+  the boolean still reads true.
+* `getBridgeStatus()` returns `(certAnchored, licenceAnch, legalOpinionAnch,
+  spvAgreementAnch, declarationSet, active, royaltiesTotal, daysUntilExpiry)`.
+  `daysUntilExpiry` is derived from the compiled-in `TRADEMARK_EXPIRY`; if the
+  subtraction is checked and the expiry has passed, this call could revert —
+  to confirm in source.
+* `activateBridge()` sets `bridgeActive` true and emits `BridgeActivated`; the
+  ABI has **no deactivate** — activation is one-way.
+* `receiveRoyalty(address token, uint256 amount, string licenceRef)`: the ABI
+  takes any token address and amount and records `RoyaltyReceived(payer,
+  amount, licence)` plus a `royaltyHistory` entry, routing to the constant
+  `SPV_TREASURY` (`RoyaltyRouted`). The ABI cannot show whether it pulls with
+  `transferFrom(msg.sender, …)` (a drain on any approver — L-01) or expects
+  tokens already sent; this is the main source question still open.
+* `transferOwnership(address newOwner)`: single-step, no accept step, no
+  renounce in the ABI.
+* **Verdict: not verified — source outstanding.** ABI audit complete; the five
+  source questions are: access control on the declaration/anchors/activation,
+  overwrite behaviour, `receiveRoyalty` pull semantics, checked vs unchecked
+  `daysUntilRenewal`, and whether `owner` is fixed at construction.
 
 ### `executeTransferToDeed` — source read (Sourcify exact match, matchId 51286011)
 
@@ -45,7 +74,7 @@ Source: `contracts/vault/VaultEmergency.sol` of the verified
 
 | # | Item | Status | Evidence |
 | --- | --- | --- | --- |
-| 0 | Trademark Bridge | **Not verified** | No source, no deployment address; ABI only (`makeDeclaration`, `anchorSPVAgreement`, `getBridgeStatus`, `owner` all present). Priority source audit blocked. |
+| 0 | Trademark Bridge | **Not verified** | ABI complete (matches the supplied 41-entry ABI); no Solidity source, no deployment address. `makeDeclaration` and the anchors take strings and set booleans; the bridge names no deed, WhaleVault, token ID, ERC-6551 or Aave contract. Source outstanding for access control, overwrite and `receiveRoyalty` pull semantics. |
 | 1 | Whale Vault — rights 761/871, lock, tier, 730-day | **Not verified** | V1 `0x7048…07529`: `lockCount` 0, `tiersLocked` **true**, `totalLockedFaceETH` 0 → cannot tier or lock 761/871. V2 clone `0x7B9f…9A08` (no verified source): `lockCount` 2, `totalLockedFaceETH` 630 ETH (the 636/640 records), `tiersLocked` false, `tokenTiers(761)` = **tier 3 assigned**, `tokenTiers(871)` = tier 3 assigned, `isMintingRightLocked` **false** for both, `tokenIdToLockId` **0** for both. No lock over 761/871 exists on either; tier 3 also differs from the Epic tier 0 the deed was described under. New `EWBUnmintedRightsVault` is source-ready but not deployed. |
 | 2 | Deed authority | **Not verified** | `EWBMintingRightsAuthority` not deployed (predicted `0x70878369…8E0D3` has 0 code). Deed ID prepared: `0x0f33fe08…24af`. Ballet is sole signer by amended source; no deployed address, so security binding unproven. |
 | 3 | Delta Neutral Vault | **Source verified, link absent** | `0x173e…C12D` exact match (matchId 51286011). Live: `totalDeployed` 0, aWSTETH 0, accrued yield 0, `getExitStatus` = state 0 / stage 0 / startedAt 0 / recovered 0, `safeMultisig` = Ballet `0xc82A…46cf`, `coldWallet` = Ballet, `revenueRouter` `0xC810…8c80`, `maxDeployment` 6,391 ETH, `targetHealthFactor` 2.0, `shortNotional` 0, `hedgeAttestor` zero address. `executeTransferToDeed` pays `safeMultisig` (Ballet) and reads no deed. |
