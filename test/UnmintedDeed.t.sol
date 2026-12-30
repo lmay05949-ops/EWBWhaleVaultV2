@@ -387,9 +387,7 @@ contract UnmintedDeedTest {
 
         // Interest recorded as outstanding WETH debt is reported, and the
         // facility cap still bounds any drawdown while HOLD keeps it at zero.
-        vm.mockCall(
-            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(5 ether)
-        );
+        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(5 ether));
         p = authority.positionStatus();
         require(p.outstandingDebtWeth == 5 ether, "outstanding debt");
         require(p.authorizedDrawdownWeth <= authority.FACILITY_CAP_WETH(), "facility bound");

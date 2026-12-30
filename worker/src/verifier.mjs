@@ -14,7 +14,7 @@
 export const EXPECTED_RUNTIME_SHA256 = Object.freeze({
   EWBUnmintedDeedAccount: '0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544',
   EWBMintingRightsAuthority: '3586d02c152b0650e4524d77e6462670a44ce57e7fba5861aa40732a56539eea',
-  EWBUnmintedRightsVault: 'fa77398e68d3e5764e9b627a7e31a315f7fd35229ee6edb7fbfb118a4fc207cd',
+  EWBUnmintedRightsVault: '86a6388186181fee352e07b64dd9140cb240604013b2853468336b889a51fa1c',
 });
 
 export const EXPECTED_RUNTIME_BYTES = Object.freeze({

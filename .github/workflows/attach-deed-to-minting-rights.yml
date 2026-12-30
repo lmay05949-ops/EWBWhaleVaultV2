@@ -81,7 +81,7 @@ jobs:
       - name: Verify the cross-links and oracle values on the local fork
         shell: bash
         run: |
-          set -euxo pipefail
+          set -euo pipefail
           TXS=broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json
           query() { cast call --rpc-url "$LOCAL_RPC" "$1" "$2" "${@:3}" | awk '{print $1}'; }
           lower() { echo "$1" | tr 'A-Z' 'a-z'; }
@@ -106,9 +106,11 @@ jobs:
           test "$(query "$BRIDGE" 'termSeconds()(uint256)')" = "63072000"
           same "$(query "$BRIDGE" 'fundingAddress()(address)')" "0x0000000000000000000000000000000000000000"
           VERIFY=$(cast call --rpc-url "$LOCAL_RPC" "$BRIDGE" 'verifyLock(uint256)(uint256,uint256,uint256,uint256,uint256)' 1 | tr '\n' ' ')
+          # cast call prints each value followed by a bracketed scientific-notation
+          # hint, so the five decimal words are fields 1, 3, 5, 7 and 9.
           test "$(echo "$VERIFY" | awk '{print $1}')" = "630000000000000000000"
-          test "$(echo "$VERIFY" | awk '{print $3}')" = "315000000000000000000"
-          test "$(echo "$VERIFY" | awk '{print $5}')" -ge 10000000000
+          test "$(echo "$VERIFY" | awk '{print $5}')" = "315000000000000000000"
+          test "$(echo "$VERIFY" | awk '{print $9}')" -ge 10000000000
           same "$(query "$AUTHORITY" 'vault()(address)')" "$VAULT"
           same "$(query "$ORACLE" 'OWNER()(address)')" "$ADMIN"
           same "$(query "$VAULT" 'owner()(address)')" "$ADMIN"

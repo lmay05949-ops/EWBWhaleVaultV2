@@ -20,11 +20,11 @@ Machine-readable: `deploy/deed-only-deployment-manifest.json` and
   = `keccak256(abi.encode(keccak256("EWB_MINTING_RIGHTS_DEED_V1"), 1, controller,
   0x0c06…e3A4, 761, 871, 315e18, 630e18, 63072000, 20e18))`.
 * **Hashes (EWBWhaleVaultV2 source at `efca6b1`, recorded by
-  `deed-runtime-hashes` at `c996644`):**
+  `deed-runtime-hashes` at `6c1da43`):**
   `EWBUnmintedDeedAccount` creation 6176 B `c4088e7e…5ded`, runtime 6144 B
   `0d477c83…0544`; `EWBMintingRightsAuthority` creation 16213 B `15596d6d…46d5`,
   runtime 15702 B `3586d02c…9eea`; `EWBUnmintedRightsVault` creation 5430 B
-  `40596df2…e75e`, runtime 5217 B `fa77398e…07cd`. The vault hash moved with
+  `b632a7cf…8e59`, runtime 5217 B `86a63881…fa1c`. The vault hash moved with
   `tokenTiers()` for the deed rights and `calculateFaceValue()` for the
   bridge's tiered valuation path; the authority hash moved with reading the
   floor from the vault oracle (fresh tiered `EWBFloorOracleFresh` 315/22).
