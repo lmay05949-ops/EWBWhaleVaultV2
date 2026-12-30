@@ -63,19 +63,18 @@ for name in ("MAINNET_FORK_RPC", "ALCHEMY_MAINNET_RPC_URL", "MAINNET_RPC_URL",
              "RPC_URL", "RPC"):
     add("secret:" + name, os.environ.get(name, ""))
 # Public fallbacks, most reliable recent-state node first. PublicNode needs a
-# token for archive reads (fine for auto mode), drpc rate-limits bursts,
-# flashbots restricts eth_call and cloudflare serves stale eth_call state.
+# token for archive reads (fine for auto mode); the archive candidates are
+# probed before the rate-limited drpc, which stays last.
 add("public:publicnode", "https://ethereum-rpc.publicnode.com")
-add("public:drpc", "https://eth.drpc.org")
-add("public:cloudflare", "https://cloudflare-eth.com")
-add("public:flashbots", "https://rpc.flashbots.net")
-# Additional public archive candidates probed only for pinned historical blocks.
 add("public:llamarpc", "https://eth.llamarpc.com")
 add("public:merkle", "https://eth.merkle.io")
 add("public:publicnode-alt", "https://ethereum.publicnode.com")
 add("public:blastapi", "https://eth-mainnet.public.blastapi.io")
 add("public:blockpi", "https://ethereum.blockpi.network/v1/rpc/public")
 add("public:payload", "https://rpc.payload.de")
+add("public:cloudflare", "https://cloudflare-eth.com")
+add("public:flashbots", "https://rpc.flashbots.net")
+add("public:drpc", "https://eth.drpc.org")
 
 if not candidates:
     raise SystemExit("FAIL_CLOSED: no RPC secret or fallback candidate is available")
