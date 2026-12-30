@@ -214,6 +214,7 @@ contract DualApprovalTest {
         vm.etch(D, type(PairDebt).runtimeCode);
         PairPool(P).setHF(2e18);
         mock(V, "owner()", abi.encode(B));
+        mock(V, "oracle()", abi.encode(O));
         mock(V, "paused()", abi.encode(false));
         mock(O, "getFloorPriceETH()", abi.encode(4 ether));
         mock(O, "getETHUSDPrice()", abi.encode(1500 ether));

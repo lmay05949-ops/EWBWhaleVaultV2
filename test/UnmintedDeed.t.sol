@@ -76,6 +76,7 @@ contract UnmintedDeedTest {
             abi.encode(ids, 630 ether, 0, 0, block.timestamp + 731 days, true, "mock")
         );
         vm.mockCall(authority.ORACLE(), abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether));
+        vm.mockCall(V, abi.encodeWithSignature("oracle()"), abi.encode(authority.ORACLE()));
     }
 
     function configure(TBA wallet) internal {

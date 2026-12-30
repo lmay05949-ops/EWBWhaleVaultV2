@@ -30,6 +30,7 @@ contract EWBUnmintedRightsVault {
     uint256 public constant FACE_PER_RIGHT_ETH = 315 ether;
     uint256 public constant DEED_FACE_ETH = 630 ether;
     uint256 public constant MIN_TERM = 730 days;
+    uint8 public constant DEED_TIER = 0;
 
     address public immutable oracle;
     address public deedAuthority;
@@ -91,6 +92,14 @@ contract EWBUnmintedRightsVault {
     function isMintingRightLocked(uint256 tokenId) public view returns (bool) {
         uint256 id = tokenIdToLockId[tokenId];
         return id != 0 && _locks[id].active;
+    }
+
+    /// @notice The deed rights are fixed to the EPIC tier (tier 0, 315 ETH per
+    ///         right); every other token id is unassigned. This is what the
+    ///         credit bridge reads to check the live tier floor.
+    function tokenTiers(uint256 tokenId) external pure returns (uint8 tier, bool assigned) {
+        if (tokenId == RIGHT_761 || tokenId == RIGHT_871) return (DEED_TIER, true);
+        return (DEED_TIER, false);
     }
 
     /// @notice One-time wiring to the deed authority so an unlock cannot bypass

@@ -2,11 +2,11 @@ name: Attach deed to minting rights #761 and #871 (Foundry, Mainnet)
 
 # Broadcasts the deed attachment on Ethereum Mainnet (chain 1) from the
 # administrator wallet 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf:
-# deploy the deed account implementation if missing, the 630 ETH deed vault,
-# the deed authority, the two ERC-6551 accounts, lock rights #761/#871 for
-# 731 days, approve the deed and bind the lock to the deed. The oracle floor
-# must already be switched on within ±5% of 315 ETH (299.25–330.75 ETH);
-# the script fails closed before broadcasting otherwise.
+# deploy the fresh tiered floor oracle and switch on 315 ETH / 22 ETH, deploy
+# the deed account implementation if missing, the 630 ETH deed vault, the deed
+# authority, the two ERC-6551 accounts, lock rights #761/#871 for 731 days,
+# approve the deed and bind the lock to the deed. The workflow then checks every
+# cross-link and runtime hash on chain.
 #
 # Required secret: ADMIN_PRIVATE_KEY (also accepts BALLET_PRIVATE_KEY,
 # EWB_ADMIN_PRIVATE_KEY or PRIVATE_KEY), holding the key for 0xc82A...46cf.
@@ -46,19 +46,16 @@ jobs:
             exit 1
           fi
           echo "administrator private key secret is present"
-      - name: Check Mainnet state and oracle floor before broadcasting
+      - name: Check Mainnet state before broadcasting
         env:
           RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
         run: |
           set -euo pipefail
           ADMIN=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
-          ORACLE=0x5A82A37899219f58cBd21D7F1873554eb5A21bEe
           test "$(cast chain-id --rpc-url "$RPC_URL")" = "1"
           echo "chain 1 confirmed"
           echo "nonce latest=$(cast nonce --rpc-url "$RPC_URL" --block latest "$ADMIN") pending=$(cast nonce --rpc-url "$RPC_URL" --block pending "$ADMIN")"
           echo "admin balance wei=$(cast balance --rpc-url "$RPC_URL" "$ADMIN")"
-          FLOOR=$(cast call "$ORACLE" 'getFloorPriceETH()(uint256)' --rpc-url "$RPC_URL" | awk '{print $1}')
-          echo "oracle floor wei=$FLOOR"
       - name: Deploy and attach the deed with Foundry
         env:
           ADMIN_PRIVATE_KEY: ${{ secrets.ADMIN_PRIVATE_KEY || secrets.BALLET_PRIVATE_KEY || secrets.EWB_ADMIN_PRIVATE_KEY || secrets.PRIVATE_KEY }}
@@ -70,33 +67,71 @@ jobs:
             --sender 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf \
             --private-key "$ADMIN_PRIVATE_KEY" \
             --broadcast --slow -vv 2>&1 | tee attach-deed.log
-      - name: Verify the deed attachment on chain
+      - name: Verify the deed attachment and every cross-link on chain
         env:
           RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.MAINNET_FORK_RPC || secrets.ALCHEMY_MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
         run: |
           set -euo pipefail
+          ADMIN=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
+          DEED_ID=0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af
           TXS=broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json
-          VAULT=$(jq -r '.transactions[] | select(.transactionType == "CREATE" and .contractName == "EWBUnmintedRightsVault") | .contractAddress' "$TXS" | tail -n 1)
-          test -n "$VAULT"
-          AUTHORITY=$(cast call "$VAULT" 'deedAuthority()(address)' --rpc-url "$RPC_URL" | awk '{print $1}')
-          IMPLEMENTATION=$(cast call "$AUTHORITY" 'implementation()(address)' --rpc-url "$RPC_URL" | awk '{print $1}')
-          ACC761=$(cast call "$AUTHORITY" 'boundAccount(uint256)(address)' 761 --rpc-url "$RPC_URL" | awk '{print $1}')
-          ACC871=$(cast call "$AUTHORITY" 'boundAccount(uint256)(address)' 871 --rpc-url "$RPC_URL" | awk '{print $1}')
-          echo "vault=$VAULT authority=$AUTHORITY implementation=$IMPLEMENTATION account761=$ACC761 account871=$ACC871"
+          query() { cast call --rpc-url "$RPC_URL" "$1" "$2" "${@:3}" | awk '{print $1}'; }
+          lower() { echo "$1" | tr 'A-Z' 'a-z'; }
+          same() { test "$(lower "$1")" = "$(lower "$2")"; }
           sha256_code() {
             cast code "$1" --rpc-url "$RPC_URL" | sed 's/^0x//' | tr -d '\n' | xxd -r -p | sha256sum | awk '{print $1}'
           }
-          test "$(sha256_code "$IMPLEMENTATION")" = "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544"
-          test "$(sha256_code "$VAULT")" = "4d6856ded94d1f7a7a16266aae60348c6aadff79970b18d55ec7da0c0aef2eca"
-          test "$(sha256_code "$AUTHORITY")" = "962955f53028e63e5f5c2530f7fdb0a0660c34432d5edbfe4c0fbb783be77281"
+          VAULT=$(jq -r '.transactions[] | select(.transactionType == "CREATE" and .contractName == "EWBUnmintedRightsVault") | .contractAddress' "$TXS" | tail -n 1)
+          test -n "$VAULT"
+          ORACLE=$(query "$VAULT" 'oracle()(address)')
+          AUTHORITY=$(query "$VAULT" 'deedAuthority()(address)')
+          IMPLEMENTATION=$(query "$AUTHORITY" 'implementation()(address)')
+          ACC761=$(query "$AUTHORITY" 'boundAccount(uint256)(address)' 761)
+          ACC871=$(query "$AUTHORITY" 'boundAccount(uint256)(address)' 871)
+          echo "oracle=$ORACLE"
+          echo "vault=$VAULT"
+          echo "authority=$AUTHORITY"
+          echo "implementation=$IMPLEMENTATION"
+          echo "account761=$ACC761"
+          echo "account871=$ACC871"
+          # Vault / authority / account wiring
+          same "$(query "$AUTHORITY" 'vault()(address)')" "$VAULT"
+          same "$(query "$ORACLE" 'owner()(address)')" "$ADMIN"
+          same "$(query "$VAULT" 'owner()(address)')" "$ADMIN"
+          same "$(query "$AUTHORITY" 'owner()(address)')" "$ADMIN"
+          same "$(query "$AUTHORITY" 'controller()(address)')" "$ADMIN"
+          for acc in "$ACC761" "$ACC871"; do
+            same "$(query "$acc" 'deedAuthority()(address)')" "$AUTHORITY"
+            same "$(query "$acc" 'deedSigner()(address)')" "$ADMIN"
+            test "$(query "$acc" 'deedSignerRevoked()(bool)')" = "false"
+            test "$(cast code "$acc" --rpc-url "$RPC_URL")" != "0x"
+          done
+          # Oracle values switched on
+          test "$(query "$ORACLE" 'getTierFloorETH(uint8)(uint256)' 0)" = "315000000000000000000"
+          test "$(query "$ORACLE" 'getTierFloorETH(uint8)(uint256)' 1)" = "22000000000000000000"
+          test "$(query "$ORACLE" 'getFloorPriceETH()(uint256)')" = "315000000000000000000"
+          test "$(query "$ORACLE" 'getETHUSDPrice()(uint256)')" != "0"
+          # Deed bound to the minting rights and enforced
+          test "$(query "$AUTHORITY" 'oracleFloorEth()(uint256)')" = "315000000000000000000"
+          test "$(query "$AUTHORITY" 'whaleLockId()(uint256)')" = "1"
+          same "$(query "$AUTHORITY" 'deedHash()(bytes32)')" "$DEED_ID"
+          test "$(query "$AUTHORITY" 'locked()(bool)')" = "true"
           NOW_HEX=$(cast block latest --json --rpc-url "$RPC_URL" | jq -r '.timestamp')
           NOW=$((NOW_HEX))
-          test "$(cast call "$AUTHORITY" 'enforced(uint256)(bool)' "$NOW" --rpc-url "$RPC_URL" | awk '{print $1}')" = "true"
-          test "$(cast call "$AUTHORITY" 'locked()(bool)' --rpc-url "$RPC_URL" | awk '{print $1}')" = "true"
-          echo "deedHash=$(cast call "$AUTHORITY" 'deedHash()(bytes32)' --rpc-url "$RPC_URL" | awk '{print $1}')"
-          echo "whaleLockId=$(cast call "$AUTHORITY" 'whaleLockId()(uint256)' --rpc-url "$RPC_URL" | awk '{print $1}')"
-          echo "oracleFloorEth=$(cast call "$AUTHORITY" 'oracleFloorEth()(uint256)' --rpc-url "$RPC_URL" | awk '{print $1}')"
-          echo "PASS: deed is attached to minting rights #761 and #871 and enforced"
+          test "$(query "$AUTHORITY" 'enforced(uint256)(bool)' "$NOW")" = "true"
+          test "$(query "$VAULT" 'isMintingRightLocked(uint256)(bool)' 761)" = "true"
+          test "$(query "$VAULT" 'isMintingRightLocked(uint256)(bool)' 871)" = "true"
+          test "$(query "$VAULT" 'tokenIdToLockId(uint256)(uint256)' 761)" = "1"
+          test "$(query "$VAULT" 'tokenIdToLockId(uint256)(uint256)' 871)" = "1"
+          TIERS=$(cast call --rpc-url "$RPC_URL" "$VAULT" 'tokenTiers(uint256)(uint8,bool)' 761 | tr '\n' ' ')
+          echo "tokenTiers(761)=$TIERS"
+          # Runtime hashes
+          test "$(sha256_code "$IMPLEMENTATION")" = "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544"
+          EXP_VAULT=$(jq -r '.contracts.EWBUnmintedRightsVault.runtimeSha256' deploy/deed-runtime-hashes.json)
+          EXP_AUTHORITY=$(jq -r '.contracts.EWBMintingRightsAuthority.runtimeSha256' deploy/deed-runtime-hashes.json)
+          test "$(sha256_code "$VAULT")" = "$EXP_VAULT"
+          test "$(sha256_code "$AUTHORITY")" = "$EXP_AUTHORITY"
+          echo "PASS: oracle values on, deed attached to #761/#871, all links verified"
       - name: Upload Foundry broadcast record
         if: always()
         uses: actions/upload-artifact@v4

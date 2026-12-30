@@ -61,6 +61,7 @@ contract UnmintedRightsVaultTest {
         vm.etch(N, hex"00");
         vm.etch(O, hex"00");
         vm.mockCall(O, abi.encodeWithSignature("getETHUSDPrice()"), abi.encode(1500 ether));
+        vm.mockCall(O, abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether));
         unminted(761);
         unminted(871);
         vault = Vault(deploy("EWBUnmintedRightsVault.sol:EWBUnmintedRightsVault", abi.encode(O)));
@@ -85,6 +86,15 @@ contract UnmintedRightsVaultTest {
     function testVaultOwnedByBallet() public {
         require(vault.owner() == B && vault.controller() == B);
         require(authority.balletControlsMintingRights());
+    }
+
+    function testTokenTiersFixedToEpic() public {
+        (uint8 tier, bool assigned) = vault.tokenTiers(761);
+        require(tier == 0 && assigned);
+        (tier, assigned) = vault.tokenTiers(871);
+        require(tier == 0 && assigned);
+        (tier, assigned) = vault.tokenTiers(636);
+        require(tier == 0 && !assigned);
     }
 
     function testLockRecordsTheDeed() public {

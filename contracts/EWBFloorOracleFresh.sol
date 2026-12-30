@@ -196,6 +196,13 @@ contract EWBFloorOracleFresh {
         return f.floorETH;
     }
 
+    /// @notice The EPIC tier floor (tier 0, the 315 ETH deed right) under the
+    ///         legacy single-floor getter name, so readers that ask for one
+    ///         floor get the deed's tier floor instead of reverting.
+    function getFloorPriceETH() external view returns (uint256) {
+        return getTierFloorETH(TIER_EPIC_ID);
+    }
+
     /// @notice One tier's floor in USD, at the ETH/USD price. Reverts
     ///         `Unavailable()` on any missing, stale or zero input.
     function getTierFloorUSD(uint8 tier) external view returns (uint256) {

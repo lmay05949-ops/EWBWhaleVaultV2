@@ -48,6 +48,8 @@ interface IBoundDeedKey {
 }
 
 interface IAuthorityVault {
+    function oracle() external view returns (address);
+
     function getLock(uint256 lockId)
         external
         view
@@ -261,7 +263,7 @@ contract EWBMintingRightsAuthority {
         bool has871 = ids[0] == RIGHT_871 || ids[1] == RIGHT_871;
         if (!has761 || !has871) revert VaultLockMismatch();
         if (lockExpiry < block.timestamp + TERM) revert TermTooShort();
-        uint256 floorEth = IAuthorityOracle(ORACLE).getFloorPriceETH();
+        uint256 floorEth = IAuthorityOracle(IAuthorityVault(vault).oracle()).getFloorPriceETH();
         if (floorEth == 0) revert OracleUnavailable();
         whaleLockId = whaleLockId_;
         deedHash = deedHash_;
