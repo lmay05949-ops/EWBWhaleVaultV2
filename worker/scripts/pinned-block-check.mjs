@@ -31,74 +31,79 @@ function write(result, code) {
   process.exit(code);
 }
 
-if (!env.ALCHEMY_API_KEY && !env.ALCHEMY_MAINNET_RPC_URL) {
-  write({
-    gate: 'worker-pinned-block',
-    skipped: true,
-    reason: 'ALCHEMY_API_KEY / ALCHEMY_MAINNET_RPC_URL is not configured',
-    pinnedBlock: Number(PINNED_BLOCK),
-    financialStatus: 'HOLD',
-  }, 0);
-}
+async function main() {
+  if (!env.ALCHEMY_API_KEY && !env.ALCHEMY_MAINNET_RPC_URL) {
+    write({
+      gate: 'worker-pinned-block',
+      skipped: true,
+      reason: 'ALCHEMY_API_KEY / ALCHEMY_MAINNET_RPC_URL is not configured',
+      pinnedBlock: Number(PINNED_BLOCK),
+      financialStatus: 'HOLD',
+    }, 0);
+    return;
+  }
 
-const calledTargets = [];
-const realFetch = globalThis.fetch;
-globalThis.fetch = async (url, init) => {
-  try {
-    const body = JSON.parse(init && init.body ? init.body : '{}');
-    if (body.method === 'eth_call' && body.params && body.params[0] && body.params[0].to) {
-      calledTargets.push(String(body.params[0].to).toLowerCase());
-    }
-  } catch {}
-  return realFetch(url, init);
-};
-
-async function get(path) {
-  const res = await worker.fetch(new Request('https://worker.test' + path + '?block=' + PINNED_BLOCK), env);
-  const text = await res.text();
-  return { path, status: res.status, text, body: JSON.parse(text) };
-}
-
-const secret = env.ALCHEMY_API_KEY || '';
-const result = {
-  gate: 'worker-pinned-block',
-  readOnly: true,
-  financialStatus: 'HOLD',
-  pinnedBlock: Number(PINNED_BLOCK),
-  checked: [],
-  historicalOracleV1Calls: [],
-};
-
-try {
-  for (const path of ['/api/config', '/api/oracle', '/api/deeds', '/api/activation', '/api/bytecode', '/api/readiness']) {
-    const r = await get(path);
-    if (secret && r.text.includes(secret)) return write({ ...result, reason: path + ' leaked the Alchemy key' }, 1);
-    if (path === '/api/config') {
-      if (r.status !== 200 || r.body.readOnly !== true || r.body.financialStatus !== 'HOLD' || r.body.selectorsVerified !== true) {
-        return write({ ...result, reason: '/api/config failed its read-only invariants' }, 1);
+  const calledTargets = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    try {
+      const body = JSON.parse(init && init.body ? init.body : '{}');
+      if (body.method === 'eth_call' && body.params && body.params[0] && body.params[0].to) {
+        calledTargets.push(String(body.params[0].to).toLowerCase());
       }
+    } catch {}
+    return realFetch(url, init);
+  };
+
+  async function get(path) {
+    const res = await worker.fetch(new Request('https://worker.test' + path + '?block=' + PINNED_BLOCK), env);
+    const text = await res.text();
+    return { path, status: res.status, text, body: JSON.parse(text) };
+  }
+
+  const secret = env.ALCHEMY_API_KEY || '';
+  const result = {
+    gate: 'worker-pinned-block',
+    readOnly: true,
+    financialStatus: 'HOLD',
+    pinnedBlock: Number(PINNED_BLOCK),
+    checked: [],
+    historicalOracleV1Calls: [],
+  };
+
+  try {
+    for (const path of ['/api/config', '/api/oracle', '/api/deeds', '/api/activation', '/api/bytecode', '/api/readiness']) {
+      const r = await get(path);
+      if (secret && r.text.includes(secret)) return write({ ...result, reason: path + ' leaked the Alchemy key' }, 1);
+      if (path === '/api/config') {
+        if (r.status !== 200 || r.body.readOnly !== true || r.body.financialStatus !== 'HOLD' || r.body.selectorsVerified !== true) {
+          return write({ ...result, reason: '/api/config failed its read-only invariants' }, 1);
+        }
+        result.checked.push(path);
+        continue;
+      }
+      if (r.status !== 200 && r.status !== 503) return write({ ...result, reason: path + ' returned HTTP ' + r.status }, 1);
+      if (r.status === 503) {
+        result.checked.push(path + ' (structured 503 retry)');
+        continue;
+      }
+      if (r.body.financialStatus !== 'HOLD') return write({ ...result, reason: path + ' financialStatus is not HOLD' }, 1);
+      if (r.body.historicalOracleFallback !== false) return write({ ...result, reason: path + ' historicalOracleFallback is not false' }, 1);
+      if (r.body.selectorsVerified !== true) return write({ ...result, reason: path + ' selectorsVerified is not true' }, 1);
+      if (r.body.block !== Number(PINNED_BLOCK)) return write({ ...result, reason: path + ' did not answer at the pinned block' }, 1);
       result.checked.push(path);
-      continue;
     }
-    if (r.status !== 200 && r.status !== 503) return write({ ...result, reason: path + ' returned HTTP ' + r.status }, 1);
-    if (r.status === 503) {
-      result.checked.push(path + ' (structured 503 retry)');
-      continue;
+    result.historicalOracleV1Calls = calledTargets.filter((t) => t === HISTORICAL_ORACLE_V1);
+    if (result.historicalOracleV1Calls.length > 0) {
+      return write({ ...result, reason: 'Worker called historical Oracle V1' }, 1);
     }
-    if (r.body.financialStatus !== 'HOLD') return write({ ...result, reason: path + ' financialStatus is not HOLD' }, 1);
-    if (r.body.historicalOracleFallback !== false) return write({ ...result, reason: path + ' historicalOracleFallback is not false' }, 1);
-    if (r.body.selectorsVerified !== true) return write({ ...result, reason: path + ' selectorsVerified is not true' }, 1);
-    if (r.body.block !== Number(PINNED_BLOCK)) return write({ ...result, reason: path + ' did not answer at the pinned block' }, 1);
-    result.checked.push(path);
+    result.ok = true;
+    return write(result, 0);
+  } catch (e) {
+    return write({ ...result, reason: 'RPC_FAILURE: ' + (e && e.message ? e.message : String(e)) }, 1);
+  } finally {
+    globalThis.fetch = realFetch;
   }
-  result.historicalOracleV1Calls = calledTargets.filter((t) => t === HISTORICAL_ORACLE_V1);
-  if (result.historicalOracleV1Calls.length > 0) {
-    return write({ ...result, reason: 'Worker called historical Oracle V1' }, 1);
-  }
-  result.ok = true;
-  return write(result, 0);
-} catch (e) {
-  return write({ ...result, reason: 'RPC_FAILURE: ' + (e && e.message ? e.message : String(e)) }, 1);
-} finally {
-  globalThis.fetch = realFetch;
 }
+
+await main();

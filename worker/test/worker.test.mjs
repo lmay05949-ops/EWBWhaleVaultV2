@@ -56,7 +56,8 @@ function baseHandler(method, params) {
     const selector = data.slice(0, 10);
     const arg0 = data.length >= 74 ? BigInt('0x' + data.slice(10, 74)) : null;
     if (to === '0x000000006551c19487814612e58fe06813775758') {
-      const tokenId = arg0 == null ? 0 : Number(arg0);
+      if (selector !== SELECTORS.account) return '0x';
+      const tokenId = Number(BigInt('0x' + data.slice(10 + 4 * 64, 10 + 5 * 64)));
       if (tokenId === 761) return '0x' + addrWord(ACC761);
       if (tokenId === 871) return '0x' + addrWord(ACC871);
       return '0x';
