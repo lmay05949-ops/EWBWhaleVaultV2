@@ -4,6 +4,7 @@ pragma solidity 0.8.19;
 import {IDeedWhaleVault, IDeedPool, IDeedAddressesProvider, IDeedPriceOracle} from "./EWBTwoRightDeedBinding.sol";
 
 interface IHandshakePool is IDeedPool {
+    function repay(address asset, uint256 amount, uint256 mode, address provider) external returns (uint256);
     function borrow(address asset, uint256 amount, uint256 mode, uint16 referral, address onBehalfOf) external;
 }
 
@@ -19,6 +20,7 @@ interface IHandshake1271 {
 }
 
 interface IHandshakeToken {
+    function approve(address spender, uint256 amount) external returns (bool);
     function balanceOf(address account) external view returns (uint256);
     function transfer(address recipient, uint256 amount) external returns (bool);
 }
@@ -33,6 +35,11 @@ interface IHandshakeNft {
 }
 
 interface IHandshakeAuthority {
+    function deedHash() external view returns (bytes32);
+    function recorder() external view returns (address);
+    function vault() external view returns (address);
+    function recordDraw(uint256 amount, uint256 beforeDebt) external;
+    function recordRepay(uint256 amount, uint256 beforeDebt) external;
     function enforced(uint256 minExpiry) external view returns (bool);
     function whaleLockId() external view returns (uint256);
 }
@@ -43,7 +50,7 @@ interface IHandshakeAuthority {
 /// or duplicate pledges outside the checked vault. Not a production authorization.
 contract EWBDeedCreditHandshake {
     address public constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
-    address public constant WHALE = 0x7048fDfA11f70B7f4cD08ba5e8F7F299DCb07529;
+    address public immutable WHALE;
     address public constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
@@ -117,6 +124,7 @@ contract EWBDeedCreditHandshake {
         }
         provider = provider_;
         authority = authority_;
+        WHALE = IHandshakeAuthority(authority_).vault();
         whaleCodeHash = whaleHash_;
         nftCodeHash = nftHash_;
         _configuration();
@@ -132,29 +140,27 @@ contract EWBDeedCreditHandshake {
         ) revert Configuration();
     }
 
-    function _right() private pure {}
-
     /// @notice The draw is oracle-backed: the EWB oracle must answer a fresh floor
     /// (it reverts when its manual floor or Chainlink feed is stale) and a positive
     /// ETH/USD price, and the floor per right must not exceed its 315 ETH face.
     function _oracle() private view {
         uint256 floorEth = IHandshakeOracle(ORACLE).getFloorPriceETH();
         uint256 ethUsd = IHandshakeOracle(ORACLE).getETHUSDPrice();
-        if (floorEth == 0 || ethUsd == 0 || floorEth > FACE) revert OracleUnavailable();
+        if (floorEth == 0 || ethUsd == 0 || floorEth > FACE / 2) revert OracleUnavailable();
     }
 
     /// @notice Enforcement is read from EWBMintingRightsAuthority: both #761 and
     /// #871 bound to deployed ERC-6551 accounts, a real WhaleVault lock holding
-    /// both with the 630 ETH face and outlasting the agreement, and a zero or
+    /// both with the 630 ETH face and outlasting the agreement, and a
     /// matching whale lock id. #5919 is excluded.
     function _security(uint256 idOfLock, uint256 expiry) private view {
         _configuration();
         _oracle();
         if (expiry <= block.timestamp) revert InvalidSecurity();
         IHandshakeAuthority auth = IHandshakeAuthority(authority);
-        if (!auth.enforced(expiry)) revert InvalidSecurity();
-        if (idOfLock != 0 && idOfLock != auth.whaleLockId()) revert InvalidSecurity();
-        if (idOfLock == 0) idOfLock = auth.whaleLockId();
+        if (auth.recorder() != address(this) || !auth.enforced(expiry)) revert InvalidSecurity();
+        if (idOfLock != auth.whaleLockId()) revert InvalidSecurity();
+
         if (idOfLock == 0) revert InvalidSecurity();
     }
 
@@ -195,7 +201,7 @@ contract EWBDeedCreditHandshake {
 
     /// @notice Single Ballet transaction records the agreement and the provider's
     /// independently authorized typed signature. The credit allowance must already
-    /// exist on the USDC debt token. No borrowing happens here.
+    /// exist on the WETH debt token. No borrowing happens here.
     function bindAndAcceptAgreement(Agreement calldata a, bytes calldata providerSignature) external {
         if (msg.sender != BALLET) revert Unauthorized();
         _bind(a);
@@ -208,6 +214,7 @@ contract EWBDeedCreditHandshake {
                 || a.terms == bytes32(0) || a.expiry < block.timestamp + TERM || a.deadline < block.timestamp
                 || a.deadline > a.expiry
         ) revert InvalidState();
+        if (IHandshakeAuthority(authority).deedHash() != a.deed) revert InvalidSecurity();
         _security(a.idOfLock, a.expiry);
         deedHash = a.deed;
         evidenceHash = a.evidence;
@@ -363,8 +370,8 @@ contract EWBDeedCreditHandshake {
     }
 
     /// @notice One Ballet transaction per tranche after binding and provider
-    /// acceptance. First tranche exactly 10,000; later tranches flexible within
-    /// the signed, non-revolving 20,000 USDC cumulative cap. Repayment never
+    /// acceptance. The only tranche consumes the entire
+    /// signed, non-revolving 20 WETH cumulative cap. Repayment never
     /// replenishes the cap. Provider may revoke allowance or cancel unused credit.
     function borrowAndForward(uint256 amount) external {
         if (msg.sender != BALLET) revert Unauthorized();
@@ -373,7 +380,7 @@ contract EWBDeedCreditHandshake {
 
     /// @notice Initial draw on the exact signed deed and provider agreement,
     /// all in one Ballet transaction. Delegation to this instance must already
-    /// exist; no debt or USDC is fabricated. All steps revert together.
+    /// exist; no debt or WETH is fabricated. All steps revert together.
     function bindAcceptAndDraw(Agreement calldata a, bytes calldata providerSignature) external {
         if (msg.sender != BALLET) revert Unauthorized();
         if (entered) revert InvalidState();
@@ -413,6 +420,7 @@ contract EWBDeedCreditHandshake {
         ) {
             revert InvalidSettlement();
         }
+        IHandshakeAuthority(authority).recordDraw(amount, beforeDebt);
         _security(lockId, expiresAt);
         if (
             !IHandshakeToken(WETH).transfer(BALLET, amount)
@@ -423,5 +431,19 @@ contract EWBDeedCreditHandshake {
         }
         entered = false;
         emit Settled(accepted, provider, BALLET, amount);
+    }
+
+    /// Repay from the handshake's WETH balance. Remains callable after expiry.
+    function repayWETH(uint256 amount) external {
+        if (msg.sender != BALLET) revert Unauthorized();
+        if (entered || amount == 0 || !drawn) revert InvalidState();
+        entered = true;
+        uint256 beforeDebt = IHandshakeDebt(WETH_DEBT).balanceOf(provider);
+        if (beforeDebt == 0) revert InvalidState();
+        if (amount > beforeDebt) amount = beforeDebt;
+        if (!IHandshakeToken(WETH).approve(POOL, amount)) revert InvalidSettlement();
+        uint256 paid = IHandshakePool(POOL).repay(WETH, amount, 2, provider);
+        IHandshakeAuthority(authority).recordRepay(paid, beforeDebt);
+        entered = false;
     }
 }
