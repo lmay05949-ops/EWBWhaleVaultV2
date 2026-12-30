@@ -34,8 +34,7 @@ interface IERC6551RegistryAttach {
 ///            the Chainlink ETH/USD feed, and switch on its tier floors
 ///            (tier 0 = 315 ETH for the deed rights, tier 1 = 22 ETH);
 ///         2. deploy the certified `EWBUnmintedDeedAccount` implementation if
-///            the predicted nonce-714 address has no code yet (otherwise reuse
-///            the code already deployed there);
+///            the candidate address has no code yet (otherwise reuse it);
 ///         3. deploy `EWBUnmintedRightsVault(oracle)` — the new compatible
 ///            WhaleVault for the unminted rights (WhaleVault V1 `0x7048…` and
 ///            every frozen tier stay untouched);
@@ -71,78 +70,84 @@ contract AttachDeedToMintingRights {
     error DeedNotEnforced();
 
     event DeedAttached(
-        address indexed oracle,
-        address indexed implementation,
-        address indexed vault,
-        address authority,
-        address account761,
-        address account871,
-        uint256 lockId,
-        uint256 expiresAt
+        address indexed oracle, address indexed vault, address indexed authority, uint256 lockId, uint256 expiresAt
     );
+
+    struct Deployment {
+        address oracle;
+        address implementation;
+        address vault;
+        address authority;
+        address account761;
+        address account871;
+        uint256 expiresAt;
+    }
 
     function run()
         external
-        returns (
-            address oracle,
-            address implementation,
-            address vault,
-            address authority,
-            uint256 lockId,
-            uint256 expiresAt
-        )
+        returns (address oracle, address implementation, address vault, address authority, uint256 lockId)
     {
         if (block.chainid != 1) revert WrongChain(block.chainid);
         if (msg.sender != ADMIN) revert NotAdministrator(msg.sender);
 
-        bool needImplementation = IMPLEMENTATION_CANDIDATE.code.length == 0;
-
+        Deployment memory d;
         vm.startBroadcast();
-        EWBFloorOracleFresh floorOracle = new EWBFloorOracleFresh(CHAINLINK_ETH_USD);
-        oracle = address(floorOracle);
-        floorOracle.setTierFloor(0, FACE_PER_RIGHT);
-        floorOracle.setTierFloor(1, SUPER_RARE_FLOOR);
+        d.oracle = address(new EWBFloorOracleFresh(CHAINLINK_ETH_USD));
+        EWBFloorOracleFresh(d.oracle).setTierFloor(0, FACE_PER_RIGHT);
+        EWBFloorOracleFresh(d.oracle).setTierFloor(1, SUPER_RARE_FLOOR);
+        d.implementation = _implementation();
+        d.vault = address(new EWBUnmintedRightsVault(d.oracle));
+        d.authority = address(new EWBMintingRightsAuthority(d.implementation, d.vault));
+        (d.account761, d.account871) = _createAccounts(d.implementation);
+        _wire(d);
+        d.expiresAt = block.timestamp + TERM_WITH_MARGIN;
+        uint256[] memory ids = new uint256[](2);
+        ids[0] = 761;
+        ids[1] = 871;
+        lockId = EWBUnmintedRightsVault(d.vault).lockDeedRights(ids, PURPOSE, d.expiresAt);
+        EWBMintingRightsAuthority(d.authority).approveDeedByController(DEED_ID, 761);
+        EWBMintingRightsAuthority(d.authority).approveDeedByController(DEED_ID, 871);
+        EWBMintingRightsAuthority(d.authority).bindLock(lockId, DEED_ID);
+        vm.stopBroadcast();
 
-        if (needImplementation) {
+        if (EWBFloorOracleFresh(d.oracle).getFloorPriceETH() != FACE_PER_RIGHT) {
+            revert OracleFloorNotSet(EWBFloorOracleFresh(d.oracle).getFloorPriceETH());
+        }
+        if (EWBFloorOracleFresh(d.oracle).getETHUSDPrice() == 0) revert OraclePriceZero();
+        if (!EWBMintingRightsAuthority(d.authority).enforced(block.timestamp)) revert DeedNotEnforced();
+        emit DeedAttached(d.oracle, d.vault, d.authority, lockId, d.expiresAt);
+
+        oracle = d.oracle;
+        implementation = d.implementation;
+        vault = d.vault;
+        authority = d.authority;
+    }
+
+    function _implementation() private returns (address implementation) {
+        if (IMPLEMENTATION_CANDIDATE.code.length == 0) {
             implementation = address(new EWBUnmintedDeedAccount());
         } else {
             implementation = IMPLEMENTATION_CANDIDATE;
         }
+    }
 
-        EWBUnmintedRightsVault deedVault = new EWBUnmintedRightsVault(oracle);
-        vault = address(deedVault);
-        EWBMintingRightsAuthority deedAuthority = new EWBMintingRightsAuthority(implementation, vault);
-        authority = address(deedAuthority);
-
+    function _createAccounts(address implementation) private returns (address account761, address account871) {
         IERC6551RegistryAttach registry = IERC6551RegistryAttach(REGISTRY);
         address expected761 = registry.account(implementation, bytes32(0), 1, NFT, 761);
         address expected871 = registry.account(implementation, bytes32(0), 1, NFT, 871);
-        address account761 = registry.createAccount(implementation, bytes32(0), 1, NFT, 761);
-        address account871 = registry.createAccount(implementation, bytes32(0), 1, NFT, 871);
+        account761 = registry.createAccount(implementation, bytes32(0), 1, NFT, 761);
+        account871 = registry.createAccount(implementation, bytes32(0), 1, NFT, 871);
         if (account761 != expected761) revert UnexpectedAccount(expected761, account761);
         if (account871 != expected871) revert UnexpectedAccount(expected871, account871);
+    }
 
-        deedAuthority.setImplementationApproval(implementation, true);
-        deedAuthority.setAuthority(761);
-        deedAuthority.setAuthority(871);
-        EWBUnmintedDeedAccount(payable(account761)).configureDeedRole(authority, ADMIN);
-        EWBUnmintedDeedAccount(payable(account871)).configureDeedRole(authority, ADMIN);
-        deedVault.setDeedAuthority(authority);
-
-        uint256[] memory ids = new uint256[](2);
-        ids[0] = 761;
-        ids[1] = 871;
-        expiresAt = block.timestamp + TERM_WITH_MARGIN;
-        lockId = deedVault.lockDeedRights(ids, PURPOSE, expiresAt);
-
-        deedAuthority.approveDeedByController(DEED_ID, 761);
-        deedAuthority.approveDeedByController(DEED_ID, 871);
-        deedAuthority.bindLock(lockId, DEED_ID);
-        vm.stopBroadcast();
-
-        if (floorOracle.getFloorPriceETH() != FACE_PER_RIGHT) revert OracleFloorNotSet(floorOracle.getFloorPriceETH());
-        if (floorOracle.getETHUSDPrice() == 0) revert OraclePriceZero();
-        if (!deedAuthority.enforced(block.timestamp)) revert DeedNotEnforced();
-        emit DeedAttached(oracle, implementation, vault, authority, account761, account871, lockId, expiresAt);
+    function _wire(Deployment memory d) private {
+        EWBMintingRightsAuthority authority = EWBMintingRightsAuthority(d.authority);
+        authority.setImplementationApproval(d.implementation, true);
+        authority.setAuthority(761);
+        authority.setAuthority(871);
+        EWBUnmintedDeedAccount(payable(d.account761)).configureDeedRole(d.authority, ADMIN);
+        EWBUnmintedDeedAccount(payable(d.account871)).configureDeedRole(d.authority, ADMIN);
+        EWBUnmintedRightsVault(d.vault).setDeedAuthority(d.authority);
     }
 }
