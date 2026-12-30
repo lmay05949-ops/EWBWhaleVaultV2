@@ -8,14 +8,10 @@ interface VmRoundLoop {
     function prank(address sender) external;
     function warp(uint256 timestamp) external;
     function expectPartialRevert(bytes4 selector) external;
-    function envOr(string calldata name, string calldata defaultValue)
-        external
-        returns (string memory);
+    function envOr(string calldata name, string calldata defaultValue) external returns (string memory);
     function envOr(string calldata name, uint256 defaultValue) external returns (uint256);
     function createSelectFork(string calldata urlOrAlias) external returns (uint256);
-    function createSelectFork(string calldata urlOrAlias, uint256 blockNumber)
-        external
-        returns (uint256);
+    function createSelectFork(string calldata urlOrAlias, uint256 blockNumber) external returns (uint256);
     function serializeBool(string calldata objectKey, string calldata valueKey, bool value)
         external
         returns (string memory);
@@ -117,15 +113,7 @@ contract RoundMockVault {
         )
     {
         Lock storage lock = _locks[lockId];
-        return (
-            lock.tokenIds,
-            lock.faceETH,
-            lock.faceUSD,
-            lock.lockedAt,
-            lock.expiresAt,
-            lock.active,
-            lock.purpose
-        );
+        return (lock.tokenIds, lock.faceETH, lock.faceUSD, lock.lockedAt, lock.expiresAt, lock.active, lock.purpose);
     }
 }
 
@@ -136,9 +124,7 @@ contract RoundMockOracle {
     uint256 private _setAt;
     uint256 private _maxAge;
 
-    function set(uint256 floor_, uint256 ethUsd_, bool manual_, uint256 setAt_, uint256 maxAge_)
-        external
-    {
+    function set(uint256 floor_, uint256 ethUsd_, bool manual_, uint256 setAt_, uint256 maxAge_) external {
         _floor = floor_;
         _ethUsd = ethUsd_;
         _manual = manual_;
@@ -249,8 +235,7 @@ contract EWBRoundLoopTest {
 
     function testRoundLoopEightStepsInOrder() public {
         // Step 1, 2 and 3 as views before any round exists.
-        (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd, uint256 maxCredit) =
-            bridge.verifyLock(1);
+        (uint256 faceETH, uint256 faceUSD, uint256 floorETH, uint256 ethUsd, uint256 maxCredit) = bridge.verifyLock(1);
         require(faceETH == FACE_ETH && faceUSD == FACE_USD, "lock face");
         require(floorETH == FLOOR && ethUsd == ETH_USD, "oracle valuation");
         require(maxCredit == MAX_PRINCIPAL, "credit limit");
@@ -266,15 +251,9 @@ contract EWBRoundLoopTest {
         require(bridge.lastRoundByLock(1) == 1, "last round by lock");
 
         {
-            (
-                uint256 lockId,
-                uint256 loanIdRead,
-                address borrower,
-                uint256 principal,
-                uint256 openedAt,
-                uint8 state
-            ) = bridge.getRound(1);
-            (uint256 faceRead, , uint256 floorRead, uint256 ethRead, uint256 maxCreditRead, uint256 facilityBefore) =
+            (uint256 lockId, uint256 loanIdRead, address borrower, uint256 principal, uint256 openedAt, uint8 state) =
+                bridge.getRound(1);
+            (uint256 faceRead,, uint256 floorRead, uint256 ethRead, uint256 maxCreditRead, uint256 facilityBefore) =
                 bridge.getRoundValuation(1);
             require(lockId == 1 && loanIdRead == 1 && borrower == BORROWER, "round identity");
             require(principal == 100_000 * ONE_USDC, "round principal");
@@ -323,7 +302,7 @@ contract EWBRoundLoopTest {
         require(steps[6], "step 7 reconciled");
         require(steps[7], "step 8 next round permitted");
         {
-            (uint256 lockedId, , , , uint256 openedAt, uint8 state) = bridge.getRound(1);
+            (uint256 lockedId,,,, uint256 openedAt, uint8 state) = bridge.getRound(1);
             (uint256 reconciledAt, uint256 facilityAtReconcile, uint256 totalOutstandingAtReconcile) =
                 bridge.getRoundReconciliation(1);
             require(lockedId == 1, "round lock");

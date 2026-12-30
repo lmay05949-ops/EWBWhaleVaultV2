@@ -26,11 +26,7 @@ contract FinMockFeed {
         _updatedAt = updatedAt_;
     }
 
-    function latestRoundData()
-        external
-        view
-        returns (uint80, int256, uint256, uint256, uint80)
-    {
+    function latestRoundData() external view returns (uint80, int256, uint256, uint256, uint80) {
         return (1, _answer, _updatedAt, _updatedAt, 1);
     }
 }
@@ -50,13 +46,11 @@ contract FinMockCollection {
 }
 
 contract FinMockRegistry {
-    function _initCode(
-        address implementation,
-        bytes32 salt,
-        uint256 chainId,
-        address tokenContract,
-        uint256 tokenId
-    ) private pure returns (bytes memory) {
+    function _initCode(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
+        private
+        pure
+        returns (bytes memory)
+    {
         return abi.encodePacked(
             hex"3d60ad80600a3d3981f3",
             hex"363d3d373d3d3d363d73",
@@ -66,23 +60,19 @@ contract FinMockRegistry {
         );
     }
 
-    function _salt(
-        address implementation,
-        bytes32 salt,
-        uint256 chainId,
-        address tokenContract,
-        uint256 tokenId
-    ) private pure returns (bytes32) {
+    function _salt(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
+        private
+        pure
+        returns (bytes32)
+    {
         return keccak256(abi.encode(implementation, salt, chainId, tokenContract, tokenId));
     }
 
-    function account(
-        address implementation,
-        bytes32 salt,
-        uint256 chainId,
-        address tokenContract,
-        uint256 tokenId
-    ) public view returns (address) {
+    function account(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
+        public
+        view
+        returns (address)
+    {
         bytes32 hash = keccak256(_initCode(implementation, salt, chainId, tokenContract, tokenId));
         return address(
             uint160(
@@ -208,8 +198,7 @@ contract FinBrokenVault {
 ///         EWBCreditBridgeTest, 40 tests) and the failure modes the adviser
 ///         listed.
 contract EWBFinanceIntegrationTest {
-    VmFinance private constant vm =
-        VmFinance(address(uint160(uint256(keccak256("hevm cheat code")))));
+    VmFinance private constant vm = VmFinance(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     address private constant COLLECTION = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address private constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
@@ -233,9 +222,7 @@ contract EWBFinanceIntegrationTest {
 
     function setUp() public {
         vm.warp(NOW);
-        oracle = new EWBFloorOracleFresh(
-            address(new FinMockFeed(8, int256(ETH_USD_ANSWER), NOW))
-        );
+        oracle = new EWBFloorOracleFresh(address(new FinMockFeed(8, int256(ETH_USD_ANSWER), NOW)));
         implementation = new EWBTokenBoundAccount();
         vault = new EWBWhaleVaultFresh(address(oracle), address(implementation));
         bridge = new EWBCreditBridge();
@@ -286,9 +273,8 @@ contract EWBFinanceIntegrationTest {
         vm.prank(OWNER);
         vault.setTokenTiers(ids, tiers);
 
-        address account = IERC6551RegistryFresh(REGISTRY).createAccount(
-            address(implementation), bytes32(0), 1, COLLECTION, tokenId
-        );
+        address account =
+            IERC6551RegistryFresh(REGISTRY).createAccount(address(implementation), bytes32(0), 1, COLLECTION, tokenId);
         FinMockWETH(WETH).setBalance(account, _tierFace(tier));
         vm.prank(OWNER);
         lockId = vault.lockMintingRights(ids, "EWB fresh right", EXPIRY);
@@ -312,8 +298,7 @@ contract EWBFinanceIntegrationTest {
     function testFinanceTier0Reads315FloorMovesUsdcAndRecordsLoan() public {
         uint256 lockId = _lockRight(1001, 0);
         require(
-            bridge.maxCreditForLock(lockId) == _maxCredit(315 ether),
-            "tier 0 max credit does not use the 315 ETH floor"
+            bridge.maxCreditForLock(lockId) == _maxCredit(315 ether), "tier 0 max credit does not use the 315 ETH floor"
         );
 
         uint256 loanId = _financeAndCheckTransfer(lockId, 100_000e6);
@@ -325,27 +310,15 @@ contract EWBFinanceIntegrationTest {
         require(bridge.requiredFaceETH(lockId) > 0, "required face record");
     }
 
-    function _financeAndCheckTransfer(uint256 lockId, uint256 principal)
-        private
-        returns (uint256 loanId)
-    {
+    function _financeAndCheckTransfer(uint256 lockId, uint256 principal) private returns (uint256 loanId) {
         uint256 borrowerBefore = FinMockUSDC(USDC).balanceOf(BORROWER);
         uint256 fundingBefore = FinMockUSDC(USDC).balanceOf(FUNDING);
         loanId = bridge.finance(lockId, BORROWER, principal);
-        require(
-            FinMockUSDC(USDC).balanceOf(BORROWER) == borrowerBefore + principal,
-            "borrower did not receive USDC"
-        );
-        require(
-            FinMockUSDC(USDC).balanceOf(FUNDING) == fundingBefore - principal,
-            "funding address was not debited"
-        );
+        require(FinMockUSDC(USDC).balanceOf(BORROWER) == borrowerBefore + principal, "borrower did not receive USDC");
+        require(FinMockUSDC(USDC).balanceOf(FUNDING) == fundingBefore - principal, "funding address was not debited");
     }
 
-    function _requireLoanAmounts(uint256 loanId, uint256 lockId, uint256 principal)
-        private
-        view
-    {
+    function _requireLoanAmounts(uint256 loanId, uint256 lockId, uint256 principal) private view {
         (
             uint256 lockOfLoan,
             address borrower,
@@ -361,14 +334,8 @@ contract EWBFinanceIntegrationTest {
     }
 
     function _requireLoanTerms(uint256 loanId, uint256 face) private view {
-        (
-            uint256 faceETH,
-            uint256 faceUSD,
-            uint256 fundedAt,
-            uint256 dueAt,
-            bool closed,
-            bool defaulted
-        ) = bridge.loanTerms(loanId);
+        (uint256 faceETH, uint256 faceUSD, uint256 fundedAt, uint256 dueAt, bool closed, bool defaulted) =
+            bridge.loanTerms(loanId);
         require(faceETH == face && faceUSD > 0, "loan face snapshot");
         require(fundedAt == NOW && dueAt == EXPIRY, "loan dates");
         require(!closed && !defaulted, "loan flags");
@@ -377,10 +344,7 @@ contract EWBFinanceIntegrationTest {
     function testFinanceTier1Reads22FloorAndEnforcesLtv() public {
         uint256 lockId = _lockRight(1002, 1);
         uint256 expected = _maxCredit(22 ether);
-        require(
-            bridge.maxCreditForLock(lockId) == expected,
-            "tier 1 max credit does not use the 22 ETH floor"
-        );
+        require(bridge.maxCreditForLock(lockId) == expected, "tier 1 max credit does not use the 22 ETH floor");
         require(expected < _maxCredit(315 ether), "22 ETH cap should be lower than 315 ETH");
         require(bridge.finance(lockId, BORROWER, 10_000e6) == 1, "tier 1 finance");
 

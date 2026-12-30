@@ -100,15 +100,7 @@ contract MockVaultBridge {
         )
     {
         Lock storage lock = _locks[lockId];
-        return (
-            lock.tokenIds,
-            lock.faceETH,
-            lock.faceUSD,
-            lock.lockedAt,
-            lock.expiresAt,
-            lock.active,
-            lock.purpose
-        );
+        return (lock.tokenIds, lock.faceETH, lock.faceUSD, lock.lockedAt, lock.expiresAt, lock.active, lock.purpose);
     }
 }
 
@@ -119,9 +111,7 @@ contract MockOracleBridge {
     uint256 private _setAt;
     uint256 private _maxAge;
 
-    function set(uint256 floor_, uint256 ethUsd_, bool manual_, uint256 setAt_, uint256 maxAge_)
-        external
-    {
+    function set(uint256 floor_, uint256 ethUsd_, bool manual_, uint256 setAt_, uint256 maxAge_) external {
         _floor = floor_;
         _ethUsd = ethUsd_;
         _manual = manual_;
@@ -273,11 +263,7 @@ contract EWBCreditBridgeTest {
         return bridge.loanSummary(loanId);
     }
 
-    function _loanTerms(uint256 loanId)
-        private
-        view
-        returns (uint256, uint256, uint256, uint256, bool, bool)
-    {
+    function _loanTerms(uint256 loanId) private view returns (uint256, uint256, uint256, uint256, bool, bool) {
         return bridge.loanTerms(loanId);
     }
 
@@ -463,16 +449,16 @@ contract EWBCreditBridgeTest {
             require(repaid == 0 && recovered == 0 && writtenOff == 0, "zero payment fields");
         }
         {
-            (uint256 faceETH, uint256 faceUSD, , , , ) = _loanTerms(1);
+            (uint256 faceETH, uint256 faceUSD,,,,) = _loanTerms(1);
             require(faceETH == FACE_ETH && faceUSD == FACE_USD, "face snapshot");
         }
         {
-            (, , uint256 fundedAt, uint256 dueAt, , ) = _loanTerms(1);
+            (,, uint256 fundedAt, uint256 dueAt,,) = _loanTerms(1);
             require(fundedAt == now, "funded at");
             require(dueAt == now + 365 days, "due at");
         }
         {
-            (, , , , bool closed, bool defaulted) = _loanTerms(1);
+            (,,,, bool closed, bool defaulted) = _loanTerms(1);
             require(!closed && !defaulted, "loan open");
         }
 
@@ -518,8 +504,8 @@ contract EWBCreditBridgeTest {
         bridge.beforeUnlock(1);
         bridge.beforeWithdraw(1);
 
-        (, , , , uint256 repaid, , ) = _loanSummary(1);
-        (, , , , bool closed, ) = _loanTerms(1);
+        (,,,, uint256 repaid,,) = _loanSummary(1);
+        (,,,, bool closed,) = _loanTerms(1);
         require(repaid == MAX_PRINCIPAL && closed, "loan not closed");
     }
 
@@ -579,7 +565,7 @@ contract EWBCreditBridgeTest {
         bridge.markDefault(loanId);
 
         bridge.markDefault(loanId);
-        (, , , , , bool defaulted) = _loanTerms(loanId);
+        (,,,,, bool defaulted) = _loanTerms(loanId);
         require(defaulted, "not defaulted");
 
         vm.expectPartialRevert(EWBCreditBridge.AlreadyDefaulted.selector);
@@ -599,8 +585,8 @@ contract EWBCreditBridgeTest {
         require(bridge.totalOutstandingUsdc() == 0, "outstanding zero");
         require(bridge.canUnlock(1), "unlock after recovery");
 
-        (, , , , uint256 repaid, uint256 recovered, ) = _loanSummary(loanId);
-        (, , , , bool closed, ) = _loanTerms(loanId);
+        (,,,, uint256 repaid, uint256 recovered,) = _loanSummary(loanId);
+        (,,,, bool closed,) = _loanTerms(loanId);
         require(repaid == 0 && recovered == MAX_PRINCIPAL && closed, "recovered record");
     }
 
@@ -616,8 +602,8 @@ contract EWBCreditBridgeTest {
         require(bridge.totalWrittenOffUsdc() == MAX_PRINCIPAL, "total written off");
         require(bridge.totalOutstandingUsdc() == 0, "outstanding zero after write-off");
         require(bridge.canUnlock(1), "unlock after write-off");
-        (, , , uint256 outstanding, , , uint256 writtenOff) = _loanSummary(loanId);
-        (, , , , bool closed, bool defaulted) = _loanTerms(loanId);
+        (,,, uint256 outstanding,,, uint256 writtenOff) = _loanSummary(loanId);
+        (,,,, bool closed, bool defaulted) = _loanTerms(loanId);
         require(outstanding == 0 && writtenOff == MAX_PRINCIPAL, "write-off record");
         require(closed && defaulted, "write-off flags");
 
@@ -688,9 +674,7 @@ contract EWBCreditBridgeTest {
 
         // 100,000 USDC at 3,000 bps LTV and 2,000 USD/ETH needs
         // ceil(100000e6 * 1e4 * 1e36 / (2000e18 * 3000 * 1e6)) = 166.666…7 ETH.
-        require(
-            bridge.requiredFaceETH(1) == 166_666_666_666_666_666_667, "required face"
-        );
+        require(bridge.requiredFaceETH(1) == 166_666_666_666_666_666_667, "required face");
 
         _fundBorrower(BORROWER, 100_000 * ONE_USDC);
         vm.prank(BORROWER);
