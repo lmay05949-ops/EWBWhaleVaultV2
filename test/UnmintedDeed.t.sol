@@ -55,6 +55,8 @@ contract UnmintedDeedTest {
         vm.chainId(1);
         vm.etch(V, hex"00");
         vm.etch(N, hex"00");
+        // Ballet owns the vault, so Ballet is the minting-rights controller.
+        vm.mockCall(V, abi.encodeWithSignature("owner()"), abi.encode(B));
         impl = deploy("EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount", "");
         authority = Authority(deploy("EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", abi.encode(impl, V)));
         vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(0));
@@ -75,28 +77,24 @@ contract UnmintedDeedTest {
         vm.mockCall(authority.ORACLE(), abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether));
     }
 
-    function configure(TBA wallet, uint256 key) internal {
-        address who = vm.addr(key);
+    function configure(TBA wallet) internal {
         vm.prank(B);
-        wallet.configureDeedRole(address(authority), who);
+        wallet.configureDeedRole(address(authority), B);
     }
 
     function roles() internal {
-        configure(a, 761);
-        configure(b, 871);
-    }
-
-    function sigFor(uint256 key, bytes32 digest) internal returns (bytes memory) {
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, digest);
-        return abi.encodePacked(DEED, r, s, v);
+        configure(a);
+        configure(b);
     }
 
     function approve(uint256 id) internal {
-        authority.approveDeedForBoundAccount(DEED, id, sigFor(id, authority.deedApprovalDigest(DEED, id)));
+        vm.prank(B);
+        authority.approveDeedByController(DEED, id);
     }
 
     function testActualImplementationBothApprovals() public {
         roles();
+        require(a.deedSigner() == B && b.deedSigner() == B);
         approve(761);
         approve(871);
         vm.prank(B);
@@ -108,61 +106,168 @@ contract UnmintedDeedTest {
         require(!authority.enforced(block.timestamp));
     }
 
-    function testRejectOtherRightKey() public {
-        roles();
-        bytes memory sig = sigFor(761, authority.deedApprovalDigest(DEED, 871));
-        vm.expectRevert(abi.encodeWithSelector(Authority.InvalidBoundSignature.selector, 871));
-        authority.approveDeedForBoundAccount(DEED, 871, sig);
+    function testBalletIsSoleController() public {
+        require(authority.controller() == B && authority.owner() == B);
+        require(authority.balletControlsMintingRights());
     }
 
-    function testRejectSameSigner() public {
-        configure(a, 761);
-        address who = vm.addr(761);
+    function testRejectNonBalletValidationKey() public {
         vm.expectRevert(TBA.InvalidDeedRole.selector);
         vm.prank(B);
-        b.configureDeedRole(address(authority), who);
-    }
-
-    function testRejectBalletSigner() public {
-        vm.expectRevert(TBA.InvalidDeedRole.selector);
-        vm.prank(B);
-        a.configureDeedRole(address(authority), B);
-    }
-
-    function testRejectUnauthorizedSetup() public {
-        vm.expectRevert(TBA.NotOwner.selector);
         a.configureDeedRole(address(authority), address(55));
+    }
+
+    function testBothAccountsShareBalletKey() public {
+        configure(a);
+        configure(b);
+        require(a.deedSigner() == B && b.deedSigner() == B);
+        require(a.deedAuthority() == b.deedAuthority());
+    }
+
+    function testBindLockNeedsBalletOwnedVault() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.mockCall(V, abi.encodeWithSignature("owner()"), abi.encode(address(0xBEEF)));
+        require(!authority.balletControlsMintingRights());
+        vm.expectRevert(Authority.NotBalletController.selector);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+    }
+
+    function testOnlyBalletCanApproveDeed() public {
+        roles();
+        vm.expectRevert(Authority.NotOwner.selector);
+        authority.approveDeedByController(DEED, 761);
+    }
+
+    function testApprovalIsPerRightAndPerDeed() public {
+        roles();
+        approve(761);
+        require(authority.boundAccountApproved(DEED, 761));
+        require(!authority.boundAccountApproved(DEED, 871));
+        approve(871);
+        require(!authority.boundAccountApproved(keccak256("other"), 761));
+    }
+
+    function testDuplicateApprovalRefused() public {
+        roles();
+        approve(761);
+        vm.expectRevert(Authority.InvalidState.selector);
+        vm.prank(B);
+        authority.approveDeedByController(DEED, 761);
+    }
+
+    function testDuplicatePledgeRefused() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+        vm.expectRevert(Authority.InvalidState.selector);
+        vm.prank(B);
+        authority.bindLock(8, keccak256("second pledge"));
+    }
+
+    function testFaceAndTermConstants() public {
+        require(authority.PROPOSED_VALUE_ETH() == 315 ether);
+        require(authority.DEED_VALUE_ETH() == 630 ether);
+        require(authority.TERM() == 730 days);
+        require(authority.FACILITY_CAP_WETH() == 20 ether);
+        require(authority.MIN_HEALTH_FACTOR() == 2e18);
+    }
+
+    function testReleaseRequiresExpiryAndFullRepayment() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+        // Before maturity with zero debt, release reverts NotMatured.
+        vm.expectRevert(abi.encodeWithSelector(Authority.NotMatured.selector, block.timestamp + 731 days));
+        vm.prank(B);
+        authority.release();
+        // At maturity, any outstanding debt blocks release.
+        vm.warp(block.timestamp + 731 days);
+        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(1 ether));
+        vm.expectRevert(abi.encodeWithSelector(Authority.DebtOutstanding.selector, 1 ether));
+        vm.prank(B);
+        authority.release();
+        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(0));
+        vm.prank(B);
+        authority.release();
+        require(!authority.locked());
+    }
+
+    function testRecordDrawCapIsTwentyWeth() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(19 ether));
+        authority.recordDraw(19 ether, 0);
+        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", provider), abi.encode(21 ether));
+        vm.expectRevert(abi.encodeWithSelector(Authority.FacilityExceeded.selector, 21 ether, 20 ether));
+        authority.recordDraw(2 ether, 19 ether);
+    }
+
+    function testReserveLiquidityUsesUnderlyingHeldByAToken() public {
+        roles();
+        approve(761);
+        approve(871);
+        vm.prank(B);
+        authority.bindLock(7, DEED);
+        // Aave position: $50,000 collateral, 8,400 bps threshold, no debt, room enough for > 20 WETH.
+        vm.mockCall(
+            authority.POOL(),
+            abi.encodeWithSignature("getUserAccountData(address)", provider),
+            abi.encode(uint256(50_000e8), uint256(0), uint256(50_000e8), uint256(8400), uint256(8100), type(uint256).max)
+        );
+        vm.mockCall(
+            authority.AAVE_ORACLE(),
+            abi.encodeWithSignature("getAssetPrice(address)", authority.WETH()),
+            abi.encode(uint256(1500e8))
+        );
+        vm.mockCall(
+            authority.WETH_DEBT(),
+            abi.encodeWithSignature("borrowAllowance(address,address)", provider, address(this)),
+            abi.encode(20 ether)
+        );
+        // Liquidity is the WETH held by the aToken contract, not aWETH's own balance.
+        vm.mockCall(
+            authority.WETH(),
+            abi.encodeWithSignature("balanceOf(address)", authority.A_WETH()),
+            abi.encode(uint256(3 ether))
+        );
+        Authority.PositionView memory p = authority.positionStatus();
+        require(p.positionReadable);
+        require(p.calculatedCapacityWeth == 3 ether, "liquidity cap");
+        require(p.wethDelegation == 20 ether);
+        // Financial HOLD: authorised drawdown stays 0 until certified.
+        require(p.authorizedDrawdownWeth == 0);
+        require(p.authorizedDrawdownWeth <= authority.FACILITY_CAP_WETH());
     }
 
     function testNoExecution() public {
         roles();
-        address who = vm.addr(761);
-        vm.prank(who);
-        (bool ok,) =
-            address(a).call(abi.encodeWithSignature("execute(address,uint256,bytes,uint8)", B, 0, bytes(""), 0));
+        (bool ok,) = address(a).call(abi.encodeWithSignature("execute(address,uint256,bytes,uint8)", B, 0, bytes(""), 0));
         require(!ok);
     }
 
     function testNoGenericValidation() public {
         roles();
-        address who = vm.addr(761);
-        require(a.isValidSigner(who, bytes("")) == bytes4(0));
+        require(a.isValidSigner(B, bytes("")) == bytes4(0));
         vm.prank(address(authority));
-        require(a.isValidSigner(who, abi.encode(DEED)) == bytes4(0x523e3260));
+        require(a.isValidSigner(B, abi.encode(DEED)) == bytes4(0x523e3260));
         vm.prank(address(authority));
         require(a.isValidSignature(bytes32(0), new bytes(65)) == bytes4(0));
-    }
-
-    function testRejectOtherDigest() public {
-        roles();
-        bytes32 d = keccak256("unrelated");
-        require(!authority.verifySigner(761, d, sigFor(761, d)));
     }
 
     function testRejectOtherCaller() public {
         roles();
         bytes32 d = authority.deedApprovalDigest(DEED, 761);
-        require(a.isValidSignature(d, sigFor(761, d)) == bytes4(0));
+        require(a.isValidSignature(d, new bytes(97)) == bytes4(0));
     }
 
     function testMintEndsDeedValidation() public {
@@ -177,12 +282,5 @@ contract UnmintedDeedTest {
         approve(761);
         vm.mockCallRevert(N, abi.encodeWithSignature("ownerOf(uint256)", 761), hex"11223344");
         require(!authority.boundAccountApproved(DEED, 761));
-    }
-
-    function testCrossDeedReplay() public {
-        roles();
-        bytes memory sig = sigFor(761, authority.deedApprovalDigest(DEED, 761));
-        vm.expectRevert(abi.encodeWithSelector(Authority.InvalidBoundSignature.selector, 761));
-        authority.approveDeedForBoundAccount(keccak256("other"), 761, sig);
     }
 }

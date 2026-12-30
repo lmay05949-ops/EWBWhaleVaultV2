@@ -8,6 +8,7 @@ interface IBoundDeedAuthority {
     function implementation() external view returns (address);
     function approvedImplementations(address impl) external view returns (bool);
     function owner() external view returns (address);
+    function controller() external view returns (address);
     function deedHash() external view returns (bytes32);
     function deedApprovalDigest(bytes32 deedId, uint256 id) external view returns (bytes32);
 }
@@ -112,21 +113,23 @@ contract EWBUnmintedDeedAccount is IERC6551Account {
     }
 
     /// Both accounts must first be registered on the same approved authority.
-    /// Select two distinct validation keys. A revoked role cannot be re-enabled.
+    /// Ballet is the sole minting-rights controller, so Ballet is the only
+    /// validation key: both accounts name the same Ballet address, and the
+    /// authority must report Ballet as controller. A revoked role cannot be re-enabled.
     function configureDeedRole(address authority, address validationKey) external {
         if (msg.sender != DEED_ADMIN) revert NotOwner();
         uint256 id = _unmintedRight();
         if (
-            id == 0 || deedAuthority != address(0) || authority.code.length == 0 || validationKey == address(0)
-                || validationKey == DEED_ADMIN || validationKey.code.length != 0
+            id == 0 || deedAuthority != address(0) || authority.code.length == 0
+                || validationKey != DEED_ADMIN
         ) revert InvalidDeedRole();
         IBoundDeedAuthority auth = IBoundDeedAuthority(authority);
         if (
-            auth.owner() != DEED_ADMIN || auth.boundAccount(id) != address(this) || auth.deedHash() != 0
-                || !auth.approvedImplementations(auth.implementation())
+            auth.owner() != DEED_ADMIN || auth.controller() != DEED_ADMIN || auth.boundAccount(id) != address(this)
+                || auth.deedHash() != 0 || !auth.approvedImplementations(auth.implementation())
         ) revert InvalidDeedRole();
         address other = auth.boundAccount(id == 761 ? 871 : 761);
-        if (other.code.length == 0 || other == address(this) || IBoundDeedPeer(other).deedSigner() == validationKey) {
+        if (other.code.length == 0 || other == address(this)) {
             revert InvalidDeedRole();
         }
         address otherAuthority = IBoundDeedPeer(other).deedAuthority();

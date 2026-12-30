@@ -29,6 +29,14 @@ interface IAuthority1271 {
     function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4);
 }
 
+interface IAuthorityController {
+    function owner() external view returns (address);
+}
+
+interface IAuthorityDeedSigner {
+    function deedSigner() external view returns (address);
+}
+
 interface IAuthorityVault {
     function getLock(uint256 lockId)
         external
@@ -74,6 +82,7 @@ contract EWBMintingRightsAuthority {
     uint256 public approvalEpoch;
     mapping(bytes32 => mapping(uint256 => bytes)) private signatures;
     mapping(bytes32 => mapping(uint256 => bytes32)) private approvedDigest;
+    mapping(bytes32 => mapping(uint256 => bool)) private balletApproved;
     address public provider;
     error ImplementationNotApproved(address implementation);
     error MissingBoundAccountApproval(uint256 tokenId);
@@ -136,6 +145,7 @@ contract EWBMintingRightsAuthority {
     error RepayExceedsDebt(uint256 amount, uint256 debt);
     error DebtOutstanding(uint256 debtWeth);
     error NotMatured(uint256 expiry);
+    error NotBalletController();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -153,6 +163,17 @@ contract EWBMintingRightsAuthority {
     /// @notice Ballet administers the contract. Only the two accounts validate deeds.
     function controller() external pure returns (address) {
         return BALLET;
+    }
+
+    /// @notice Ballet's minting-rights control, read from the vault contract's own
+    ///         owner — independent of any ERC-721 ownerOf() answer.
+    function balletControlsMintingRights() public view returns (bool) {
+        if (vault == address(0) || vault.code.length == 0 || block.chainid != 1) return false;
+        try IAuthorityController(vault).owner() returns (address vaultOwner) {
+            return vaultOwner == BALLET;
+        } catch {
+            return false;
+        }
     }
 
     /// @notice One-time recorder for the drawdown bridge's debt records.
@@ -211,6 +232,7 @@ contract EWBMintingRightsAuthority {
     ///         face and the live oracle floor are recorded separately.
     function bindLock(uint256 whaleLockId_, bytes32 deedHash_) external onlyOwner {
         _requireApproved();
+        if (!balletControlsMintingRights()) revert NotBalletController();
         if (locked || deedHash != 0 || whaleLockId_ == 0 || deedHash_ == bytes32(0)) revert InvalidState();
         _requireApproval(deedHash_, RIGHT_761);
         _requireApproval(deedHash_, RIGHT_871);
@@ -317,6 +339,22 @@ contract EWBMintingRightsAuthority {
         return keccak256(abi.encodePacked(hex"1901", domain, body));
     }
 
+    /// @notice Ballet's own on-chain deed approval: the controller calls this from
+    ///         its wallet, so no off-chain signature is needed and only Ballet can
+    ///         authorize a bound account's deed. Works for the unminted rights
+    ///         without consulting ERC-721 ownerOf() for ownership.
+    function approveDeedByController(bytes32 deedId, uint256 tokenId) external onlyOwner {
+        _requireApproved();
+        if (deedHash != 0 || deedId == bytes32(0)) revert InvalidState();
+        if (tokenId != RIGHT_761 && tokenId != RIGHT_871) revert UnknownRight();
+        if (!authoritySet[tokenId]) revert NotBound(tokenId);
+        _requireUnminted(tokenId);
+        if (!balletControlsMintingRights()) revert Unauthorized();
+        if (balletApproved[deedId][tokenId]) revert InvalidState();
+        balletApproved[deedId][tokenId] = true;
+        emit AccountApproved(deedId, tokenId, boundAccount[tokenId], bytes32(0));
+    }
+
     function approveDeedForBoundAccount(bytes32 deedId, uint256 tokenId, bytes calldata sig) external {
         _requireApproved();
         if (deedHash != 0 || sig.length == 0) revert InvalidState();
@@ -329,7 +367,9 @@ contract EWBMintingRightsAuthority {
     }
 
     function boundAccountApproved(bytes32 deedId, uint256 tokenId) public view returns (bool) {
-        if (!_approved() || approvedDigest[deedId][tokenId] == 0) return false;
+        if (!_approved() || !balletControlsMintingRights()) return false;
+        if (balletApproved[deedId][tokenId]) return _unminted(tokenId);
+        if (approvedDigest[deedId][tokenId] == 0) return false;
         bytes32 digest = deedApprovalDigest(deedId, tokenId);
         return approvedDigest[deedId][tokenId] == digest && verifySigner(tokenId, digest, signatures[deedId][tokenId]);
     }
@@ -469,7 +509,7 @@ contract EWBMintingRightsAuthority {
         if (recorder != address(0)) view_.wethDelegation = _delegation(provider, recorder);
         if (price == 0 || collateral == 0) return view_;
         view_.positionReadable = true;
-        uint256 maxDebt = (collateral * threshold) / (10_000 * 2);
+        uint256 maxDebt = (collateral * threshold * 1e18) / (10_000 * MIN_HEALTH_FACTOR);
         uint256 hfRoom = maxDebt > debt ? maxDebt - debt : 0;
         uint256 roomBase = available < hfRoom ? available : hfRoom;
         uint256 capacity = (roomBase * 1e18) / price;
@@ -513,8 +553,10 @@ contract EWBMintingRightsAuthority {
         }
     }
 
+    /// @dev Liquidity available to borrow is the underlying WETH the aToken
+    ///         contract holds, not the aToken contract's own balance of aWETH.
     function _reserveLiquidity() private view returns (uint256) {
-        try IStatusToken(A_WETH).balanceOf(A_WETH) returns (uint256 liq) {
+        try IStatusToken(WETH).balanceOf(A_WETH) returns (uint256 liq) {
             return liq;
         } catch {
             return 0;

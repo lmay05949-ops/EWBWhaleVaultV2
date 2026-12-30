@@ -41,6 +41,9 @@ contract EWBTwoRightDeedBinding {
     uint256 public constant RIGHT_A = 761;
     uint256 public constant RIGHT_B = 871;
     uint256 public constant DECLARED_FACE_ETH = 630 ether;
+    uint256 public constant FACE_PER_RIGHT_ETH = 315 ether;
+    uint256 public constant FACILITY_CAP_WETH = 20 ether;
+    uint256 public constant MIN_HEALTH_FACTOR = 2e18;
     uint256 public constant FACILITY_CAP_USDC = 20_000e6;
     uint256 public constant INITIAL_DRAW_USDC = 10_000e6;
     uint256 public constant TERM = 730 days;
@@ -111,9 +114,15 @@ contract EWBTwoRightDeedBinding {
         if (price == 0 || collateral == 0 || threshold == 0 || threshold > 10_000)
             revert FundingSnapshotInvalid();
         uint256 drawBase = (INITIAL_DRAW_USDC * price + 999_999) / 1e6;
-        // Both values use Aave's oracle base units. Projected HF >= 2.
-        if (available < drawBase || collateral * threshold < (debt + drawBase) * 20_000)
+        // Both values use Aave's oracle base units. Projected HF >= 2.0.
+        if (available < drawBase || collateral * threshold * 1e18 < (debt + drawBase) * 10_000 * MIN_HEALTH_FACTOR)
             revert FundingSnapshotInvalid();
+    }
+
+    /// @notice Ballet is the sole minting-rights controller, read from the V1
+    ///         vault's own owner — never from ERC-721 ownerOf().
+    function controller() external pure returns (address) {
+        return BALLET;
     }
 
     /// @notice Validate only an instantaneous snapshot. Does not check
