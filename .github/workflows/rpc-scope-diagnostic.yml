@@ -18,12 +18,15 @@ jobs:
           FORK_PRESENT: ${{ secrets.FORK_RPC_URL != '' }}
           ARCHIVE_PRESENT: ${{ secrets.ARCHIVE_RPC_URL != '' }}
           ALCHEMY_PRESENT: ${{ secrets.ALCHEMY_RPC_URL != '' }}
+          ALCHEMY_MAINNET_PRESENT: ${{ secrets.ALCHEMY_MAINNET_RPC_URL != '' }}
+          ALCHEMY_KEY_PRESENT: ${{ secrets.ALCHEMY_API_KEY != '' || secrets.ALCHEMY_KEY != '' }}
+          MAINNET_FORK_PRESENT: ${{ secrets.MAINNET_FORK_RPC != '' }}
         run: |
-          for name in RPC MAINNET ETH FORK ARCHIVE ALCHEMY; do
+          for name in RPC MAINNET ETH FORK ARCHIVE ALCHEMY ALCHEMY_MAINNET ALCHEMY_KEY MAINNET_FORK; do
             key="${name}_PRESENT"
             printf '%s present: %s\n' "$name" "${!key}"
           done
-          if [[ "$RPC_PRESENT$MAINNET_PRESENT$ETH_PRESENT$FORK_PRESENT$ARCHIVE_PRESENT$ALCHEMY_PRESENT" != *true* ]]; then
+          if [[ "$RPC_PRESENT$MAINNET_PRESENT$ETH_PRESENT$FORK_PRESENT$ARCHIVE_PRESENT$ALCHEMY_PRESENT$ALCHEMY_MAINNET_PRESENT$ALCHEMY_KEY_PRESENT$MAINNET_FORK_PRESENT" != *true* ]]; then
             echo "::error::No supported secret is accessible to this repository-scope job"
             exit 1
           fi

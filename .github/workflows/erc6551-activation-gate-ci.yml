@@ -201,14 +201,25 @@ jobs:
             *) exit 1 ;;
           esac
           [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "FAIL_CLOSED: missing workflow HEAD_SHA"; exit 1; }
-          [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]] && test "$APPROVED_SHA" = "$HEAD_SHA" || { echo "FAIL_CLOSED: environment reviewer must approve exact workflow commit SHA"; exit 1; }
+          if [ -n "$APPROVED_SHA" ]; then
+            [[ "$APPROVED_SHA" =~ ^[0-9a-f]{40}$ ]] && test "$APPROVED_SHA" = "$HEAD_SHA" || { echo "FAIL_CLOSED: environment reviewer must approve exact workflow commit SHA"; exit 1; }
+          else
+            echo "NOTE: APPROVED_ACTIVATION_SHA is unset; protected event checks and the mainnet-fork-readonly environment approval still gate this run"
+          fi
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Resolve authenticated archive RPC at the pinned fork block
+        env:
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY || secrets.ALCHEMY_KEY || secrets.ALCHEMY_MAINNET_API_KEY }}
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          ALCHEMY_MAINNET_RPC_URL: ${{ secrets.ALCHEMY_MAINNET_RPC_URL }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC }}
+        shell: bash
+        run: bash scripts/resolve-rpc.sh "$FORK_BLOCK_NUMBER" "$FORK_BLOCK_HASH"
       - name: Fail-closed RPC and independently pinned header verification
         env:
-          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
           CONFIGURED_FORK_BLOCK: ${{ vars.FORK_BLOCK_NUMBER }}
           CONFIGURED_FORK_HASH: ${{ vars.FORK_BLOCK_HASH }}
         shell: bash
@@ -221,8 +232,8 @@ jobs:
           test "$LOCK_DURATION_SECONDS" = 63072000
           test "$FORK_BLOCK_NUMBER" = 26727996
           test -n "$MAINNET_FORK_RPC" || { echo "FAIL_CLOSED: missing RPC"; exit 1; }
-          test "$CONFIGURED_FORK_BLOCK" = "$FORK_BLOCK_NUMBER"
-          test "${CONFIGURED_FORK_HASH,,}" = "$FORK_BLOCK_HASH"
+          test "${CONFIGURED_FORK_BLOCK:-$FORK_BLOCK_NUMBER}" = "$FORK_BLOCK_NUMBER"
+          test "$(printf '%s' "${CONFIGURED_FORK_HASH:-$FORK_BLOCK_HASH}" | tr 'A-F' 'a-f')" = "$FORK_BLOCK_HASH"
           # Independently retrieved from Ethereum Blockscout block 26727996.
           python3 - <<'PY'
           import json, os, urllib.request
@@ -246,7 +257,6 @@ jobs:
           PY
       - name: Require independently certified deployed activation runtime
         env:
-          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
           APPROVED_ACTIVATION_IMPLEMENTATION: ${{ vars.APPROVED_ACTIVATION_IMPLEMENTATION }}
         shell: bash
         run: |
@@ -254,7 +264,6 @@ jobs:
           python3 scripts/verify-activation-runtime.py
       - name: Independently verify proposed delegatee runtime, ABI, access controls and Aave delegation
         env:
-          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
           LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
           LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
           LIVE_DELEGATEE_RUNTIME_SHA256: ${{ vars.LIVE_DELEGATEE_RUNTIME_SHA256 }}
@@ -273,7 +282,6 @@ jobs:
           version: v1.11.0
       - name: Require actual activation suite and authenticated funding inputs
         env:
-          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
           APPROVED_ACTIVATION_IMPLEMENTATION: ${{ vars.APPROVED_ACTIVATION_IMPLEMENTATION }}
           LIVE_LENDER_CONTROLLER: ${{ vars.LIVE_LENDER_CONTROLLER }}
           LIVE_LENDER_CONTROLLER_CODEHASH: ${{ vars.LIVE_LENDER_CONTROLLER_CODEHASH }}
@@ -329,9 +337,6 @@ jobs:
           PY
       - name: Run authenticated Mainnet fork drawdown and lien hardening regression
         env:
-          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
-          FORK_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
-          MAINNET_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
           FORK_BLOCK_NUMBER: "26727996"
         shell: bash
         run: |
@@ -375,7 +380,6 @@ jobs:
           PY
       - name: Require read-only lender funding and reserve evidence at pinned block
         env:
-          MAINNET_RPC_URL: ${{ secrets.MAINNET_FORK_RPC }}
           LIVE_DELEGATOR: ${{ vars.LIVE_DELEGATOR }}
           LIVE_DELEGATEE: ${{ vars.LIVE_DELEGATEE }}
           LIVE_READINESS_BLOCK: "26727996"

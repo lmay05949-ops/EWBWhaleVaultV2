@@ -15,6 +15,8 @@ env:
   SIGNING: "DISABLED"
   BROADCAST: "DISABLED"
   CLAIM_LIEN: "FAIL_CLOSED"
+  # Pinned, not derived from the RPC head: a move in head must not move the fork.
+  FORK_BLOCK_NUMBER: "26685509"
 
 jobs:
   forge:
@@ -34,10 +36,13 @@ jobs:
             echo -n "$c "
             forge inspect "$c" bytecode | tr -d '\n' | sha256sum | awk '{print $1}'
           done
-      - name: Resolve fork block
-        run: |
-          BN=$(cast block-number --rpc-url https://ethereum-rpc.publicnode.com)
-          echo "FORK_BLOCK_NUMBER=$((BN - 10))" >> "$GITHUB_ENV"
+      - name: Resolve authenticated archive RPC at the pinned fork block
+        env:
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY || secrets.ALCHEMY_KEY || secrets.ALCHEMY_MAINNET_API_KEY }}
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          ALCHEMY_MAINNET_RPC_URL: ${{ secrets.ALCHEMY_MAINNET_RPC_URL }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC }}
+        run: bash scripts/resolve-rpc.sh "$FORK_BLOCK_NUMBER" 0x6bec7fb7635ab1d804c0313e1c2e85262342ca3c742f6e90482ad03063a2567b
       - name: Test
         # The activation suite is mandatory in erc6551-activation-gate-ci.yml
         # (fork-preflight + unconditional aggregate). Never treat this exclusion
@@ -49,9 +54,8 @@ jobs:
           test "$SIGNING" = DISABLED
           test "$BROADCAST" = DISABLED
           test "$CLAIM_LIEN" = FAIL_CLOSED
-          forge test --no-match-path 'test/PR31ActivationForkGate.t.sol' -vvv
-        env:
-          FORK_RPC_URL: https://ethereum-rpc.publicnode.com
-          MAINNET_RPC_URL: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/fix/erc6551-activation-gate' && (secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC) || '' }}
+          test -n "$FORK_BLOCK_NUMBER"
+          test -n "$FORK_RPC_URL"
+          forge test --fork-url "$FORK_RPC_URL" --fork-block-number "$FORK_BLOCK_NUMBER" --no-match-path 'test/PR31ActivationForkGate.t.sol' -vvv
       - name: Round loop fork record
         run: if [ -f round-loop-fork-result.json ]; then cat round-loop-fork-result.json; fi

@@ -7,23 +7,30 @@ jobs:
   aave-fork:
     runs-on: ubuntu-latest
     env:
-      FORK_RPC_URL: ${{ secrets.FORK_RPC_URL }}
+      # Pinned, not derived from the RPC head.
+      FORK_BLOCK_NUMBER: "26685509"
+      FORK_BLOCK_HASH: "0x6bec7fb7635ab1d804c0313e1c2e85262342ca3c742f6e90482ad03063a2567b"
     steps:
       - uses: actions/checkout@v4
       - name: Install Foundry
         uses: foundry-rs/foundry-toolchain@v1
         with:
           version: stable
+      - name: Resolve authenticated archive RPC at the pinned fork block
+        env:
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY || secrets.ALCHEMY_KEY || secrets.ALCHEMY_MAINNET_API_KEY }}
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          ALCHEMY_MAINNET_RPC_URL: ${{ secrets.ALCHEMY_MAINNET_RPC_URL }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC }}
+        run: bash scripts/resolve-rpc.sh "$FORK_BLOCK_NUMBER" "$FORK_BLOCK_HASH"
       - name: Validate Ethereum RPC
         run: |
+          set -euo pipefail
           test -n "$FORK_RPC_URL"
           test "$(cast chain-id --rpc-url "$FORK_RPC_URL")" = "1"
-          cast block latest --rpc-url "$FORK_RPC_URL"
-          BN=$(cast block-number --rpc-url "$FORK_RPC_URL")
-          BLOCK=$((BN - 10))
-          cast block "$BLOCK" --rpc-url "$FORK_RPC_URL" >/dev/null
-          echo "FORK_BLOCK_NUMBER=$BLOCK" >> "$GITHUB_ENV"
-          echo "Forking at recent block $BLOCK (head $BN)"
+          cast block latest --rpc-url "$FORK_RPC_URL" >/dev/null
+          cast block "$FORK_BLOCK_NUMBER" --rpc-url "$FORK_RPC_URL" >/dev/null
+          echo "Forking at pinned block $FORK_BLOCK_NUMBER (RPC head $(cast block-number --rpc-url "$FORK_RPC_URL"))"
       - name: Run Aave fork test
         run: |
           test -n "$FORK_BLOCK_NUMBER"

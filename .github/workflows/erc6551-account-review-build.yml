@@ -70,13 +70,21 @@ jobs:
           cat review-account/sha256.txt
           echo "size creation.hex bytes: $(wc -c < review-account/creation.hex)"
           echo "size runtime.hex bytes: $(wc -c < review-account/runtime.hex)"
+      - name: Resolve authenticated archive RPC
+        env:
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY || secrets.ALCHEMY_KEY || secrets.ALCHEMY_MAINNET_API_KEY }}
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          ALCHEMY_MAINNET_RPC_URL: ${{ secrets.ALCHEMY_MAINNET_RPC_URL }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC }}
+        run: bash scripts/resolve-rpc.sh 26685509 0x6bec7fb7635ab1d804c0313e1c2e85262342ca3c742f6e90482ad03063a2567b
       - name: Simulate & size ERC-6551 review envelopes
         shell: bash
         run: |
           set -euo pipefail
           test "$FINANCIAL_STATUS" = "HOLD"
           test "$PUBLISH_BATCH" = "false"
-          RPC=https://ethereum-rpc.publicnode.com
+          RPC="${RPC_URL:-}"
+          if [[ -z "$RPC" ]]; then echo "FAIL_CLOSED [rpc]: authenticated RPC secret missing (MAINNET_RPC_URL)"; exit 1; fi
           OWNER=0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
           CERTIFIED=e4cb562bebeb21879cba4bf518a3f429ad04cd21
           DATA=$(cat review-account/creation.hex)

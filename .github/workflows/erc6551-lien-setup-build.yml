@@ -104,6 +104,14 @@ jobs:
           test "$(wc -c < lien-setup/runtime.hex)" -gt 2
           (cd lien-setup && sha256sum creation.hex runtime.hex abi.json EWBTokenBoundAccount.sol certified-source-sha256.txt source-commit.txt HOLD.txt > build-sha256.txt)
           cat lien-setup/build-sha256.txt
+      - name: Resolve authenticated archive RPC
+        shell: bash
+        env:
+          ALCHEMY_API_KEY: ${{ secrets.ALCHEMY_API_KEY || secrets.ALCHEMY_KEY || secrets.ALCHEMY_MAINNET_API_KEY }}
+          MAINNET_FORK_RPC: ${{ secrets.MAINNET_FORK_RPC }}
+          ALCHEMY_MAINNET_RPC_URL: ${{ secrets.ALCHEMY_MAINNET_RPC_URL }}
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC }}
+        run: bash scripts/resolve-rpc.sh 26685509 0x6bec7fb7635ab1d804c0313e1c2e85262342ca3c742f6e90482ad03063a2567b
       - name: Prepare pinned, unsigned setup and drawdown payloads
         shell: bash
         env:
@@ -123,7 +131,9 @@ jobs:
           import hashlib, json, os, pathlib, re, subprocess
           from datetime import datetime, timezone
 
-          RPC = "https://ethereum-rpc.publicnode.com"
+          RPC = os.environ.get("RPC_URL", "").strip()
+          if not RPC:
+              raise SystemExit("FAIL_CLOSED [rpc]: authenticated RPC secret missing (MAINNET_RPC_URL)")
           OWNER = "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
           BUFFER_BPS = int(os.environ.get("GAS_BUFFER_BPS", "13500"))
           MIN_GAS = int(os.environ.get("MIN_GAS_LIMIT", "180000"))
