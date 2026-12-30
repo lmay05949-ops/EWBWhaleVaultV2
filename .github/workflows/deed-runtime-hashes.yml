@@ -30,7 +30,7 @@ jobs:
           forge build
           python3 scripts/deed-runtime-hashes.py
           echo "commit=${GITHUB_SHA}"
-          git add deploy/deed-runtime-hashes.json
+          git add deploy/deed-runtime-hashes.json deploy/creation-bytecode
           if git diff --cached --quiet; then
             echo "already recorded"
             exit 0

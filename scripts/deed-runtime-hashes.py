@@ -50,6 +50,15 @@ def main():
     path.write_text(json.dumps(out, indent=2) + "\n")
     print(path.read_text())
 
+    # Creation bytecode of the three deployment contracts, verbatim, for
+    # verification and transaction building. Never a hash in its place.
+    bytecode_dir = pathlib.Path("deploy/creation-bytecode")
+    bytecode_dir.mkdir(parents=True, exist_ok=True)
+    for target, name in TARGETS[:3]:
+        creation = inspect(target, "bytecode")
+        (bytecode_dir / (name + ".hex")).write_text("0x" + creation.hex() + "\n")
+        print(name + " creation bytes: " + str(len(creation)))
+
 
 if __name__ == "__main__":
     main()
