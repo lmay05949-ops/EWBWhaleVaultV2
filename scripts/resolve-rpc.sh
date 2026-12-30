@@ -62,10 +62,11 @@ for name in ("MAINNET_FORK_RPC", "ALCHEMY_MAINNET_RPC_URL", "MAINNET_RPC_URL",
              "ETH_RPC_URL", "FORK_RPC_URL", "ARCHIVE_RPC_URL", "ALCHEMY_RPC_URL",
              "RPC_URL", "RPC"):
     add("secret:" + name, os.environ.get(name, ""))
-# Public fallbacks. PublicNode needs a token for archive reads, flashbots
-# restricts eth_call and drpc rate-limits, so each one is probed.
-add("public:drpc", "https://eth.drpc.org")
+# Public fallbacks, most reliable recent-state node first. PublicNode needs a
+# token for archive reads (fine for auto mode), drpc rate-limits bursts,
+# flashbots restricts eth_call and cloudflare serves stale eth_call state.
 add("public:publicnode", "https://ethereum-rpc.publicnode.com")
+add("public:drpc", "https://eth.drpc.org")
 add("public:cloudflare", "https://cloudflare-eth.com")
 add("public:flashbots", "https://rpc.flashbots.net")
 
