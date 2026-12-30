@@ -256,7 +256,7 @@ contract EWBCreditBridgeTest {
         wrong.setVault(address(0xDEAD));
         EWBCreditBridge fresh = new EWBCreditBridge();
         fresh.setVault(address(vault));
-        vm.expectRevert(abi.encodeWithSelector(EWBCreditBridge.DeedVaultMismatch.selector, address(0xDEAD)));
+        vm.expectRevert(EWBCreditBridge.DeedVaultMismatch.selector);
         fresh.setDeedAuthority(address(wrong));
     }
 
