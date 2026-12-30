@@ -199,7 +199,7 @@ contract UnmintedRightsVaultTest {
         vm.prank(B);
         authority.bindLock(1, DEED);
         require(authority.enforced(block.timestamp));
-        (, , , , uint256 expiry, , ) = vault.getLock(1);
+        (,,,, uint256 expiry,,) = vault.getLock(1);
         require(authority.expiresAt() == expiry);
         require(authority.deedHash() == DEED);
         require(authority.deedValueEth() == 630 ether);
