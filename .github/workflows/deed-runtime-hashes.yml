@@ -38,4 +38,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Record deed contract runtime and creation hashes"
+          for attempt in 1 2 3; do
+            if git push; then exit 0; fi
+            git pull --rebase --autostash origin "$(git rev-parse --abbrev-ref HEAD)"
+            sleep 3
+          done
           git push

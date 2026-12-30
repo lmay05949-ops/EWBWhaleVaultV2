@@ -14,7 +14,7 @@ contract UnmintedRightsVaultTest {
     bytes32 constant DEED = keccak256("deed fixture v1");
     address public constant provider = address(0x1234);
     Vault vault;
-    Authority authority;
+    Authority public authority;
     address impl;
     TBA a;
     TBA b;

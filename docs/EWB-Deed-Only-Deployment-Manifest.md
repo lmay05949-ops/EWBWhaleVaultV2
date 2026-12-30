@@ -19,11 +19,12 @@ Machine-readable: `deploy/deed-only-deployment-manifest.json` and
 * **Deed ID generated:** `0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af`
   = `keccak256(abi.encode(keccak256("EWB_MINTING_RIGHTS_DEED_V1"), 1, controller,
   0x0c06…e3A4, 761, 871, 315e18, 630e18, 63072000, 20e18))`.
-* **Hashes recorded (commit `6d8eac4`):** `EWBUnmintedDeedAccount` runtime
-  6144 B `0d477c83…0544`, creation 6176 B `c4088e7e…dded`;
-  `EWBMintingRightsAuthority` runtime 15168 B `2d06f45f…823b`, creation
-  15672 B `f37eb480…ffe5`. `EWBUnmintedRightsVault` is added to the hash
-  recorder and its row is filled by the next run.
+* **Hashes:** `EWBUnmintedDeedAccount` runtime 6144 B `0d477c83…0544`, creation
+  6176 B `c4088e7e…dded`; `EWBMintingRightsAuthority` runtime 15168 B
+  `2d06f45f…823b`, creation 15672 B `f37eb480…ffe5`;
+  `EWBUnmintedRightsVault` runtime 4584 B `fc1b51c6…442c`, creation 4790 B
+  `d4a29624…fdd1` (CI build; the recorder's push collided with the formatter
+  and is retried).
 * **Unsigned Ballet transactions prepared** (`deploy/deed-only-unsigned-txs.json`),
   predicted at Ballet nonce 714: implementation `0x699447D8…38df`, vault
   `0xcDB004aE…9c7f`, authority `0x70878369…8eD3`, accounts `0x9b33D0e2…009C`

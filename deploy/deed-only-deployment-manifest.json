@@ -41,10 +41,11 @@
       "source": "contracts/EWBUnmintedRightsVault.sol",
       "constructorArgs": ["oracle 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe"],
       "role": "compatible WhaleVault for the unminted rights 761/871; leaves every existing vault and frozen tier untouched; never reads ownerOf for ownership",
-      "runtimeBytes": null,
-      "runtimeSha256": null,
-      "creationBytes": null,
-      "creationSha256": null
+      "runtimeBytes": 4584,
+      "runtimeSha256": "fc1b51c69a2f92c9fa63c371d2004e06e9a2bdf0bb43f2ddbdf49cf7dc88442c",
+      "creationBytes": 4790,
+      "creationSha256": "d4a29624d3a9afd3b37d2995e8be6070463ce333cab4e0beca9931bd34c2fdd1",
+      "hashSource": "deed-hashes job log for commit bbfca35 (formatted tree 69a4767; the bot push was rejected by a concurrent formatter push and is retried)"
     },
     {
       "order": 3,
