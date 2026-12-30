@@ -12,7 +12,7 @@ activation. Every response carries `readOnly: true` and `financialStatus: "HOLD"
 | `/api/oracle` | `EWBFloorOracleFresh` values: tier 0 (315 ETH), tier 1 (22 ETH), `getFloorPriceETH()`, ETH/USD, staleness settings |
 | `/api/deeds` | ERC-6551 accounts `#761` and `#871`: registry-derived address, token binding, code, `deedAuthority`, `deedSigner`, revocation |
 | `/api/activation` | independent contract-link, signature-approval and activation checks (never just a single `enforced()` call) |
-| `/api/bytecode` | runtime SHA-256 of implementation, vault, authority and oracle against the deed manifest |
+| `/api/bytecode` | runtime SHA-256 of implementation, vault, authority and oracle against the deed manifest (constructor immutables zeroed over the recorded byte ranges before comparing with the template hash) |
 | `/api/readiness` | all of the above in one pinned-block snapshot |
 
 Non-GET answers `405` with `Allow: GET`; unknown `/api/*` answers `404` JSON.

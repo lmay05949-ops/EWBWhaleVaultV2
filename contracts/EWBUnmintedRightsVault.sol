@@ -62,6 +62,7 @@ contract EWBUnmintedRightsVault {
     error RightAlreadyLocked(uint256 tokenId);
     error RightMinted(uint256 tokenId);
     error UnknownOwnerFailure(uint256 tokenId);
+    error TierNotAssigned(uint256 tokenId);
     error EmptyPurpose();
     error TermTooShort(uint256 expiresAt);
     error OracleUnavailable();
@@ -100,6 +101,26 @@ contract EWBUnmintedRightsVault {
     function tokenTiers(uint256 tokenId) external pure returns (uint8 tier, bool assigned) {
         if (tokenId == RIGHT_761 || tokenId == RIGHT_871) return (DEED_TIER, true);
         return (DEED_TIER, false);
+    }
+
+    /// @notice The face of the named deed rights in ETH and in USD at the
+    ///         oracle's ETH/USD price. A view only: no lock is recorded and
+    ///         nothing is reserved. This is the vault view EWBCreditBridge
+    ///         reads on its tiered valuation path for a live lock.
+    function calculateFaceValue(uint256[] calldata tokenIds)
+        external
+        view
+        returns (uint256 faceETH, uint256 faceUSD)
+    {
+        if (tokenIds.length == 0) revert NoTokens();
+        for (uint256 i = 0; i < tokenIds.length; i++) {
+            uint256 id = tokenIds[i];
+            if (id != RIGHT_761 && id != RIGHT_871) revert TierNotAssigned(id);
+            faceETH += FACE_PER_RIGHT_ETH;
+        }
+        uint256 ethUsd = IUnmintedDeedOracle(oracle).getETHUSDPrice();
+        if (ethUsd == 0) revert OracleUnavailable();
+        faceUSD = (faceETH * ethUsd) / 1e18;
     }
 
     /// @notice One-time wiring to the deed authority so an unlock cannot bypass

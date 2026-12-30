@@ -1,6 +1,15 @@
 // Deterministic runtime bytecode SHA-256 verifier.
 // SHA-256 is for bytecode/manifest hashes and is kept distinct from the
 // Keccak-256 selectors/calldata in selectors.mjs and keccak.mjs.
+//
+// Solidity embeds constructor immutables in the deployed runtime, so a
+// deployed EWBMintingRightsAuthority (owner/implementation/vault) or
+// EWBUnmintedRightsVault (oracle) never has the template runtime hash on
+// chain. The template runtime keeps those slots zero (recorded as
+// immutableReferences in deploy/deed-runtime-hashes.json); the verifier zeroes
+// exactly those ranges before comparing with the recorded template hash.
+// Masking is only applied when the runtime length matches the recorded
+// size, so a wrong-length or malformed bytecode still fails closed.
 
 export const EXPECTED_RUNTIME_SHA256 = Object.freeze({
   EWBUnmintedDeedAccount: '0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544',
@@ -14,6 +23,21 @@ export const EXPECTED_RUNTIME_BYTES = Object.freeze({
   EWBUnmintedRightsVault: 4724,
 });
 
+export const IMMUTABLE_RANGES = Object.freeze({
+  EWBUnmintedDeedAccount: Object.freeze([]),
+  EWBMintingRightsAuthority: Object.freeze([
+    [1255, 32], [1536, 32], [2087, 32], [2132, 32], [4387, 32],
+    [5175, 32], [5225, 32], [5383, 32], [5822, 32], [6421, 32],
+    [7233, 32], [7691, 32], [8833, 32], [9045, 32], [10021, 32],
+    [10085, 32], [10546, 32], [11080, 32], [11137, 32], [11197, 32],
+    [12061, 32], [12129, 32], [12186, 32], [13038, 32], [13236, 32],
+  ]),
+  EWBUnmintedRightsVault: Object.freeze([
+    [560, 32],
+    [1787, 32],
+  ]),
+});
+
 export function hexToBytes(hex) {
   const clean = String(hex || '').replace(/^0x/, '');
   if (clean.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(clean)) {
@@ -24,29 +48,48 @@ export function hexToBytes(hex) {
   return out;
 }
 
+async function sha256HexOfBytes(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function sha256HexOfCode(codeHex) {
   const bytes = hexToBytes(codeHex);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return {
-    bytes: bytes.length,
-    sha256: Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join(''),
-  };
+  return { bytes: bytes.length, sha256: await sha256HexOfBytes(bytes) };
+}
+
+function maskImmutables(bytes, ranges) {
+  const out = new Uint8Array(bytes);
+  for (const [start, length] of ranges) {
+    if (start < 0 || length <= 0 || start + length > out.length) continue;
+    out.fill(0, start, start + length);
+  }
+  return out;
 }
 
 export async function verifyRuntime(name, codeHex, expectedSha256, expectedBytes) {
   if (typeof codeHex !== 'string' || codeHex === '0x' || codeHex === '') {
-    return { name, status: 'not-deployed', bytes: 0, sha256: null, expectedSha256: expectedSha256 || null, match: null };
+    return { name, status: 'not-deployed', bytes: 0, sha256: null, maskedSha256: null, expectedSha256: expectedSha256 || null, match: null, immutableRanges: 0 };
   }
-  const got = await sha256HexOfCode(codeHex);
+  const bytes = hexToBytes(codeHex);
+  const sha256 = await sha256HexOfBytes(bytes);
+  const ranges = IMMUTABLE_RANGES[name] || [];
+  const sizeOk = expectedBytes == null || bytes.length === expectedBytes;
+  const maskedSha256 = ranges.length > 0 ? await sha256HexOfBytes(maskImmutables(bytes, ranges)) : null;
   let match = null;
-  if (expectedSha256) match = got.sha256 === expectedSha256 && (expectedBytes == null || got.bytes === expectedBytes);
+  if (expectedSha256) {
+    const comparable = ranges.length > 0 && sizeOk ? maskedSha256 : sha256;
+    match = comparable === expectedSha256 && sizeOk;
+  }
   return {
     name,
     status: expectedSha256 ? (match ? 'verified' : 'mismatch') : 'hash-recorded',
-    bytes: got.bytes,
-    sha256: got.sha256,
+    bytes: bytes.length,
+    sha256,
+    maskedSha256,
     expectedSha256: expectedSha256 || null,
     expectedBytes: expectedBytes == null ? null : expectedBytes,
+    immutableRanges: ranges.length,
     match,
   };
 }

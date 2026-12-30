@@ -81,7 +81,7 @@ jobs:
       - name: Verify the cross-links and oracle values on the local fork
         shell: bash
         run: |
-          set -euxo pipefail
+          set -euo pipefail
           TXS=broadcast/AttachDeedToMintingRights.s.sol/1/run-latest.json
           query() { cast call --rpc-url "$LOCAL_RPC" "$1" "$2" "${@:3}" | awk '{print $1}'; }
           lower() { echo "$1" | tr 'A-Z' 'a-z'; }
@@ -93,7 +93,22 @@ jobs:
           IMPLEMENTATION=$(query "$AUTHORITY" 'implementation()(address)')
           ACC761=$(query "$AUTHORITY" 'boundAccount(uint256)(address)' 761)
           ACC871=$(query "$AUTHORITY" 'boundAccount(uint256)(address)' 871)
-          echo "oracle=$ORACLE vault=$VAULT authority=$AUTHORITY implementation=$IMPLEMENTATION account761=$ACC761 account871=$ACC871"
+          BRIDGE=$(jq -r '.transactions[] | select(.transactionType == "CREATE" and .contractName == "EWBCreditBridge") | .contractAddress' "$TXS" | tail -n 1)
+          test -n "$BRIDGE"
+          echo "oracle=$ORACLE vault=$VAULT authority=$AUTHORITY bridge=$BRIDGE implementation=$IMPLEMENTATION account761=$ACC761 account871=$ACC871"
+          same "$(query "$BRIDGE" 'owner()(address)')" "$ADMIN"
+          same "$(query "$BRIDGE" 'vault()(address)')" "$VAULT"
+          same "$(query "$BRIDGE" 'oracle()(address)')" "$ORACLE"
+          same "$(query "$BRIDGE" 'deedAuthority()(address)')" "$AUTHORITY"
+          same "$(query "$BRIDGE" 'usdc()(address)')" "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+          test "$(query "$BRIDGE" 'ltvBps()(uint256)')" = "3000"
+          test "$(query "$BRIDGE" 'maxPerLockUsdc()(uint256)')" = "10000000000"
+          test "$(query "$BRIDGE" 'termSeconds()(uint256)')" = "63072000"
+          same "$(query "$BRIDGE" 'fundingAddress()(address)')" "0x0000000000000000000000000000000000000000"
+          VERIFY=$(cast call --rpc-url "$LOCAL_RPC" "$BRIDGE" 'verifyLock(uint256)(uint256,uint256,uint256,256,uint256)' 1 | tr '\n' ' ')
+          test "$(echo "$VERIFY" | awk '{print $1}')" = "630000000000000000000"
+          test "$(echo "$VERIFY" | awk '{print $3}')" = "315000000000000000000"
+          test "$(echo "$VERIFY" | awk '{print $5}')" -ge 10000000000
           same "$(query "$AUTHORITY" 'vault()(address)')" "$VAULT"
           same "$(query "$ORACLE" 'OWNER()(address)')" "$ADMIN"
           same "$(query "$VAULT" 'owner()(address)')" "$ADMIN"
@@ -145,6 +160,7 @@ jobs:
             echo "ACC761=$ACC761"
             echo "ACC871=$ACC871"
             echo "ORACLE=$ORACLE"
+            echo "BRIDGE=$BRIDGE"
           } >> "$GITHUB_ENV"
       - name: Write the unsigned transaction JSON
         shell: bash

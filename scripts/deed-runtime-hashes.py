@@ -81,6 +81,20 @@ def main():
     path.write_text(json.dumps(out, indent=2) + "\n")
     print(path.read_text())
 
+    # Keep the deployment manifest's hashes in sync so verify-deed-hashes.py
+    # checks the same recorded values after a source change.
+    manifest_path = pathlib.Path("deploy/deed-only-deployment-manifest.json")
+    if manifest_path.exists():
+        manifest = json.loads(manifest_path.read_text())
+        for entry in manifest.get("contracts", []):
+            record = out["contracts"].get(entry.get("name"))
+            if record is None:
+                continue
+            for key in ("creationBytes", "creationSha256", "runtimeBytes", "runtimeSha256"):
+                entry[key] = record[key]
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n")
+        print("synced manifest hashes: " + str(manifest_path))
+
     # Creation bytecode of the three deployment contracts, verbatim, for
     # verification and transaction building. Never a hash in its place.
     bytecode_dir = pathlib.Path("deploy/creation-bytecode")

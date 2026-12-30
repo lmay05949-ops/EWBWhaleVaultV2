@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/worker.mjs';
 import { SELECTORS } from '../src/selectors.mjs';
-import { verifyRuntime } from '../src/verifier.mjs';
+import { sha256HexOfCode, verifyRuntime } from '../src/verifier.mjs';
 
 const SECRET = 'TEST_ALCHEMY_KEY_do_not_leak_12345';
 const ORACLE = '0x1111111111111111111111111111111111111111';
@@ -277,6 +277,27 @@ test('verifier treats empty code as not deployed and matches explicit short runt
   const check = await verifyRuntime('X', code, 'a'.repeat(64), 4);
   assert.equal(check.status, 'mismatch');
   assert.equal(check.bytes, 4);
+});
+
+test('verifier masks immutable slots for the vault and authority runtime hashes', async () => {
+  const size = 4724;
+  const zeroCode = '0x' + '00'.repeat(size);
+  const template = await sha256HexOfCode(zeroCode);
+  const bytes = new Uint8Array(size);
+  bytes.fill(0x11, 560, 592);
+  bytes.fill(0x22, 1787, 1819);
+  const deployedHex = '0x' + Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const ok = await verifyRuntime('EWBUnmintedRightsVault', deployedHex, template.sha256, size);
+  assert.equal(ok.status, 'verified');
+  assert.equal(ok.match, true);
+  assert.equal(ok.immutableRanges, 2);
+  const bad = await verifyRuntime('EWBUnmintedRightsVault', deployedHex, 'f'.repeat(64), size);
+  assert.equal(bad.match, false);
+  // A changed byte outside the immutable ranges must fail the match.
+  bytes[10] = 0xff;
+  const corruptedHex = '0x' + Array.from(bytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const corrupted = await verifyRuntime('EWBUnmintedRightsVault', corruptedHex, template.sha256, size);
+  assert.equal(corrupted.match, false);
 });
 
 test('RPC failure returns 503 retry and redacts the Alchemy key', async () => {
