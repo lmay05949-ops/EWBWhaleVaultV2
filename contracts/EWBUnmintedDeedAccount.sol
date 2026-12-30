@@ -38,24 +38,27 @@ interface IBoundDeedStatus {
             bool certified
         );
 
-    function positionStatus()
-        external
-        view
-        returns (
-            address provider_,
-            uint256 actualCollateralBase,
-            uint256 debtBase,
-            uint256 availableBorrowsBase,
-            uint256 healthFactor,
-            uint256 outstandingDebtWeth,
-            uint256 wethDelegation,
-            uint256 wethPrice,
-            uint256 availableCreditWeth,
-            uint256 statedDeedValueEth,
-            uint256 oracleFloor,
-            bool financialHold,
-            bool certified
-        );
+    struct BoundPositionView {
+        address provider;
+        bool positionReadable;
+        bool recorderSet;
+        address delegationRecipient;
+        uint256 actualCollateralBase;
+        uint256 debtBase;
+        uint256 availableBorrowsBase;
+        uint256 healthFactor;
+        uint256 outstandingDebtWeth;
+        uint256 wethDelegation;
+        uint256 wethPrice;
+        uint256 calculatedCapacityWeth;
+        uint256 authorizedDrawdownWeth;
+        uint256 statedDeedValueEth;
+        uint256 oracleFloor;
+        bool financialHold;
+        bool certified;
+    }
+
+    function positionStatus() external view returns (BoundPositionView memory);
 }
 
 /// @notice Validation only. No asset recovery or execution. Never fund these accounts.
@@ -164,17 +167,18 @@ contract EWBUnmintedDeedAccount is IERC6551Account {
             uint256 availableCreditWeth,
             uint256 actualCollateralBase,
             uint256 oracleFloorEth,
+            bool positionReadable,
             bool financialHold,
             bool certified
         )
     {
         (uint256 chain, address collection, uint256 id) = token();
         if (chain != 1 || collection != DEED_NFT) return (
-            address(0), 0, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, true, false
+            address(0), 0, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, false, true, false
         );
         address authority = deedAuthority;
         if (authority == address(0)) return (
-            address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, true, false
+            address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, false, true, false
         );
         try IBoundDeedStatus(authority).deedStatus(id) returns (
             address c,
@@ -205,28 +209,15 @@ contract EWBUnmintedDeedAccount is IERC6551Account {
             financialHold = hold;
             certified = cert;
         } catch {
-            return (address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, true, false);
+            return (address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, false, true, false);
         }
-        try IBoundDeedStatus(authority).positionStatus() returns (
-            address,
-            uint256 collateral,
-            uint256,
-            uint256,
-            uint256,
-            uint256 debt,
-            uint256,
-            uint256,
-            uint256 credit,
-            uint256,
-            uint256,
-            bool hold,
-            bool cert
-        ) {
-            actualCollateralBase = collateral;
-            outstandingDebtWeth = debt;
-            availableCreditWeth = credit;
-            financialHold = hold && financialHold;
-            certified = cert && certified;
+        try IBoundDeedStatus(authority).positionStatus() returns (BoundPositionView memory p) {
+            actualCollateralBase = p.actualCollateralBase;
+            outstandingDebtWeth = p.outstandingDebtWeth;
+            availableCreditWeth = p.authorizedDrawdownWeth;
+            positionReadable = p.positionReadable;
+            financialHold = p.financialHold && financialHold;
+            certified = p.certified && certified;
         } catch {}
     }
 

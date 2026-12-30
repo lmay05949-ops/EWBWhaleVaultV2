@@ -378,12 +378,29 @@ contract EWBMintingRightsAuthority {
     address public constant AAVE_ORACLE = 0x54586bE62E3c3580375aE3723C145253060Ca0C2;
     address public constant A_WETH = 0x4d5F47FA6A74757f35C14fD3a6Ef8E3C9BC514E8;
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
+    uint256 public constant MIN_HEALTH_FACTOR = 2e18;
 
-    /// @notice Read-only deed status for one bound right: controller, right id,
-    ///         stated face, combined deed value, deed hash, term, the
-    ///         enforcement vault's live lock flag, whether both this right's
-    ///         bound account approved the deed, facility cap, oracle floor
-    ///         (separate from the stated value), Financial HOLD and certification.
+    struct PositionView {
+        address provider;
+        bool positionReadable;
+        bool recorderSet;
+        address delegationRecipient;
+        uint256 actualCollateralBase;
+        uint256 debtBase;
+        uint256 availableBorrowsBase;
+        uint256 healthFactor;
+        uint256 outstandingDebtWeth;
+        uint256 wethDelegation;
+        uint256 wethPrice;
+        uint256 calculatedCapacityWeth;
+        uint256 authorizedDrawdownWeth;
+        uint256 statedDeedValueEth;
+        uint256 oracleFloor;
+        bool financialHold;
+        bool certified;
+    }
+
+    /// @notice Read-only deed status for one bound right.
     function deedStatus(uint256 tokenId)
         external
         view
@@ -420,60 +437,83 @@ contract EWBMintingRightsAuthority {
         certified = false;
     }
 
-    /// @notice Read-only position status from the actual Aave delegator, with
-    ///         the deed's stated value and oracle floor kept apart from actual
-    ///         collateral, outstanding debt and available credit.
-    function positionStatus()
-        external
-        view
-        returns (
-            address provider_,
-            uint256 actualCollateralBase,
-            uint256 debtBase,
-            uint256 availableBorrowsBase,
-            uint256 healthFactor,
-            uint256 outstandingDebtWeth,
-            uint256 wethDelegation,
-            uint256 wethPrice,
-            uint256 availableCreditWeth,
-            uint256 statedDeedValueEth,
-            uint256 oracleFloor,
-            bool financialHold,
-            bool certified
-        )
-    {
-        provider_ = provider;
-        statedDeedValueEth = deedValueEth;
-        oracleFloor = oracleFloorEth;
-        financialHold = true;
-        certified = false;
-        if (provider == address(0)) return (
-            provider_, 0, 0, 0, 0, 0, 0, 0, 0, statedDeedValueEth, oracleFloor, financialHold, certified
-        );
-        try IStatusPool(POOL).getUserAccountData(provider) returns (
-            uint256 collateral, uint256 debt, uint256 available, uint256, uint256, uint256 hf
-        ) {
-            actualCollateralBase = collateral;
-            debtBase = debt;
-            availableBorrowsBase = available;
-            healthFactor = hf;
-            uint256 price = IStatusOracle(AAVE_ORACLE).getAssetPrice(WETH);
-            wethPrice = price;
-            uint256 capacity = price == 0 ? 0 : (available * 1e18) / price;
-            availableCreditWeth = capacity;
-        } catch {}
-        try IStatusToken(WETH_DEBT).balanceOf(provider) returns (uint256 d) {
-            outstandingDebtWeth = d;
-        } catch {}
-        try IStatusToken(WETH_DEBT).borrowAllowance(provider, address(this)) returns (uint256 a) {
-            wethDelegation = a;
-        } catch {}
-        if (wethDelegation < availableCreditWeth) availableCreditWeth = wethDelegation;
+    /// @notice Read-only position status from the actual Aave delegator. The
+    ///         delegation is read to the recorder (the contract that calls
+    ///         Aave's borrow), never to this authority. Calculated capacity is
+    ///         Aave's borrowing room (available borrows and the 2.0 health
+    ///         factor limit) in WETH; authorized drawdown is zero while the
+    ///         facility is uncertified (Financial HOLD). Both bound accounts
+    ///         share one 20 WETH facility, so their reported credit must not
+    ///         be added together.
+    function positionStatus() external view returns (PositionView memory view_) {
+        view_.provider = provider;
+        view_.recorderSet = recorder != address(0);
+        view_.delegationRecipient = recorder;
+        view_.statedDeedValueEth = deedValueEth;
+        view_.oracleFloor = oracleFloorEth;
+        view_.financialHold = true;
+        view_.certified = false;
+        if (provider == address(0)) return view_;
+        (uint256 collateral, uint256 debt, uint256 available, uint256 threshold, uint256 hf) =
+            _aavePosition(provider);
+        view_.actualCollateralBase = collateral;
+        view_.debtBase = debt;
+        view_.availableBorrowsBase = available;
+        view_.healthFactor = hf;
+        uint256 price = _wethPrice();
+        view_.wethPrice = price;
+        view_.outstandingDebtWeth = _debtOf(provider);
+        if (recorder != address(0)) view_.wethDelegation = _delegation(provider, recorder);
+        if (price == 0 || collateral == 0) return view_;
+        view_.positionReadable = true;
+        uint256 maxDebt = (collateral * threshold) / (10_000 * 2);
+        uint256 hfRoom = maxDebt > debt ? maxDebt - debt : 0;
+        uint256 roomBase = available < hfRoom ? available : hfRoom;
+        uint256 capacity = (roomBase * 1e18) / price;
+        view_.calculatedCapacityWeth = capacity;
+        uint256 authorized = view_.wethDelegation < capacity ? view_.wethDelegation : capacity;
         uint256 remaining = FACILITY_CAP_WETH > drawnWeth ? FACILITY_CAP_WETH - drawnWeth : 0;
-        if (remaining < availableCreditWeth) availableCreditWeth = remaining;
-        try IStatusToken(A_WETH).balanceOf(A_WETH) returns (uint256 liq) {
-            if (liq < availableCreditWeth) availableCreditWeth = liq;
-        } catch {}
+        if (remaining < authorized) authorized = remaining;
+        view_.authorizedDrawdownWeth = view_.certified ? authorized : 0;
+        return view_;
+    }
+
+    function _aavePosition(address who)
+        private
+        view
+        returns (uint256 collateral, uint256 debt, uint256 available, uint256 threshold, uint256 hf)
+    {
+        try IStatusPool(POOL).getUserAccountData(who) returns (
+            uint256 c, uint256 d, uint256 a, uint256 t, uint256, uint256 h
+        ) {
+            return (c, d, a, t, h);
+        } catch {
+            return (0, 0, 0, 0, 0);
+        }
+    }
+
+    function _wethPrice() private view returns (uint256) {
+        try IStatusOracle(AAVE_ORACLE).getAssetPrice(WETH) returns (uint256 p) {
+            return p;
+        } catch {
+            return 0;
+        }
+    }
+
+    function _debtOf(address who) private view returns (uint256) {
+        try IStatusToken(WETH_DEBT).balanceOf(who) returns (uint256 d) {
+            return d;
+        } catch {
+            return 0;
+        }
+    }
+
+    function _delegation(address from, address to) private view returns (uint256) {
+        try IStatusToken(WETH_DEBT).borrowAllowance(from, to) returns (uint256 a) {
+            return a;
+        } catch {
+            return 0;
+        }
     }
 
     function _vaultLockActive() private view returns (bool) {
