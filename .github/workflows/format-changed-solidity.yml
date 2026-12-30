@@ -1,0 +1,46 @@
+name: Format changed Solidity files
+
+# One-off helper: applies forge fmt to every Solidity file changed since the
+# certified baseline and commits the result, so the foundry-unit formatting
+# gate checks a formatted tree. Financial posture unchanged; no signing.
+
+on:
+  push:
+    paths:
+      - ".github/workflows/format-changed-solidity.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Format changed Solidity files
+        shell: bash
+        run: |
+          set -euo pipefail
+          CERTIFIED=9854ac3d5ca4a06b27f5fec8c7dbb3e095721b79
+          git cat-file -e "$CERTIFIED^{commit}"
+          mapfile -t files < <(git diff --name-only "$CERTIFIED" -- '*.sol' | LC_ALL=C sort)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "no changed Solidity files"
+            exit 0
+          fi
+          printf 'formatting:\n%s\n' "${files[@]}"
+          forge fmt "${files[@]}"
+          if git diff --quiet; then
+            echo "already formatted"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Format changed Solidity files"
+          git push
