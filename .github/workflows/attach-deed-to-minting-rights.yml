@@ -114,8 +114,9 @@ jobs:
           test "$(query "$AUTHORITY" 'whaleLockId()(uint256)')" = "1"
           same "$(query "$AUTHORITY" 'deedHash()(bytes32)')" "0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af"
           test "$(query "$AUTHORITY" 'locked()(bool)')" = "true"
-          NOW_HEX=$(cast block latest --json --rpc-url "$LOCAL_RPC" | jq -r '.timestamp')
+          NOW_HEX=$(cast rpc --rpc-url "$LOCAL_RPC" eth_getBlockByNumber latest false | jq -r '.timestamp')
           NOW=$((NOW_HEX))
+          test "$NOW" -gt 0
           test "$(query "$AUTHORITY" 'enforced(uint256)(bool)' "$NOW")" = "true"
           test "$(query "$VAULT" 'isMintingRightLocked(uint256)(bool)' 761)" = "true"
           test "$(query "$VAULT" 'isMintingRightLocked(uint256)(bool)' 871)" = "true"
