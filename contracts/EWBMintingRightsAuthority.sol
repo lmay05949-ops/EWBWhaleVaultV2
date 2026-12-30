@@ -2,20 +2,21 @@
 pragma solidity ^0.8.19;
 
 /// @title EWBMintingRightsAuthority
-/// @notice Authority mechanism for the unminted minting rights #761 and #871.
-///         Standard NFT ownership cannot control a token that does not exist,
-///         so this contract records a verified signing authority for each right,
-///         binds the deed to a functional ERC-6551 account (an implementation
-///         with code at the canonical registry), locks both rights for 730 days
-///         and refuses release while debt stands. The rights are never minted
-///         by this contract and nothing is transferred into the existing
-///         codeless proxies; the existing accounts (implementation
-///         0x06515f6b597c272debd24f58f23f98a59d6e25dc, no code) are not used.
+/// @notice Authority and enforcement record for the unminted rights #761 and
+///         #871 (630 ETH stated deed value, 730-day term, controller Ballet,
+///         WETH facility, initial draw 20 WETH, #5919 excluded).
 ///
-/// @dev Source only: not deployed and nothing signed here. The constructor
-///      takes the address of the new EWBTokenBoundAccount implementation once
-///      it is deployed. The stated 315 ETH per-right valuation and the live
-///      oracle floor are recorded separately and never added together.
+/// @dev Signing authority: an unminted token has no NFT owner, so the account
+///      derived from the ERC-6551 implementation cannot derive a signer from
+///      ownerOf. Ballet is the recorded controller and signs for both rights;
+///      a bound ERC-6551 account (derived from a deployed implementation that
+///      has code) is also accepted through ERC-1271. The account binding is
+///      the enforcement point: no implementation with code, no binding.
+///      Lock enforcement: bindLock verifies a real WhaleVault lock that holds
+///      exactly #761 and #871, is active, carries the 630 ETH face and runs
+///      at least 730 days; an internal record alone is refused. The vault's
+///      face (stated, 630 ETH) and the live oracle floor are stored apart.
+///      Nothing is minted, transferred, signed or deployed here.
 interface IAuthorityRegistry {
     function account(address implementation, bytes32 salt, uint256 chainId, address tokenContract, uint256 tokenId)
         external
@@ -35,8 +36,19 @@ interface IAuthority1271 {
     function isValidSignature(bytes32 hash, bytes calldata signature) external view returns (bytes4);
 }
 
-interface IAuthorityNft {
-    function ownerOf(uint256 tokenId) external view returns (address);
+interface IAuthorityVault {
+    function getLock(uint256 lockId)
+        external
+        view
+        returns (
+            uint256[] memory tokenIds,
+            uint256 faceValueETH,
+            uint256 faceValueUSD,
+            uint256 lockedAt,
+            uint256 expiresAt,
+            bool active,
+            string memory purpose
+        );
 }
 
 contract EWBMintingRightsAuthority {
@@ -47,71 +59,88 @@ contract EWBMintingRightsAuthority {
 
     bytes32 private constant ZERO_SALT = bytes32(0);
     bytes4 private constant ERC1271_MAGIC = 0x1626ba7e;
-    uint256 private constant SECP256K1_HALF_ORDER = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
+    uint256 private constant SECP256K1_HALF_ORDER =
+        0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0;
 
     uint256 public constant RIGHT_761 = 761;
     uint256 public constant RIGHT_871 = 871;
     uint256 public constant TERM = 730 days;
     uint256 public constant PROPOSED_VALUE_ETH = 315 ether;
-
-    struct Right {
-        bool authoritySet;
-        bool locked;
-        uint256 expiresAt;
-        uint256 debtWeth;
-        address account;
-    }
+    uint256 public constant DEED_VALUE_ETH = 630 ether;
+    uint256 public constant FACILITY_CAP_WETH = 20 ether;
 
     address public immutable owner;
     address public immutable implementation;
+    address public immutable vault;
 
-    mapping(uint256 => Right) public rights;
+    address public recorder;
+    uint256 public whaleLockId;
+    uint256 public expiresAt;
+    uint256 public lockedAt;
     bytes32 public deedHash;
     uint256 public deedValueEth;
     uint256 public oracleFloorEth;
-    uint256 public lockedAt;
+    uint256 public debtWeth;
+    uint256 public drawnWeth;
+    bool public locked;
 
-    event AuthoritySet(uint256 indexed tokenId, address signer);
-    event AccountBound(uint256 indexed tokenId, address account, bytes32 deedHash);
-    event RightsLocked(uint256 indexed lockId, uint256 expiresAt, uint256 deedValueEth, uint256 oracleFloorEth);
-    event DrawRecorded(uint256 indexed tokenId, uint256 amountWeth, uint256 debtWeth);
-    event RepayRecorded(uint256 indexed tokenId, uint256 amountWeth, uint256 debtWeth);
-    event Released(uint256 indexed tokenId);
+    mapping(uint256 => address) public boundAccount;
+    mapping(uint256 => bool) public authoritySet;
+
+    event AuthoritySet(uint256 indexed tokenId, address account);
+    event DeedLocked(uint256 indexed whaleLockId, bytes32 deedHash, uint256 expiresAt, uint256 deedValueEth);
+    event RecorderSet(address recorder);
+    event DrawRecorded(uint256 amountWeth, uint256 debtWeth);
+    event RepayRecorded(uint256 amountWeth, uint256 debtWeth);
+    event Released(uint256 timestamp);
 
     error NotOwner();
-    error ZeroAddress();
+    error Unauthorized();
     error UnknownRight();
     error RightMinted(uint256 tokenId);
     error NoImplementation();
-    error NoAuthority(uint256 tokenId);
+    error NoVault();
     error AccountNotDeployed(uint256 tokenId, address account);
     error AccountBindingMismatch(uint256 tokenId, address account);
+    error NotBound(uint256 tokenId);
     error InvalidState();
     error TermTooShort();
     error OracleUnavailable();
-    error NoDeed();
-    error NotLocked(uint256 tokenId);
-    error DebtOutstanding(uint256 tokenId, uint256 debtWeth);
-    error NotMatured(uint256 tokenId, uint256 expiresAt);
+    error VaultLockMismatch();
+    error FacilityExceeded(uint256 requestedTotal, uint256 cap);
     error ZeroAmount();
     error RepayExceedsDebt(uint256 amount, uint256 debt);
-    error InvalidSignature();
+    error DebtOutstanding(uint256 debtWeth);
+    error NotMatured(uint256 expiry);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
         _;
     }
 
-    constructor(address implementation_) {
+    constructor(address implementation_, address vault_) {
         if (implementation_ == address(0) || implementation_.code.length == 0) revert NoImplementation();
+        if (vault_ == address(0) || vault_.code.length == 0) revert NoVault();
         owner = BALLET;
         implementation = implementation_;
+        vault = vault_;
     }
 
-    /// @notice Bind the right to its functional ERC-6551 bound account derived
-    ///         from the deployed implementation. That account is the signing
-    ///         authority for the unminted right; an implementation with no code
-    ///         is refused.
+    /// @notice Ballet is the recorded signing controller for the unminted rights.
+    function controller() external pure returns (address) {
+        return BALLET;
+    }
+
+    /// @notice One-time recorder for the drawdown bridge's debt records.
+    function setRecorder(address recorder_) external onlyOwner {
+        if (recorder_ == address(0) || recorder != address(0)) revert InvalidState();
+        recorder = recorder_;
+        emit RecorderSet(recorder_);
+    }
+
+    /// @notice Bind a right to its functional ERC-6551 account derived from the
+    ///         deployed implementation. The implementation must have code and
+    ///         the account's token() must name chain 1, the EWB NFT and the id.
     function setAuthority(uint256 tokenId) external onlyOwner {
         if (tokenId != RIGHT_761 && tokenId != RIGHT_871) revert UnknownRight();
         _requireUnminted(tokenId);
@@ -124,77 +153,95 @@ contract EWBMintingRightsAuthority {
         } catch {
             revert AccountBindingMismatch(tokenId, account);
         }
-        rights[tokenId].account = account;
-        rights[tokenId].authoritySet = true;
+        boundAccount[tokenId] = account;
+        authoritySet[tokenId] = true;
         emit AuthoritySet(tokenId, account);
     }
 
-    /// @notice Lock both rights for 730 days or more against the deed, enforced
-    ///         through their bound accounts. Both rights must still be unminted.
-    function bindAndLock(bytes32 deedHash_, uint256 expiresAt) external onlyOwner {
-        if (deedHash_ == bytes32(0) || deedHash != bytes32(0)) revert InvalidState();
-        if (expiresAt < block.timestamp + TERM) revert TermTooShort();
+    /// @notice Verify and adopt an actual WhaleVault lock holding exactly #761
+    ///         and #871 (630 ETH face, active, 730 days or more). The vault's
+    ///         face and the live oracle floor are recorded separately.
+    function bindLock(uint256 whaleLockId_, bytes32 deedHash_) external onlyOwner {
+        if (locked || deedHash_ == bytes32(0)) revert InvalidState();
+        if (!authoritySet[RIGHT_761] || !authoritySet[RIGHT_871]) revert NotBound(RIGHT_761);
+        if (boundAccount[RIGHT_761].code.length == 0) revert AccountNotDeployed(RIGHT_761, boundAccount[RIGHT_761]);
+        if (boundAccount[RIGHT_871].code.length == 0) revert AccountNotDeployed(RIGHT_871, boundAccount[RIGHT_871]);
+        _requireUnminted(RIGHT_761);
+        _requireUnminted(RIGHT_871);
+        (uint256[] memory ids, uint256 face,,, uint256 lockExpiry, bool active,) = IAuthorityVault(vault).getLock(
+            whaleLockId_
+        );
+        if (!active || ids.length != 2 || face != DEED_VALUE_ETH) revert VaultLockMismatch();
+        bool has761 = ids[0] == RIGHT_761 || ids[1] == RIGHT_761;
+        bool has871 = ids[0] == RIGHT_871 || ids[1] == RIGHT_871;
+        if (!has761 || !has871) revert VaultLockMismatch();
+        if (lockExpiry < block.timestamp + TERM) revert TermTooShort();
         uint256 floorEth = IAuthorityOracle(ORACLE).getFloorPriceETH();
         if (floorEth == 0) revert OracleUnavailable();
+        whaleLockId = whaleLockId_;
         deedHash = deedHash_;
-        deedValueEth = PROPOSED_VALUE_ETH * 2;
-        oracleFloorEth = floorEth;
+        expiresAt = lockExpiry;
         lockedAt = block.timestamp;
-        _lock(RIGHT_761, expiresAt);
-        _lock(RIGHT_871, expiresAt);
-        emit RightsLocked(1, expiresAt, deedValueEth, oracleFloorEth);
+        deedValueEth = face;
+        oracleFloorEth = floorEth;
+        locked = true;
+        emit DeedLocked(whaleLockId_, deedHash_, lockExpiry, face);
     }
 
-    function _lock(uint256 tokenId, uint256 expiresAt) private {
-        Right storage right = rights[tokenId];
-        if (!right.authoritySet) revert NoAuthority(tokenId);
-        _requireUnminted(tokenId);
-        address account = IAuthorityRegistry(REGISTRY).account(implementation, ZERO_SALT, 1, NFT, tokenId);
-        if (account != right.account) revert AccountBindingMismatch(tokenId, account);
-        if (account.code.length == 0) revert AccountNotDeployed(tokenId, account);
-        right.locked = true;
-        right.expiresAt = expiresAt;
-        emit AccountBound(tokenId, account, deedHash);
-    }
-
-    /// @notice Record a WETH draw against a locked right. Debt is per right; the
-    ///         right may not be released or re-financed while debt stands.
-    function recordDraw(uint256 tokenId, uint256 amountWeth) external onlyOwner {
-        Right storage right = rights[tokenId];
-        if (!right.locked) revert NotLocked(tokenId);
+    /// @notice WETH drawn against the deed, capped at the 20 WETH facility.
+    function recordDraw(uint256 amountWeth) external {
+        if (msg.sender != owner && msg.sender != recorder) revert Unauthorized();
+        if (!locked) revert InvalidState();
         if (amountWeth == 0) revert ZeroAmount();
-        right.debtWeth += amountWeth;
-        emit DrawRecorded(tokenId, amountWeth, right.debtWeth);
+        if (drawnWeth + amountWeth > FACILITY_CAP_WETH) {
+            revert FacilityExceeded(drawnWeth + amountWeth, FACILITY_CAP_WETH);
+        }
+        drawnWeth += amountWeth;
+        debtWeth += amountWeth;
+        emit DrawRecorded(amountWeth, debtWeth);
     }
 
-    /// @notice Record repayment of a right's WETH debt.
-    function recordRepay(uint256 tokenId, uint256 amountWeth) external onlyOwner {
-        Right storage right = rights[tokenId];
-        if (!right.locked) revert NotLocked(tokenId);
+    /// @notice WETH repaid against the debt record.
+    function recordRepay(uint256 amountWeth) external {
+        if (msg.sender != owner && msg.sender != recorder) revert Unauthorized();
         if (amountWeth == 0) revert ZeroAmount();
-        if (amountWeth > right.debtWeth) revert RepayExceedsDebt(amountWeth, right.debtWeth);
-        right.debtWeth -= amountWeth;
-        emit RepayRecorded(tokenId, amountWeth, right.debtWeth);
+        if (amountWeth > debtWeth) revert RepayExceedsDebt(amountWeth, debtWeth);
+        debtWeth -= amountWeth;
+        emit RepayRecorded(amountWeth, debtWeth);
     }
 
-    /// @notice Release a right only after the term and with no debt outstanding.
-    function release(uint256 tokenId) external onlyOwner {
-        Right storage right = rights[tokenId];
-        if (!right.locked) revert NotLocked(tokenId);
-        if (right.debtWeth != 0) revert DebtOutstanding(tokenId, right.debtWeth);
-        if (block.timestamp < right.expiresAt) revert NotMatured(tokenId, right.expiresAt);
-        right.locked = false;
-        emit Released(tokenId);
+    /// @notice Release the deed record only after the term and with no debt.
+    function release() external onlyOwner {
+        if (!locked) revert InvalidState();
+        if (debtWeth != 0) revert DebtOutstanding(debtWeth);
+        if (block.timestamp < expiresAt) revert NotMatured(expiresAt);
+        locked = false;
+        emit Released(block.timestamp);
     }
 
-    /// @notice True when the signature is by the right's bound ERC-6551 account:
-    ///         checked through ERC-1271 on that account (ecrecover fallback only
-    ///         if the bound account has no code).
+    /// @notice True when the deed is locked, both rights are bound to deployed
+    ///         accounts, the lock outlasts minExpiry and the accounts still hold
+    ///         code (enforcement across the three contracts).
+    function enforced(uint256 minExpiry) external view returns (bool) {
+        if (!locked || expiresAt < minExpiry) return false;
+        if (!authoritySet[RIGHT_761] || !authoritySet[RIGHT_871]) return false;
+        address a761 = boundAccount[RIGHT_761];
+        address a871 = boundAccount[RIGHT_871];
+        return a761.code.length != 0 && a871.code.length != 0;
+    }
+
+    /// @notice Ballet controller or the bound account may sign for a right.
     function verifySigner(uint256 tokenId, bytes32 digest, bytes calldata signature) external view returns (bool) {
-        address account = rights[tokenId].account;
-        if (account == address(0)) return false;
-        if (account.code.length != 0) {
-            try IAuthority1271(account).isValidSignature(digest, signature) returns (bytes4 magic) {
+        if (tokenId != RIGHT_761 && tokenId != RIGHT_871) return false;
+        if (_valid(BALLET, digest, signature)) return true;
+        address account = boundAccount[tokenId];
+        if (account == address(0) || account == BALLET) return false;
+        return _valid(account, digest, signature);
+    }
+
+    function _valid(address signer, bytes32 digest, bytes calldata signature) private view returns (bool) {
+        if (signer.code.length != 0) {
+            try IAuthority1271(signer).isValidSignature(digest, signature) returns (bytes4 magic) {
                 return magic == ERC1271_MAGIC;
             } catch {
                 return false;
@@ -210,48 +257,29 @@ contract EWBMintingRightsAuthority {
             v := byte(0, calldataload(add(signature.offset, 64)))
         }
         if (uint256(s) > SECP256K1_HALF_ORDER || (v != 27 && v != 28)) return false;
-        return ecrecover(digest, v, r, s) == account;
+        return ecrecover(digest, v, r, s) == signer;
     }
 
-    /// @notice Stated and read valuations kept apart: the 315 ETH per-right deed
-    ///         value (630 ETH for both) and the oracle's floor at binding.
-    function deedStatus()
+    function lockState()
         external
         view
         returns (
-            bytes32 deed,
-            address bound761,
-            address bound871,
-            bool locked761,
-            bool locked871,
-            uint256 expiresAt,
+            uint256 whaleLockId_,
+            uint256 expiry,
             uint256 statedValueEth,
-            uint256 oracleFloor
+            uint256 oracleFloor,
+            uint256 debt,
+            uint256 drawn,
+            bytes32 deed
         )
     {
-        return (
-            deedHash,
-            rights[RIGHT_761].account,
-            rights[RIGHT_871].account,
-            rights[RIGHT_761].locked,
-            rights[RIGHT_871].locked,
-            rights[RIGHT_761].expiresAt,
-            deedValueEth,
-            oracleFloorEth
-        );
+        return (whaleLockId, expiresAt, deedValueEth, oracleFloorEth, debtWeth, drawnWeth, deedHash);
     }
 
-    /// @notice Lock and debt state of one right, enforced through its bound account.
-    function rightStatus(uint256 tokenId)
-        external
-        view
-        returns (address account, bool locked, uint256 expiresAt, uint256 debtWeth)
-    {
-        Right storage right = rights[tokenId];
-        return (right.account, right.locked, right.expiresAt, right.debtWeth);
+    function rightStatus(uint256 tokenId) external view returns (address account, bool bound) {
+        return (boundAccount[tokenId], authoritySet[tokenId]);
     }
 
-    /// @dev A right must be unminted: ownerOf(761) and ownerOf(871) revert.
     function _requireUnminted(uint256 tokenId) private view {
         (bool ok,) = NFT.staticcall(abi.encodeWithSignature("ownerOf(uint256)", tokenId));
         if (ok) revert RightMinted(tokenId);

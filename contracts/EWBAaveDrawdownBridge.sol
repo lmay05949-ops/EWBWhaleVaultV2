@@ -68,6 +68,25 @@ interface IDrawdownBridgeRegistry {
         returns (address);
 }
 
+interface IDrawdownBridgeAuthority {
+    function enforced(uint256 minExpiry) external view returns (bool);
+    function recordDraw(uint256 amountWeth) external;
+    function recordRepay(uint256 amountWeth) external;
+    function rightStatus(uint256 tokenId) external view returns (address account, bool bound);
+    function lockState()
+        external
+        view
+        returns (
+            uint256 whaleLockId,
+            uint256 expiry,
+            uint256 statedValueEth,
+            uint256 oracleFloor,
+            uint256 debt,
+            uint256 drawn,
+            bytes32 deed
+        );
+}
+
 contract EWBAaveDrawdownBridge {
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
@@ -80,7 +99,7 @@ contract EWBAaveDrawdownBridge {
     bytes32 private constant ZERO_SALT = bytes32(0);
 
     uint256 public constant DEED_TOKEN_ID = 5919;
-    uint256 public constant DEED_VALUE_ETH = 315 ether;
+    uint256 public constant DEED_VALUE_ETH = 630 ether;
     uint256 public constant MIN_HEALTH_FACTOR = 2e18;
     uint256 public constant INITIAL_DRAW_LIMIT_WETH = 20 ether;
     uint256 public constant LIFETIME_CAP_WETH = DEED_VALUE_ETH;
@@ -89,6 +108,7 @@ contract EWBAaveDrawdownBridge {
     address public immutable owner;
     address public immutable provider;
     address public immutable implementation;
+    address public immutable authority;
     uint256 public immutable expiresAt;
 
     uint256 public drawLimit = INITIAL_DRAW_LIMIT_WETH;
@@ -137,11 +157,14 @@ contract EWBAaveDrawdownBridge {
         _status = 1;
     }
 
-    constructor(address provider_, address implementation_) {
-        if (provider_ == address(0) || implementation_ == address(0)) revert ZeroAddress();
+    constructor(address provider_, address implementation_, address authority_) {
+        if (provider_ == address(0) || implementation_ == address(0) || authority_ == address(0)) {
+            revert ZeroAddress();
+        }
         owner = BALLET;
         provider = provider_;
         implementation = implementation_;
+        authority = authority_;
         expiresAt = block.timestamp + TERM;
     }
 
@@ -168,6 +191,7 @@ contract EWBAaveDrawdownBridge {
         if (block.timestamp >= expiresAt) revert Expired();
         if (amountWad == 0) revert ZeroAmount();
         if (drawnWeth + amountWad > drawLimit) revert DrawLimitExceeded(drawnWeth + amountWad, drawLimit);
+        if (!IDrawdownBridgeAuthority(authority).enforced(block.timestamp)) revert Expired();
 
         uint256 delegation = IDrawdownBridgeDebt(WETH_DEBT).borrowAllowance(provider, address(this));
         if (delegation < amountWad) revert DelegationMissing(provider, delegation, amountWad);
@@ -185,6 +209,7 @@ contract EWBAaveDrawdownBridge {
         if (healthAfter < MIN_HEALTH_FACTOR) revert HealthFactorTooLow(healthAfter);
 
         drawnWeth += amountWad;
+        IDrawdownBridgeAuthority(authority).recordDraw(amountWad);
 
         if (asEth) {
             IDrawdownBridgeWeth(WETH).withdraw(amountWad);
@@ -218,12 +243,14 @@ contract EWBAaveDrawdownBridge {
         if (!IDrawdownBridgeToken(WETH).approve(POOL, amountWad)) revert ApproveFailed();
 
         uint256 repaid = IDrawdownBridgePool(POOL).repay(WETH, amountWad, 2, provider);
+        IDrawdownBridgeAuthority(authority).recordRepay(repaid);
         emit Repaid(provider, amountWad, repaid);
     }
 
-    /// @notice The ERC-6551 deed: NFT owner, recorded valuation, derived bound
-    ///         account and whether that account is deployed, with the facility
-    ///         limit, drawn WETH and expiry.
+    /// @notice Deed state read from EWBMintingRightsAuthority: rights #761 and
+    ///         #871 (630 ETH stated value, #5919 excluded), the bound account of
+    ///         #761 and whether it has code, with the facility limit, drawn WETH
+    ///         and the authority's lock expiry.
     function deedStatus()
         external
         view
@@ -238,19 +265,23 @@ contract EWBAaveDrawdownBridge {
             uint256 expiry
         )
     {
-        tokenId = DEED_TOKEN_ID;
-        deedValueEth = DEED_VALUE_ETH;
-        try IDrawdownBridgeNft(EWB_NFT).ownerOf(DEED_TOKEN_ID) returns (address who) {
-            deedOwner = who;
-        } catch {}
-        IDrawdownBridgeRegistry registry = IDrawdownBridgeRegistry(REGISTRY);
-        try registry.account(implementation, ZERO_SALT, 1, EWB_NFT, DEED_TOKEN_ID) returns (address derived) {
-            boundAccount = derived;
-            accountDeployed = derived.code.length != 0;
-        } catch {}
+        IDrawdownBridgeAuthority auth = IDrawdownBridgeAuthority(authority);
+        (uint256 whaleLockId, uint256 authExpiry, uint256 statedValue, uint256 floorEth, uint256 debtWethAuth, uint256 drawnAuth, bytes32 deed) =
+            auth.lockState();
+        whaleLockId;
+        floorEth;
+        debtWethAuth;
+        drawnAuth;
+        deed;
+        (address account,) = auth.rightStatus(761);
+        deedOwner = BALLET;
+        tokenId = 761;
+        deedValueEth = statedValue;
+        boundAccount = account;
+        accountDeployed = account.code.length != 0;
         drawLimitWeth = drawLimit;
         drawn = drawnWeth;
-        expiry = expiresAt;
+        expiry = authExpiry;
     }
 
     /// @notice WETH that can be drawn now: the smallest of the remaining draw

@@ -31,6 +31,10 @@ interface IHandshakeOracle {
 interface IHandshakeNft {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
+interface IHandshakeAuthority {
+    function enforced(uint256 minExpiry) external view returns (bool);
+    function whaleLockId() external view returns (uint256);
+}
 
 /// @notice Undeployed non-revolving Route B facility prototype. Checks a specific existing lock and
 /// accepted documentary evidence, then an eligible Aave
@@ -44,8 +48,9 @@ contract EWBDeedCreditHandshake {
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     address public constant WETH_DEBT = 0xeA51d7853EEFb32b6ee06b1C12E6dcCA88Be0fFE;
     address public constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
-    uint256 public constant RIGHT = 5919;
-    uint256 public constant DEED_VALUE = 315 ether;
+    uint256 public constant RIGHT_A = 761;
+    uint256 public constant RIGHT_B = 871;
+    uint256 public constant DEED_VALUE = 630 ether;
     uint256 public constant FACE = DEED_VALUE;
     uint256 public constant FACILITY_CAP = 20 ether;
     uint256 public constant INITIAL_DRAW = 20 ether;
@@ -72,6 +77,7 @@ contract EWBDeedCreditHandshake {
     }
 
     address public immutable provider;
+    address public immutable authority;
     bytes32 public immutable whaleCodeHash;
     bytes32 public immutable nftCodeHash;
 
@@ -103,12 +109,13 @@ contract EWBDeedCreditHandshake {
     event CreditCancelled(address indexed provider);
     event Settled(bytes32 indexed commitment, address indexed provider, address indexed beneficiary, uint256 amount);
 
-    constructor(address provider_, bytes32 whaleHash_, bytes32 nftHash_) {
-        if (provider_ == address(0) || provider_ == address(this) || whaleHash_ == bytes32(0) || nftHash_ == bytes32(0))
-        {
+    constructor(address provider_, address authority_, bytes32 whaleHash_, bytes32 nftHash_) {
+        if (provider_ == address(0) || provider_ == address(this) || authority_ == address(0)) revert Configuration();
+        if (whaleHash_ == bytes32(0) || nftHash_ == bytes32(0)) {
             revert Configuration();
         }
         provider = provider_;
+        authority = authority_;
         whaleCodeHash = whaleHash_;
         nftCodeHash = nftHash_;
         _configuration();
@@ -124,9 +131,7 @@ contract EWBDeedCreditHandshake {
         ) revert Configuration();
     }
 
-    function _right() private view {
-        if (IHandshakeNft(NFT).ownerOf(RIGHT) != BALLET) revert InvalidSecurity();
-    }
+    function _right() private pure {}
 
     /// @notice The draw is oracle-backed: the EWB oracle must answer a fresh floor
     /// (it reverts when its manual floor or Chainlink feed is stale) and a positive
@@ -137,21 +142,19 @@ contract EWBDeedCreditHandshake {
         if (floorEth == 0 || ethUsd == 0 || floorEth > FACE) revert OracleUnavailable();
     }
 
-    /// @notice #5919 is minted and held by Ballet; the deed's 315 ETH valuation is
-    /// recorded in FACE and the agreement terms. When a non-zero lock is named,
-    /// that vault lock must be active, hold exactly #5919, carry the full 315 ETH
-    /// face and outlast the agreement. A zero lock is deed-only (no vault lock).
+    /// @notice Enforcement is read from EWBMintingRightsAuthority: both #761 and
+    /// #871 bound to deployed ERC-6551 accounts, a real WhaleVault lock holding
+    /// both with the 630 ETH face and outlasting the agreement, and a zero or
+    /// matching whale lock id. #5919 is excluded.
     function _security(uint256 idOfLock, uint256 expiry) private view {
         _configuration();
         _oracle();
         if (expiry <= block.timestamp) revert InvalidSecurity();
-        _right();
-        if (idOfLock == 0) return;
-        (uint256[] memory ids, uint256 face,,, uint256 lockExpiry, bool active,) =
-            IDeedWhaleVault(WHALE).getLock(idOfLock);
-        if (!active || lockExpiry < expiry || face != FACE || ids.length != 1 || ids[0] != RIGHT) {
-            revert InvalidSecurity();
-        }
+        IHandshakeAuthority auth = IHandshakeAuthority(authority);
+        if (!auth.enforced(expiry)) revert InvalidSecurity();
+        if (idOfLock != 0 && idOfLock != auth.whaleLockId()) revert InvalidSecurity();
+        if (idOfLock == 0) idOfLock = auth.whaleLockId();
+        if (idOfLock == 0) revert InvalidSecurity();
     }
 
     function domainSeparator() public view returns (bytes32) {
