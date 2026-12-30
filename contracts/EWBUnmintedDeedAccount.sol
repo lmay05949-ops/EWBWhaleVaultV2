@@ -145,64 +145,61 @@ contract EWBUnmintedDeedAccount is IERC6551Account {
         emit DeedRoleRevoked(deedSigner);
     }
 
+    struct AccountStatus {
+        address controller_;
+        uint256 mintingRight;
+        uint256 faceValuePerRight;
+        uint256 combinedDeedValue;
+        bytes32 deedHash_;
+        uint256 lockTerm;
+        bool lockActive;
+        bool dualApproved;
+        uint256 facilityCapWeth;
+        uint256 outstandingDebtWeth;
+        uint256 availableCreditWeth;
+        uint256 actualCollateralBase;
+        uint256 oracleFloorEth;
+        bool positionReadable;
+        bool financialHold;
+        bool certified;
+    }
+
     /// @notice Read-only account status: this right's deed and lock state from
     ///         the pinned authority, with the deed's stated face and the oracle
     ///         floor kept apart from Aave's actual collateral, debt and
     ///         available credit. No execution or withdrawal permission is added.
-    function status()
-        external
-        view
-        returns (
-            address controller_,
-            uint256 mintingRight,
-            uint256 faceValuePerRight,
-            uint256 combinedDeedValue,
-            bytes32 deedHash_,
-            uint256 lockTerm,
-            bool lockActive,
-            bool dualApproved,
-            uint256 facilityCapWeth,
-            uint256 outstandingDebtWeth,
-            uint256 availableCreditWeth,
-            uint256 actualCollateralBase,
-            uint256 oracleFloorEth,
-            bool positionReadable,
-            bool financialHold,
-            bool certified
-        )
-    {
+    function status() external view returns (AccountStatus memory s) {
+        s.financialHold = true;
         (uint256 chain, address collection, uint256 id) = token();
-        if (chain != 1 || collection != DEED_NFT) return (
-            address(0), 0, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, false, true, false
-        );
+        s.mintingRight = id;
+        if (chain != 1 || collection != DEED_NFT) return s;
         address authority = deedAuthority;
-        if (authority == address(0)) return (
-            address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, false, true, false
-        );
+        if (authority == address(0)) return s;
         try IBoundDeedStatus(authority).deedStatus(id) returns (IBoundDeedStatus.BoundDeedView memory d) {
-            controller_ = d.controller_;
-            mintingRight = d.mintingRight;
-            faceValuePerRight = d.faceValuePerRight;
-            combinedDeedValue = d.combinedDeedValue;
-            deedHash_ = d.deed;
-            lockTerm = d.lockTerm;
-            lockActive = d.lockActive;
-            dualApproved = d.dualApproved;
-            facilityCapWeth = d.facilityCap;
-            oracleFloorEth = d.oracleFloor;
-            financialHold = d.financialHold;
-            certified = d.certified;
+            s.controller_ = d.controller_;
+            s.mintingRight = d.mintingRight;
+            s.faceValuePerRight = d.faceValuePerRight;
+            s.combinedDeedValue = d.combinedDeedValue;
+            s.deedHash_ = d.deed;
+            s.lockTerm = d.lockTerm;
+            s.lockActive = d.lockActive;
+            s.dualApproved = d.dualApproved;
+            s.facilityCapWeth = d.facilityCap;
+            s.oracleFloorEth = d.oracleFloor;
+            s.financialHold = d.financialHold;
+            s.certified = d.certified;
         } catch {
-            return (address(0), id, 0, 0, bytes32(0), 0, false, false, 0, 0, 0, 0, 0, false, true, false);
+            return s;
         }
         try IBoundDeedStatus(authority).positionStatus() returns (IBoundDeedStatus.BoundPositionView memory p) {
-            actualCollateralBase = p.actualCollateralBase;
-            outstandingDebtWeth = p.outstandingDebtWeth;
-            availableCreditWeth = p.authorizedDrawdownWeth;
-            positionReadable = p.positionReadable;
-            financialHold = p.financialHold && financialHold;
-            certified = p.certified && certified;
+            s.actualCollateralBase = p.actualCollateralBase;
+            s.outstandingDebtWeth = p.outstandingDebtWeth;
+            s.availableCreditWeth = p.authorizedDrawdownWeth;
+            s.positionReadable = p.positionReadable;
+            s.financialHold = p.financialHold && s.financialHold;
+            s.certified = p.certified && s.certified;
         } catch {}
+        return s;
     }
 
     /// The envelope is deedId || r || s || v. Only the pinned authority can
