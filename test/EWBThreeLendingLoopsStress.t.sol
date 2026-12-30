@@ -264,4 +264,95 @@ contract EWBThreeLendingLoopsStressTest {
         bridge.beforeWithdraw(1);
         _checkLive();
     }
+
+    /// Hard stress: three locks run ten rounds each (thirty rounds, 120
+    /// repayments) with varied principals and four chunked repayments per
+    /// round. Every finance, repayment and reconcile is checked against the
+    /// aggregate invariants, and the borrowing lock stays blocked throughout.
+    function testStress_HardThirtyRoundsWithChunkedRepayments() public {
+        uint256 repaid;
+        for (uint256 cycle = 0; cycle < 10; cycle++) {
+            for (uint256 l = 1; l <= 3; l++) {
+                uint256 principal = (40_000 + ((cycle * 3 + l) * 7_777) % 140_000) * ONE_USDC;
+                require(principal <= MAX_PRINCIPAL, "principal above cap");
+                require(bridge.nextRoundAllowed(l), "hard loop next round");
+                uint256 loanId = bridge.finance(l, BORROWER, principal);
+                require(bridge.outstandingByLock(l) == principal, "hard loop debt");
+                require(!bridge.canUnlock(l), "hard loop unlock blocked");
+                uint256 chunk = principal / 4;
+                uint256 paid;
+                for (uint256 k = 0; k < 3; k++) {
+                    vm.prank(BORROWER);
+                    bridge.repay(loanId, chunk);
+                    paid += chunk;
+                    _checkLive();
+                }
+                vm.prank(BORROWER);
+                bridge.repay(loanId, principal - paid);
+                repaid += principal;
+                require(bridge.outstandingByLock(l) == 0, "hard loop debt not cleared");
+                bridge.reconcileRound(loanId);
+                require(bridge.roundState(loanId) == 2, "hard loop not reconciled");
+                _checkLive();
+            }
+        }
+        require(bridge.loanCount() == 30, "thirty loans");
+        require(bridge.roundCount() == 30, "thirty rounds");
+        require(bridge.totalRepaidUsdc() == repaid, "hard loop total repaid");
+        require(bridge.totalOutstandingUsdc() == 0, "hard loop outstanding");
+        require(usdc.balanceOf(FUNDING) == FACILITY, "hard loop facility");
+        for (uint256 l = 1; l <= 3; l++) {
+            require(bridge.roundsByLock(l) == 10, "ten rounds per lock");
+        }
+    }
+
+    /// Hard stress: three cycles of default, recovery and write-off across the
+    /// three locks. Written-off USDC accumulates as a real loss of facility,
+    /// recovered USDC returns to it, and each cycle must end with every lock
+    /// releasable and ready for another round.
+    function testStress_HardDefaultRecoveryCyclesAcrossLocks() public {
+        uint256 expectedRecovered;
+        uint256 expectedWrittenOff;
+        for (uint256 cycle = 0; cycle < 3; cycle++) {
+            uint256[3] memory loans;
+            uint256[3] memory principals;
+            for (uint256 l = 1; l <= 3; l++) {
+                principals[l - 1] = (50_000 + cycle * 10_000 + l * 5_000) * ONE_USDC;
+                loans[l - 1] = bridge.finance(l, BORROWER, principals[l - 1]);
+            }
+            vm.warp(block.timestamp + 365 days + 1);
+            _setLock(1, 761);
+            _setLock(2, 871);
+            _setLock(3, 636);
+            bridge.markDefault(loans[0]);
+            bridge.markDefault(loans[1]);
+            bridge.markDefault(loans[2]);
+
+            uint256 half = principals[0] / 2;
+            vm.prank(BORROWER);
+            bridge.repay(loans[0], half);
+            bridge.writeOff(loans[0]);
+            expectedRecovered += half;
+            expectedWrittenOff += principals[0] - half;
+
+            vm.prank(BORROWER);
+            bridge.repay(loans[1], principals[1]);
+            expectedRecovered += principals[1];
+
+            bridge.writeOff(loans[2]);
+            expectedWrittenOff += principals[2];
+
+            for (uint256 l = 1; l <= 3; l++) {
+                bridge.reconcileRound(loans[l - 1]);
+                require(bridge.roundState(loans[l - 1]) == 2, "hard default round not reconciled");
+                require(bridge.nextRoundAllowed(l), "hard default next round");
+                require(bridge.canUnlock(l), "hard default lock not released");
+            }
+            require(bridge.totalRecoveredUsdc() == expectedRecovered, "hard default recovered");
+            require(bridge.totalWrittenOffUsdc() == expectedWrittenOff, "hard default written off");
+            require(bridge.totalOutstandingUsdc() == 0, "hard default outstanding");
+            require(usdc.balanceOf(FUNDING) == FACILITY - expectedWrittenOff, "hard default facility");
+            _checkLive();
+        }
+    }
 }
