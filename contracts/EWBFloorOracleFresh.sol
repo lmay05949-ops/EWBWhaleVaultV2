@@ -43,24 +43,12 @@ interface IChainlinkAggregatorFresh {
     function getRoundData(uint80 roundId_)
         external
         view
-        returns (
-            uint80 roundId,
-            int256 answer,
-            uint256 startedAt,
-            uint256 updatedAt,
-            uint80 answeredInRound
-        );
+        returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound);
 
     function latestRoundData()
         external
         view
-        returns (
-            uint80 roundId,
-            int256 answer,
-            uint256 startedAt,
-            uint256 updatedAt,
-            uint80 answeredInRound
-        );
+        returns (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound);
 }
 
 interface IEWBTwapFloorSourceFresh {
@@ -215,13 +203,7 @@ contract EWBFloorOracleFresh {
     function readTierFloor(uint8 tier)
         external
         view
-        returns (
-            uint256 floorETH,
-            uint256 setAt,
-            uint256 readAt,
-            address source,
-            bool available
-        )
+        returns (uint256 floorETH, uint256 setAt, uint256 readAt, address source, bool available)
     {
         if (tier >= TIER_COUNT) revert InvalidTier(tier);
         TierFloor memory f = _tiers[tier];
@@ -240,9 +222,8 @@ contract EWBFloorOracleFresh {
     ///         in this round, not a stale earlier one), `updatedAt` not in the
     ///         future and no older than `chainlinkMaxAge`.
     function getETHUSDPrice() public view returns (uint256) {
-        (bool ok, bytes memory data) = ethUsdFeed.staticcall(
-            abi.encodeWithSelector(IChainlinkAggregatorFresh.latestRoundData.selector)
-        );
+        (bool ok, bytes memory data) =
+            ethUsdFeed.staticcall(abi.encodeWithSelector(IChainlinkAggregatorFresh.latestRoundData.selector));
         if (!ok || data.length < 160) revert Unavailable();
         uint80 roundId;
         int256 answer;

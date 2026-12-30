@@ -47,8 +47,7 @@ interface IERC6551RegistryAttach {
 /// @dev Run through `.github/workflows/attach-deed-to-minting-rights.yml`;
 ///      the workflow verifies every cross-link and runtime hash on chain.
 contract AttachDeedToMintingRights {
-    VmDeedAttach private constant vm =
-        VmDeedAttach(address(uint160(uint256(keccak256("hevm cheat code")))));
+    VmDeedAttach private constant vm = VmDeedAttach(address(uint160(uint256(keccak256("hevm cheat code")))));
 
     address public constant ADMIN = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address public constant CHAINLINK_ETH_USD = 0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419;
