@@ -34,7 +34,7 @@ contract EWBLienSettlementAdapterForkTest {
     address private constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     address private constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address private constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
-    address private constant WETH_DEBT = 0xea51d7853eefb32b6ee06b1c12e6dcca88be0ffe;
+    address private constant WETH_DEBT = 0xeA51d7853EEFb32b6ee06b1C12E6dcCA88Be0fFE;
     bytes32 private constant DEED = 0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af;
     Adapter private adapter;
 

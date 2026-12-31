@@ -48,7 +48,7 @@ contract EWBLienSettlementAdapter {
     address public constant WETH = 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2;
     address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
-    address public constant WETH_DEBT = 0xea51d7853eefb32b6ee06b1c12e6dcca88be0ffe;
+    address public constant WETH_DEBT = 0xeA51d7853EEFb32b6ee06b1C12E6dcCA88Be0fFE;
     address public constant SWAP_ROUTER = 0xE592427A0AEce92De3Edee1F18E0157C05861564;
     uint24 public constant SWAP_FEE = 500;
     uint256 public constant DEED_FACE_ETH = 630 ether;
