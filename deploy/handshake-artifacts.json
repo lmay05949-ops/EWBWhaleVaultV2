@@ -18,10 +18,10 @@
     },
     "EWBRouteOneFundingWrapper": {
       "source": "deed-credit-handshake/contracts/EWBRouteOneFundingWrapper.sol:EWBRouteOneFundingWrapper",
-      "creationBytes": 18903,
-      "creationSha256": "b19768ab329d5d928391ec29321f47e6ffc0d7b3c948b499d6d311005dd04f27",
+      "creationBytes": 18863,
+      "creationSha256": "3f45785b08de24f670d0ba22f13feeb87446298e475718e4e38ebeb9f6a2947d",
       "runtimeTemplateBytes": 17259,
-      "runtimeTemplateSha256": "d2db49af9aad568b57b2ee6520e21655bb5e8295b4bab1036ccdad0501963c16"
+      "runtimeTemplateSha256": "a2d698ef5a7036ed37f5dd9f619b0086d00d362aedcaddb5dffa2036433e2d7f"
     },
     "EWBHandshakeWeth": {
       "source": "contracts/EWBDeedCreditHandshake.sol:EWBDeedCreditHandshake",
