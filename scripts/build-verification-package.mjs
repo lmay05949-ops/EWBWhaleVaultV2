@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+// Build Etherscan Standard-Json verification inputs and the signing package
+// manifest for the contracts deployed by the unsigned payloads. Reads sources
+// and hashes; signs, deploys and broadcasts nothing.
+
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const contracts = [
+  {
+    name: 'EWBUnmintedDeedAccount',
+    sources: ['contracts/EWBUnmintedDeedAccount.sol', 'contracts/EWBTokenBoundAccount.sol'],
+    constructorArgs: [],
+    predictedAddressKey: 'implementation',
+  },
+  {
+    name: 'EWBUnmintedRightsVault',
+    sources: ['contracts/EWBUnmintedRightsVault.sol'],
+    constructorArgs: [{ type: 'address', value: '0x5a82a37899219f58cBd21D7F1873554eb5A21bEe', note: 'oracle' }],
+    predictedAddressKey: 'vault',
+  },
+  {
+    name: 'EWBMintingRightsAuthority',
+    sources: ['contracts/EWBMintingRightsAuthority.sol'],
+    constructorArgs: [
+      { type: 'address', valueFromKey: 'implementation' },
+      { type: 'address', valueFromKey: 'vault' },
+    ],
+    predictedAddressKey: 'authority',
+  },
+  {
+    name: 'EWBAaveDrawdownBridge',
+    sources: ['contracts/EWBAaveDrawdownBridge.sol'],
+    constructorArgs: [
+      { type: 'address', value: '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf', note: 'provider (Ballet default)' },
+      { type: 'address', valueFromKey: 'implementation' },
+      { type: 'address', valueFromKey: 'authority' },
+    ],
+    predictedAddressKey: 'bridge',
+  },
+];
+
+function main() {
+  const hashes = JSON.parse(readFileSync('deploy/deed-runtime-hashes.json', 'utf8'));
+  const manifest = JSON.parse(readFileSync('deploy/deed-only-deployment-manifest.json', 'utf8'));
+  const wethPayload = JSON.parse(readFileSync('deploy/weth-facility-unsigned-txs.json', 'utf8'));
+  const predicted = {
+    ...manifest.predictedAtNonce715,
+    bridge: wethPayload.predicted.bridge,
+  };
+  mkdirSync('deploy/verification', { recursive: true });
+  const entries = [];
+  for (const contract of contracts) {
+    const sources = {};
+    for (const source of contract.sources) {
+      sources[source] = { content: readFileSync(source, 'utf8') };
+    }
+    const standard = {
+      language: 'Solidity',
+      sources,
+      settings: {
+        optimizer: { enabled: true, runs: hashes.optimizerRuns },
+        evmVersion: hashes.evmVersion,
+        viaIR: hashes.viaIr,
+        metadata: { bytecodeHash: 'ipfs' },
+        outputSelection: {
+          '*': {
+            '*': [
+              'abi',
+              'evm.bytecode.object',
+              'evm.deployedBytecode.object',
+              'metadata',
+              'evm.methodIdentifiers',
+            ],
+          },
+        },
+      },
+    };
+    const standardFile = 'deploy/verification/' + contract.name + '.standard.json';
+    writeFileSync(standardFile, JSON.stringify(standard, null, 2) + '\n');
+
+    const constructorArgs = contract.constructorArgs.map((arg) => {
+      const value = arg.value || predicted[arg.valueFromKey];
+      if (!value) throw new Error('missing constructor value for ' + contract.name);
+      return { type: arg.type, value, note: arg.note || arg.valueFromKey };
+    });
+    let hashesRecord = hashes.contracts[contract.name] || null;
+    let creationBytes = hashesRecord ? hashesRecord.creationBytes : null;
+    let creationSha256 = hashesRecord ? hashesRecord.creationSha256 : null;
+    let runtimeBytes = hashesRecord ? hashesRecord.runtimeBytes : null;
+    let runtimeSha256 = hashesRecord ? hashesRecord.runtimeSha256 : null;
+    const creationFile = 'deploy/creation-bytecode/' + contract.name + '.hex';
+    if (!hashesRecord) {
+      const raw = readFileSync(creationFile, 'utf8').replace(/\s+/g, '');
+      const bytes = Buffer.from(raw.replace(/^0x/, ''), 'hex');
+      creationBytes = bytes.length;
+      creationSha256 = createHash('sha256').update(bytes).digest('hex');
+      runtimeBytes = wethPayload.predicted.bridgeRuntimeBytes;
+      runtimeSha256 = wethPayload.predicted.bridgeRuntimeSha256;
+    }
+    entries.push({
+      name: contract.name,
+      standardJsonInput: standardFile,
+      compiler: { solc: hashes.solc, optimizerRuns: hashes.optimizerRuns, evmVersion: hashes.evmVersion, viaIr: hashes.viaIr, bytecodeHash: 'ipfs' },
+      creationBytecodeFile: creationFile,
+      creationBytes,
+      creationSha256,
+      runtimeBytes,
+      runtimeSha256,
+      constructorArguments: constructorArgs,
+      predictedAddress: predicted[contract.predictedAddressKey] || null,
+      etherscanVerificationMethod: 'Solidity (Standard-Json-Input)',
+      etherscanUrl: 'https://etherscan.io/verifyContract',
+    });
+  }
+  const packageManifest = {
+    schema: 'ewb-etherscan-verification-package/v1',
+    status: 'HOLD_ACTIVE',
+    chainId: 1,
+    settlementBeneficiary: '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf',
+    signingMode: 'ETHERSCAN_ONLY — owner signs each transaction in the Etherscan UI with their own wallet; no private key or seed phrase is stored or requested; nothing is signed or broadcast by the agent',
+    payloads: {
+      deedOnly: 'deploy/deed-only-unsigned-txs.json',
+      wethFacility: 'deploy/weth-facility-unsigned-txs.json',
+      usdc100k: 'deploy/usdc-100k-unsigned-txs.json',
+    },
+    guide: 'docs/EWB-Etherscan-Sign-Only-Package.md',
+    contracts: entries,
+  };
+  writeFileSync('deploy/verification/etherscan-package.json', JSON.stringify(packageManifest, null, 2) + '\n');
+  console.log('wrote deploy/verification package for ' + entries.length + ' contracts');
+}
+
+main();
