@@ -1,0 +1,3 @@
+bc5cf7e5d0ef6f947f2eda5d63db3d3920e5d9235bf99d20407526ad8a6ffef6  wrapper-creation.hex
+651387b23f26f5614589e3aed917153662c12d7120c995cf4a965192f1ee33c0  wrapper-runtime-template.hex
+4b6d31d77365522e12ad1ece342a1097092e14ad3158d4db99ecfa424703662d  standard-json-input.json
