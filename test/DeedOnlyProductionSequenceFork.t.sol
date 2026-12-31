@@ -39,7 +39,7 @@ contract DeedOnlyProductionSequenceForkTest {
     address private constant OWNER = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address private constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address private constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
-    address private constant ORACLE = 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe;
+    address private constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
     bytes32 private constant DEED = 0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af;
     string private constant PURPOSE =
         "EWB minting-rights deed: unminted rights 761 and 871, 315 ETH each, 630 ETH combined, 730 days";
