@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // Single-contract deploy plan payload: EWBLienSettlementAdapter only.
-// Builds the CREATE (Ballet nonce 715) with provider = Ballet by default, the
+// Builds the CREATE (Ballet nonce 716: 715 was the 0.005 ETH transfer at
+// 15:30 UTC on 2026-12-31) with provider = Ballet by default, the
 // owner bindDeed call, the Ballet Aave setup (50 WETH collateral, WETH
 // delegation to the adapter), one drawUSDC call and the repay/release steps.
 // Signs, deploys and broadcasts nothing.
 //
-// Optional env: PROVIDER (default Ballet), EXPIRY, DEADLINE.
+// Optional env: PROVIDER (default Ballet), EXPIRY, DEADLINE, NONCE.
 
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const WETH_DEBT = '0xeA51d7853EEFb32b6ee06b1C12E6dcCA88Be0fFE';
 const POOL = '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2';
 const DEED_ID = '0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af';
-const NONCE = 715;
+const NONCE = Number(process.env.NONCE || 716);
 const EXPIRY = BigInt(process.env.EXPIRY || 1867017600);
 const DEADLINE = BigInt(process.env.DEADLINE || 1814400000);
 const provider = (process.env.PROVIDER || BALLET).toLowerCase();
@@ -177,6 +178,7 @@ function main() {
       2
     ) + '\n'
   );
+  writeFileSync('deploy/adapter-initcode.hex', '0x' + hex + addrWord(provider) + '\n');
   console.log('single adapter predicted at nonce ' + NONCE + ': ' + adapter);
 }
 
