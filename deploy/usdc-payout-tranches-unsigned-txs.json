@@ -40,7 +40,10 @@
       }
     ],
     "collateralSource": "No funded WETH confirmed: Alchemy check on 2026-12-31 returned Ballet WETH balance 0; supply(800 WETH) cannot succeed until collateral is funded. Deed face value does not mint WETH.",
-    "minCollateralWethAtHf2": "737.374202"
+    "minCollateralWethAtHf2": "737.374202",
+    "collateralAmountBaseUnits": "800000000000000000000",
+    "totalBaseUnits": "510000000000",
+    "referencePriceNote": "Reference price only; live oracle, Aave collateral parameters and available liquidity must be checked immediately before signing."
   },
   "baseTransactions": [
     {
@@ -75,9 +78,10 @@
       "amountUsdc": "10000",
       "amountUsdcDisplay": "10000.000000",
       "value": "0",
-      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000000000271000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000002540be40000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
       "requiresAuthorization": true,
-      "note": "USDC lands in Ballet; check live health factor >= 2.0 after this borrow before sending the next tranche"
+      "note": "USDC lands in Ballet; check live health factor >= 2.0 after this borrow before sending the next tranche",
+      "amountBaseUnits": "10000000000"
     },
     {
       "step": 5,
@@ -87,9 +91,10 @@
       "amountUsdc": "100000",
       "amountUsdcDisplay": "100000.000000",
       "value": "0",
-      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000000186a000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000174876e80000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
       "requiresAuthorization": true,
-      "note": "USDC lands in Ballet; check live health factor >= 2.0 after this borrow before sending the next tranche"
+      "note": "USDC lands in Ballet; check live health factor >= 2.0 after this borrow before sending the next tranche",
+      "amountBaseUnits": "100000000000"
     },
     {
       "step": 6,
@@ -99,9 +104,10 @@
       "amountUsdc": "400000",
       "amountUsdcDisplay": "400000.000000",
       "value": "0",
-      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb480000000000000000000000000000000000000000000000000000000000061a8000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb480000000000000000000000000000000000000000000000000000005d21dba00000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
       "requiresAuthorization": true,
-      "note": "USDC lands in Ballet; check live health factor >= 2.0 after this borrow before sending the next tranche"
+      "note": "USDC lands in Ballet; check live health factor >= 2.0 after this borrow before sending the next tranche",
+      "amountBaseUnits": "400000000000"
     }
   ],
   "preSignGates": [
@@ -111,7 +117,9 @@
     "decode each Etherscan prompt: target Pool, asset USDC, amount, mode 2, referral 0, onBehalfOf Ballet",
     "DO NOT sign WETH supply until Ballet owns at least 800 WETH, has sufficient gas, and allowance is confirmed; deed face value is not WETH.",
     "Require a fresh independent Aave mainnet account-data check, reserve state and oracle valuation; reference $1,646.77 is not a live quote.",
-    "Etherscan ETHERSCAN_API_KEY only verifies deployed custom-contract source and cannot send, sign or trigger wallet prompts; these Aave Pool calls require no Etherscan source verification."
+    "Etherscan ETHERSCAN_API_KEY only verifies deployed custom-contract source and cannot send, sign or trigger wallet prompts; these Aave Pool calls require no Etherscan source verification.",
+    "Calldata audit: WETH approve and supply amounts are 800*10^18; USDC borrow amounts are 10000/100000/400000*10^6. Before this correction, both were under-encoded by 10^6 or 10^18.",
+    "Each transaction requires independent on-chain simulation as Ballet prior to wallet sign; Etherscan cannot issue WETH or automatically authorize financial transactions."
   ],
   "abiChecks": {
     "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
