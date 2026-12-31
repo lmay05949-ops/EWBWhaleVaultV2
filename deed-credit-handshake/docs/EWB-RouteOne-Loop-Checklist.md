@@ -12,12 +12,11 @@ WETH balances, allowance, delegation).
 ## The loop (tick each step, record the tx hash)
 
 - [ ] **0. Provider address fixed and funded.** Name the public address that
-  will hold the 20 WETH. It must not be Ballet `0xc82A…46cf`, zero, or the
-  wrapper. It needs ≥ 20 WETH and ETH for gas, and it controls
-  `approve` + `authorizeFunding`. *On-chain at block 26,723,527 WETH is 0 at
-  Ballet, MintingRightsVault 0x2E4C…, DeltaNeutralVault 0x173e…, CreditBridge
-  0xb414…, RevenueRouter 0xC810…, WhaleV1, clone V2, clone bridge and the
-  oracle — no known EWB address holds WETH; the provider must be named.*
+  will hold the 20 WETH. The wrapper revision of this commit allows Ballet
+  `0xc82A…46cf` as provider (the earlier constructor rejected it); it must not
+  be zero or the wrapper. It needs ≥ 20 WETH and ETH for gas, and it controls
+  `approve` + `authorizeFunding`. *At block 26,723,573 WETH is 0 at Ballet and
+  at every known EWB contract/pool — the 20 WETH must be funded before step 6.*
 - [ ] **1. Oracle floor.** Ballet calls `EWBGorillaOracle 0x5a82…1bEe`
   `setManualFloor(315e18)`; keep `ewbPool` unset. Fresh only 604,800 s — if the
   loop takes longer than 7 days, repeat this before step 4 and before step 8.

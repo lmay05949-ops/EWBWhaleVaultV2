@@ -103,7 +103,7 @@ contract EWBRouteOneFundingWrapper {
     event Settled(bytes32 indexed commitment, address indexed provider, address indexed beneficiary, uint256 amount);
 
     constructor(address whale_, address wethProvider_, bytes32 whaleHash_, bytes32 nftHash_) {
-        if (whale_ == address(0) || wethProvider_ == address(0) || wethProvider_ == BALLET || wethProvider_ == address(this)) revert Configuration();
+        if (whale_ == address(0) || wethProvider_ == address(0) || wethProvider_ == address(this)) revert Configuration();
         WHALE = whale_;
         wethProvider = wethProvider_;
         address provider_ = BALLET;
