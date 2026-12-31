@@ -26,9 +26,9 @@
     "EWBHandshakeWeth": {
       "source": "contracts/EWBDeedCreditHandshake.sol:EWBDeedCreditHandshake",
       "creationBytes": 14169,
-      "creationSha256": "f34c4a50e16476cb14b26275676077e78aef889b8eb79fbec747418ee1023ee9",
+      "creationSha256": "9f699a39bd611743e4a0b5d5313c1749f6f00c8c6b696bafad52c6457ff74f2b",
       "runtimeTemplateBytes": 12470,
-      "runtimeTemplateSha256": "4948d0366cff00541a3787be97a53b0bbcaba96286adceb79663c386496ed973"
+      "runtimeTemplateSha256": "1722369e46d9f09df0dcb2f767974116a381825e3b2796e93b46b82c20c61df0"
     }
   }
 }
