@@ -4,24 +4,28 @@
 // and hashes; signs, deploys and broadcasts nothing.
 
 import { createHash } from 'node:crypto';
+import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const contracts = [
   {
     name: 'EWBUnmintedDeedAccount',
+    sourcePath: 'contracts/EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount',
     sources: ['contracts/EWBUnmintedDeedAccount.sol', 'contracts/EWBTokenBoundAccount.sol'],
     constructorArgs: [],
     predictedAddressKey: 'implementation',
   },
   {
     name: 'EWBUnmintedRightsVault',
+    sourcePath: 'contracts/EWBUnmintedRightsVault.sol:EWBUnmintedRightsVault',
     sources: ['contracts/EWBUnmintedRightsVault.sol'],
     constructorArgs: [{ type: 'address', value: '0x5a82a37899219f58cBd21D7F1873554eb5A21bEe', note: 'oracle' }],
     predictedAddressKey: 'vault',
   },
   {
     name: 'EWBMintingRightsAuthority',
+    sourcePath: 'contracts/EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority',
     sources: ['contracts/EWBMintingRightsAuthority.sol'],
     constructorArgs: [
       { type: 'address', valueFromKey: 'implementation' },
@@ -31,6 +35,7 @@ const contracts = [
   },
   {
     name: 'EWBAaveDrawdownBridge',
+    sourcePath: 'contracts/EWBAaveDrawdownBridge.sol:EWBAaveDrawdownBridge',
     sources: ['contracts/EWBAaveDrawdownBridge.sol'],
     constructorArgs: [
       { type: 'address', value: '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf', note: 'provider (Ballet default)' },
@@ -79,6 +84,9 @@ function main() {
     };
     const standardFile = 'deploy/verification/' + contract.name + '.standard.json';
     writeFileSync(standardFile, JSON.stringify(standard, null, 2) + '\n');
+    const abiFile = 'deploy/verification/' + contract.name + '.abi.json';
+    const abi = execSync('forge inspect ' + contract.sourcePath + ' abi', { encoding: 'utf8' }).trim();
+    writeFileSync(abiFile, abi + '\n');
 
     const constructorArgs = contract.constructorArgs.map((arg) => {
       const value = arg.value || predicted[arg.valueFromKey];
@@ -102,6 +110,7 @@ function main() {
     entries.push({
       name: contract.name,
       standardJsonInput: standardFile,
+      abiFile,
       compiler: { solc: hashes.solc, optimizerRuns: hashes.optimizerRuns, evmVersion: hashes.evmVersion, viaIr: hashes.viaIr, bytecodeHash: 'ipfs' },
       creationBytecodeFile: creationFile,
       creationBytes,

@@ -57,6 +57,21 @@ interface IDrawdownBridgeOracle {
     function getAssetPrice(address asset) external view returns (uint256);
 }
 
+interface ISwapRouterV3 {
+    struct ExactInputSingleParams {
+        address tokenIn;
+        address tokenOut;
+        uint24 fee;
+        address recipient;
+        uint256 deadline;
+        uint256 amountIn;
+        uint256 amountOutMinimum;
+        uint160 sqrtPriceLimitX96;
+    }
+
+    function exactInputSingle(ExactInputSingleParams calldata params) external payable returns (uint256 amountOut);
+}
+
 interface IDrawdownBridgeNft {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
@@ -98,6 +113,11 @@ contract EWBAaveDrawdownBridge {
     address public constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address public constant EWB_NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant REGISTRY = 0x000000006551c19487814612e58FE06813775758;
+    address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
+    // Restricted swap routing: one fixed Uniswap V3 SwapRouter and one fixed
+    // WETH/USDC pool fee. No caller-supplied router, token, fee or route.
+    address public constant SWAP_ROUTER = 0xE592427A0AEce92De3Edee1F18E0157C05861564;
+    uint24 public constant SWAP_FEE = 500;
     bytes32 private constant ZERO_SALT = bytes32(0);
 
     uint256 public constant RIGHT_A = 761;
@@ -127,6 +147,9 @@ contract EWBAaveDrawdownBridge {
         uint256 healthFactorAfter
     );
     event EthSettled(address indexed to, uint256 amountEth);
+    event UsdcSettled(
+        address indexed to, uint256 amountWethIn, uint256 usdcOut, uint256 minUsdcOut, uint256 deadline
+    );
     event Repaid(address indexed provider, uint256 amountWeth, uint256 wethRepaid);
     event DrawLimitSet(uint256 previousLimit, uint256 newLimit);
 
@@ -148,6 +171,11 @@ contract EWBAaveDrawdownBridge {
     error TransferFailed();
     error EthTransferFailed();
     error Reentrant();
+    error DeadlineExpired();
+    error SwapApproveFailed();
+    error SwapFailed();
+    error SwapOutputTooLow(uint256 received, uint256 minimum);
+    error UsdcTransferFailed();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -192,20 +220,31 @@ contract EWBAaveDrawdownBridge {
         _draw(amountWad, true);
     }
 
-    function _draw(uint256 amountWad, bool asEth) private {
+    /// @notice Borrow WETH against the provider's Aave collateral through its
+    ///         WETH delegation, swap it to USDC on the fixed Uniswap V3
+    ///         WETH/USDC pool and settle the USDC to Ballet atomically. Any
+    ///         borrow, swap or transfer failure reverts the whole transaction,
+    ///         including the Aave debt and the authority draw record.
+    function drawUSDC(uint256 amountWad, uint256 minUsdcOut, uint256 deadline) external onlyOwner nonReentrant {
+        _drawUsdc(amountWad, minUsdcOut, deadline);
+    }
+
+    function _validateDraw(uint256 amountWad) private view returns (uint256 healthBefore) {
         if (block.timestamp >= expiresAt) revert Expired();
         if (amountWad == 0) revert ZeroAmount();
         if (drawnWeth + amountWad > drawLimit) revert DrawLimitExceeded(drawnWeth + amountWad, drawLimit);
         if (IDrawdownBridgeAuthority(authority).recorder() != address(this)) revert WrongRoute();
         if (!IDrawdownBridgeAuthority(authority).enforced(block.timestamp)) revert Expired();
-
         uint256 delegation = IDrawdownBridgeDebt(WETH_DEBT).borrowAllowance(provider, address(this));
         if (delegation < amountWad) revert DelegationMissing(provider, delegation, amountWad);
-
-        (uint256 collateralBase,,,,, uint256 healthBefore) = IDrawdownBridgePool(POOL).getUserAccountData(provider);
+        (uint256 collateralBase,,,,, uint256 healthBefore_) = IDrawdownBridgePool(POOL).getUserAccountData(provider);
         if (collateralBase == 0) revert NoCollateral();
-        if (healthBefore < MIN_HEALTH_FACTOR) revert HealthFactorTooLow(healthBefore);
+        if (healthBefore_ < MIN_HEALTH_FACTOR) revert HealthFactorTooLow(healthBefore_);
+        return healthBefore_;
+    }
 
+    function _draw(uint256 amountWad, bool asEth) private {
+        uint256 healthBefore = _validateDraw(amountWad);
         uint256 beforeDebt = IDrawdownBridgeDebt(WETH_DEBT).balanceOf(provider);
         uint256 wethBefore = IDrawdownBridgeToken(WETH).balanceOf(address(this));
         IDrawdownBridgePool(POOL).borrow(WETH, amountWad, 2, 0, provider);
@@ -234,6 +273,48 @@ contract EWBAaveDrawdownBridge {
         }
 
         emit WethDrawn(provider, amountWad, drawnWeth, healthBefore, healthAfter);
+    }
+
+    function _drawUsdc(uint256 amountWad, uint256 minUsdcOut, uint256 deadline) private {
+        if (block.timestamp > deadline) revert DeadlineExpired();
+        _validateDraw(amountWad);
+        uint256 beforeDebt = IDrawdownBridgeDebt(WETH_DEBT).balanceOf(provider);
+        uint256 wethBefore = IDrawdownBridgeToken(WETH).balanceOf(address(this));
+        IDrawdownBridgePool(POOL).borrow(WETH, amountWad, 2, 0, provider);
+        uint256 received = IDrawdownBridgeToken(WETH).balanceOf(address(this)) - wethBefore;
+        if (received != amountWad) revert BorrowDeltaMismatch(received, amountWad);
+
+        (,,,,, uint256 healthAfter) = IDrawdownBridgePool(POOL).getUserAccountData(provider);
+        if (healthAfter < MIN_HEALTH_FACTOR) revert HealthFactorTooLow(healthAfter);
+
+        drawnWeth += amountWad;
+        IDrawdownBridgeAuthority(authority).recordDraw(amountWad, beforeDebt);
+
+        // Restricted routing: fixed router, fixed WETH/USDC pool fee, recipient
+        // is this contract, exact input amount and caller-supplied minimum out.
+        if (!IDrawdownBridgeToken(WETH).approve(SWAP_ROUTER, amountWad)) revert SwapApproveFailed();
+        uint256 usdcBefore = IDrawdownBridgeToken(USDC).balanceOf(address(this));
+        uint256 swapped = ISwapRouterV3(SWAP_ROUTER).exactInputSingle(
+            ISwapRouterV3.ExactInputSingleParams({
+                tokenIn: WETH,
+                tokenOut: USDC,
+                fee: SWAP_FEE,
+                recipient: address(this),
+                deadline: deadline,
+                amountIn: amountWad,
+                amountOutMinimum: minUsdcOut,
+                sqrtPriceLimitX96: 0
+            })
+        );
+        uint256 usdcReceived = IDrawdownBridgeToken(USDC).balanceOf(address(this)) - usdcBefore;
+        if (usdcReceived < minUsdcOut || swapped < minUsdcOut) revert SwapOutputTooLow(usdcReceived, minUsdcOut);
+
+        uint256 balletBefore = IDrawdownBridgeToken(USDC).balanceOf(BALLET);
+        if (!IDrawdownBridgeToken(USDC).transfer(BALLET, usdcReceived)) revert UsdcTransferFailed();
+        if (IDrawdownBridgeToken(USDC).balanceOf(BALLET) - balletBefore != usdcReceived) {
+            revert SettlementDeltaMismatch(usdcReceived, usdcReceived);
+        }
+        emit UsdcSettled(BALLET, amountWad, usdcReceived, minUsdcOut, deadline);
     }
 
     /// @notice Repay the provider's WETH variable debt from this contract's
