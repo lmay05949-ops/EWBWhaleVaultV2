@@ -1,9 +1,28 @@
 # Route One drawdown loop — the process, pinned so it is not forgotten
 
 Status: **HOLD — nothing signed, deployed or broadcast.** Last chain check:
-block 26,723,527, Ballet nonce 702 (no pending), zero code at every predicted
-vault address, oracle floor still 4.29 ETH (stale), WETH balance 0 at Ballet
-and at every known EWB contract.
+block 26,751,608, Ballet nonce 716 (untouched), WETH balance 0 at Ballet, ETH
+0.014300 at Ballet, `borrowAllowance(Ballet, 0x2E4C…2738D)` still
+10,000,000,000 and `borrowAllowance(Ballet, Ballet)` 10,000,000,000, zero code at
+`0x7087…8eD3` (what a creation at nonce 716 would have been) and at every
+predicted address. Oracle
+floor still stale until step 1 runs.
+
+Wrapper artifact SHA-256 (job log of run 53004196038, commit `15c9f19`; the
+contract sources are identical to `8bbca93`, only the workflow gained a `cat`
+line):
+
+```
+bc5cf7e5d0ef6f947f2eda5d63db3d3920e5d9235bf99d20407526ad8a6ffef6  wrapper-creation.hex
+651387b23f26f5614589e3aed917153662c12d7120c995cf4a965192f1ee33c0  wrapper-runtime-template.hex
+4b6d31d77365522e12ad1ece342a1097092e14ad3158d4db99ecfa424703662d  standard-json-input.json
+```
+
+Predicted create addresses if the ten transactions go exactly in the order
+below with no other Ballet transaction in between: vault `V` at nonce 718 =
+`0x12ef80959BcA4E9144f4cb8d526ccf3FdcbB21bB`, wrapper `W` at nonce 721 =
+`0xECfD39F61aE238d586E59f19471244877A6fdcbc`. Confirm both from the receipts;
+any extra transaction shifts every later one.
 
 Follow this loop in order every time. Each step is one transaction; do not skip
 ahead, and re-read the chain before the next step (nonce, code, floor freshness,
@@ -15,8 +34,14 @@ WETH balances, allowance, delegation).
   will hold the 20 WETH. The wrapper revision of this commit allows Ballet
   `0xc82A…46cf` as provider (the earlier constructor rejected it); it must not
   be zero or the wrapper. It needs ≥ 20 WETH and ETH for gas, and it controls
-  `approve` + `authorizeFunding`. *At block 26,723,573 WETH is 0 at Ballet and
-  at every known EWB contract/pool — the 20 WETH must be funded before step 6.*
+  `approve` + `authorizeFunding`. *At block 26,751,608 WETH is 0 at Ballet (ETH
+  0.014300) — the 20 WETH and gas headroom must be funded before step 6.*
+- [ ] **0b. Section 6c allowance — Ballet, first transaction (nonce 716).**
+  Ballet calls `approveDelegation(0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D,
+  855162000)` on the USDC variable debt token `0x72E9…D004`; the allowance reads
+  10,000,000,000 at block 26,751,608 and the wrapper reverts
+  `Section6cCapExceeded` while it is above 855,162,000. Do this before step 8;
+  putting it first keeps the nonce predictions below exact.
 - [ ] **1. Oracle floor.** Ballet calls `EWBGorillaOracle 0x5a82…1bEe`
   `setManualFloor(315e18)`; keep `ewbPool` unset. Fresh only 604,800 s — if the
   loop takes longer than 7 days, repeat this before step 4 and before step 8.
@@ -25,8 +50,8 @@ WETH balances, allowance, delegation).
   `creation.hex` (artifact `fresh-whale-vault-build`) + constructor word
   `0x0000000000000000000000005a82a37899219f58cbd21d7f1873554eb5a21bee`.
   Record the receipt `contractAddress` as `V` and read `extcodehash(V)`.
-  *(Predicted 0x3372…7EC3 only if this is nonce 702; `setManualFloor` at 702
-  moves it to 0x633d…d88F at 703.)*
+  *(Predicted `0x12ef…21bB` only if this is nonce 718 — step 0b at 716 and
+  `setManualFloor` at 717 move it there; otherwise trust the receipt.)*
 - [ ] **3. Tier the rights.** Ballet calls `V.setTokenTiers([761,871],[0,0])`
   (Epic tier 0; the verified vault starts with `tiersLocked` false).
 - [ ] **4. Lock the rights.** Ballet calls
@@ -38,6 +63,7 @@ WETH balances, allowance, delegation).
 - [ ] **5. Deploy the Route One wrapper.** Creation bytecode from the
   `route-one-unsigned-build` artifact, constructor
   `(V, wethProvider, extcodehash(V), nftHash_ = 0xacb480097f75fa7290e6eef4227fa551055523d36b968ae5a62a5b844e02fae0)`.
+  Creation sha256 `bc5cf7e5…fef6` (above). Predicted `0xECfD…dcbc` at nonce 721.
   Record `W`.
 - [ ] **6. Provider consent and WETH.**
   `WETH 0xC02a…6Cc2 approve(W, 20e18)` then
@@ -59,6 +85,21 @@ WETH balances, allowance, delegation).
   0x8787…A4E2 and calls `repay(USDC, owed, 2, 0xc82A…46cf)` with `owed` = live
   variable debt balance (principal + interest). No release function exists in
   the wrapper; transfer of aWETH or early unlock is Ballet's own decision.
+
+## After mining — read-backs
+
+1. `extcodehash(V)` is the `whaleHash_` passed to the wrapper constructor.
+   `extcodehash(W)` is `keccak256` of the wrapper's deployed runtime bytes.
+   The sha256 in `wrapper-hashes.txt` is over the hex **text** file, so compare
+   it by hashing the same file, and compare the chain value with
+   `keccak256("0x…runtime-template…")` (`ethers.keccak256(runtimeHex)`), never
+   the sha256 against the extcodehash.
+2. Ballet: USDC +10,000; aWETH ≈ 20; `balanceOf(Ballet)` on `0x72E9…D004` =
+   10,000 USDC; wrapper `cumulativeDrawn` 10,000, `remainingFacility` 0,
+   `drawn` true, HF ≈ 2.70. `borrowAllowance(Ballet, W)` is consumed to 0.
+3. Verify both contracts: Etherscan Solidity Standard-Json-Input (0.8.19,
+   optimizer 200, viaIR true, paris, ipfs metadata, GPL-3.0) with the
+   constructor arguments, or `forge verify-contract --verifier sourcify`.
 
 ## Facts that must never be forgotten
 

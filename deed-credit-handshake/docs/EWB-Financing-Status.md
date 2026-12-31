@@ -6,6 +6,34 @@ records the state read directly from Ethereum Mainnet at block 26,721,659
 Whale V1 (Sourcify 51382923) and the wrapper source. It is not a valuation,
 not legal advice and not an approval to sign.
 
+## Update — Route One package (supersedes the blockers below)
+
+The live process is `EWB-RouteOne-Loop-Checklist.md` and the calldata is
+`EWB-RouteOne-Full-Draw-Transactions.md`. Where this page conflicts with them,
+they are current:
+
+- **Provider and collateral.** Ballet `0xc82A…46cf` supplies the WETH itself
+  and is accepted as `wethProvider_`. Collateral is fixed at **20 WETH**
+  (HF ≈ 2.697 at block 26,723,411 prices), not the ~14.97 bare minimum.
+- **Security.** Whale V1 `0x7048…07529` is not used (`tiersLocked`). Ballet
+  deploys a fresh copy of its verified source, then `setTokenTiers([761,871],[0,0])`,
+  then `lockMintingRights([761,871], purpose, expiry)` → lock ID 1, face 630 ETH.
+  No clone; the V2 clone `0x7B9f…9A08` was rejected.
+- **Contract.** The Route One wrapper is `EWBRouteOneFundingWrapper`
+  (`deed-credit-handshake/contracts/`, artifact `route-one-unsigned-build`). The
+  older `EWBDeedCreditHandshake` sources and the compiled package under
+  `verification/` are that earlier contract, not the wrapper.
+- **Oracle.** `EWBGorillaOracle.setManualFloor(315e18)` first; keep `ewbPool`
+  unset. The 50 ETH `MAX_MANUAL_FLOOR_NO_TWAP` cap applies only inside the
+  `ewbPool != 0` branch, so it does not bind here.
+- **Section 6c.** The wrapper enforces
+  `borrowAllowance(Ballet, 0x2E4C…2738D) <= 855162000`. Ballet's allowance read
+  10,000,000,000 at block 26,751,608 and must be reduced before the draw.
+- **Build hashes.** Recorded in `route-one-deed-rights.json` under `build`
+  (creation sha256 `bc5cf7e5…fef6`).
+- **State.** Nothing signed, deployed or broadcast: Ballet nonce 716 at block
+  26,751,608, WETH 0, ETH 0.014300.
+
 ## 1. The three layer tokens cannot fund the drawdown
 
 Read at block 26,721,659; each is a fixed-supply ERC-20 (10,000 tokens, 18

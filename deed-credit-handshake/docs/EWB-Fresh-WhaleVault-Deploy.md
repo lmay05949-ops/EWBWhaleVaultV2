@@ -1,9 +1,12 @@
 # Fresh WhaleVault — what is needed to deploy and verify it
 
-Status: **HOLD.** Nothing signed, broadcast or verified. The Etherscan address
-`0x33723E0170855806f7782677c7A618f3d9087EC3` is only a prediction from Ballet's
-nonce 702 (next transaction must be the creation for it to land there); it has
-no code yet.
+Status: **HOLD.** Nothing signed, broadcast or verified. Ballet's nonce is 716
+at block 26,751,608, so `0x33723E0170855806f7782677c7A618f3d9087EC3` (nonce 702)
+can no longer be the address. If the owner's ten-transaction sequence runs in
+order (`approveDelegation(0x2E4C…2738D, 855162000)` at 716, `setManualFloor` at
+717, this creation at 718) the predicted vault is
+`0x12ef80959BcA4E9144f4cb8d526ccf3FdcbB21bB`; it has no code yet and the receipt
+is what counts.
 
 ## What an operator needs
 
@@ -35,10 +38,10 @@ no code yet.
 3. **The signed Ballet creation transaction.** Ballet
    `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` is the exclusive signer. Ballet
    sends one contract-creation transaction on chainId 1 with the deployment data
-   above (gas from the wallet; ~0.0318 ETH was there at the last read). Nothing
+   above (gas from the wallet; 0.014300 ETH was there at block 26,751,608). Nothing
    else can create the address.
 4. **After it is mined:** the address is the receipt's `contractAddress`
-   (`0x33723E0170855806f7782677c7A618f3d9087EC3` if the nonce was 702); confirm
+   (`0x12ef…21bB` if this is nonce 718); confirm
    `cast code` is not `0x`; read its runtime `extcodehash` — that actual value
    is `whaleHash_` for the wrapper (it equals V1's hash only if the bytecode is
    identical). Etherscan Verify & Publish: Solidity (Standard-Json-Input),

@@ -1,8 +1,15 @@
 # Route One — full transaction sequence for the 10,000 USDC drawdown
 
-Status: **unsigned / not deployed.** Chain at block 26,723,018: Ballet
-`0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` nonce 702, nothing pending, no
-code at any predicted address; oracle floor still 4.29 ETH (stale).
+Status: **unsigned / not deployed.** Chain at block 26,751,608: Ballet
+`0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` nonce 716 (untouched), nothing
+pending, WETH 0 and ETH 0.014300 at Ballet, `borrowAllowance(Ballet,
+0x2E4C…2738D)` 10,000,000,000, no code at any predicted address; oracle floor
+still stale until step 1.
+
+Wrapper creation sha256 `bc5cf7e5d0ef6f947f2eda5d63db3d3920e5d9235bf99d20407526ad8a6ffef6`
+(runtime `651387b2…33c0`, standard-json-input `4b6d31d7…662d`), from the job
+log of run 53004196038 on commit `15c9f19`, whose contract sources are identical
+to `8bbca93`.
 
 Fixed addresses (Ethereum Mainnet, chainId 1):
 
@@ -24,6 +31,20 @@ this revision; it was previously rejected in the constructor); the three
 the chosen `expiry` and `deadline`; the deployed vault address `V` and wrapper
 address `W` (computed from nonce / read from receipts).
 
+## 0. Cap the Section 6c delegation — Ballet (nonce 716)
+
+`to 0x72E95b8931767C79bA4EeE721354d6E99a61D004`, `approveDelegation(address
+delegatee, uint256 amount)` selector `0xc04a8a10`, delegatee
+`0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D`, amount `855162000` (≤ the cap the
+wrapper enforces):
+
+```
+0xc04a8a10 + 32-byte 0x2E4C…2738D + 0000000000000000000000000000000000000000000000000000000032f8bc90
+```
+
+(`855162000` = `0x32F8BC90`.) This transaction comes first so that the nonce
+predictions below hold; it may be sent at any time before step 8.
+
 ## 1. Oracle floor — Ballet
 
 `to 0x5a82a37899219f58cbd21D7F1873554eb5A21bEe`, value 0, data:
@@ -43,8 +64,8 @@ the constructor word:
 0x0000000000000000000000005a82a37899219f58cbd21d7f1873554eb5a21bee
 ```
 
-If this is nonce 702 the new vault address `V` is
-`0x33723E0170855806f7782677c7A618f3d9087EC3`; otherwise use the receipt's
+If this is nonce 718 the new vault address `V` is
+`0x12ef80959BcA4E9144f4cb8d526ccf3FdcbB21bB`; otherwise use the receipt's
 `contractAddress`. Read `extcodehash(V)` (it equals
 `0x707a799d742699c8cc9de97dbeef46d02638919c3407b73f2a880c961fbf0e27` only if the
 bytecode matches V1).

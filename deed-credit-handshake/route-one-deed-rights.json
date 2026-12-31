@@ -26,6 +26,19 @@
     "termsHash": null,
     "note": "Deed hashes are recorded only when provider authorizeFunding(digest, amount) and Ballet bindAndDrawAsBallet(...) run on the deployed wrapper."
   },
+  "build": {
+    "sourceCommit": "15c9f19",
+    "runId": 53004196038,
+    "artifact": "route-one-unsigned-build",
+    "compiler": "0.8.19",
+    "settings": "optimizer runs 200, viaIR true, evmVersion paris",
+    "sha256": {
+      "wrapper-creation.hex": "bc5cf7e5d0ef6f947f2eda5d63db3d3920e5d9235bf99d20407526ad8a6ffef6",
+      "wrapper-runtime-template.hex": "651387b23f26f5614589e3aed917153662c12d7120c995cf4a965192f1ee33c0",
+      "standard-json-input.json": "4b6d31d77365522e12ad1ece342a1097092e14ad3158d4db99ecfa424703662d"
+    },
+    "note": "sha256 is over the hex text file as uploaded. The contract sources are identical to 8bbca93; 15c9f19 only echoes wrapper-hashes.txt into the job log so the hashes can be compared without downloading the artifact."
+  },
   "rights": [
     { "tokenId": 761, "minted": false },
     { "tokenId": 871, "minted": false }
