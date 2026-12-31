@@ -55,6 +55,7 @@
       "runtimeBytes": 6144,
       "runtimeSha256": "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544",
       "constructorArguments": [],
+      "constructorArgsAbiEncoded": "0x",
       "predictedAddress": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
       "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
       "etherscanUrl": "https://etherscan.io/verifyContract"
@@ -82,6 +83,7 @@
           "note": "oracle"
         }
       ],
+      "constructorArgsAbiEncoded": "0x0000000000000000000000005a82a37899219f58cbd21d7f1873554eb5a21bee",
       "predictedAddress": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
       "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
       "etherscanUrl": "https://etherscan.io/verifyContract"
@@ -114,6 +116,7 @@
           "note": "vault"
         }
       ],
+      "constructorArgsAbiEncoded": "0x000000000000000000000000cdb004ae6b70cd45bbb646750502ef659aa79c7f00000000000000000000000070878369fd32a215a988b33e30e4200bb4e58ed3",
       "predictedAddress": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
       "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
       "etherscanUrl": "https://etherscan.io/verifyContract"
@@ -151,6 +154,7 @@
           "note": "authority"
         }
       ],
+      "constructorArgsAbiEncoded": "0x000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf000000000000000000000000cdb004ae6b70cd45bbb646750502ef659aa79c7f000000000000000000000000a4a8080a7836902e4e97536137039d2a945ffd85",
       "predictedAddress": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
       "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
       "etherscanUrl": "https://etherscan.io/verifyContract"
