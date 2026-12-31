@@ -1,0 +1,97 @@
+{
+  "schema": "ewb-minimal-etherscan-unsigned-transactions/v1",
+  "status": "READY_FOR_ETHERSCAN_SIGNING",
+  "financialStatus": "HOLD_ACTIVE",
+  "signingEnabled": false,
+  "broadcastEnabled": false,
+  "authorizedBorrowingUsdc": "0",
+  "signingMode": "ETHERSCAN_ONLY: Ballet signs the four Pool calls in the Etherscan UI; no custom smart contract is deployed, no private key is used",
+  "chainId": 1,
+  "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "settlementBeneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "minimumFunctioning": true,
+  "customContractsDeployed": 0,
+  "borrowUsdcBaseUnits": "10000000000000",
+  "borrowUsdc": "10000000.000000",
+  "terms": {
+    "collateralAsset": "WETH 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "collateralWeth": "14750",
+    "collateralApproval": "bounded WETH.approve(Pool, 14750 WETH)",
+    "debtAsset": "USDC 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "interestRateMode": 2,
+    "referralCode": 0,
+    "onBehalfOf": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "eMode": 0,
+    "referenceEthUsd": 1646.77,
+    "liquidationThresholdBps": 8400,
+    "projectedHealthFactor": "2.0403",
+    "collateralSource": "Ballet must already hold 14750 WETH; nothing here creates WETH or USDC",
+    "settlement": "borrowed USDC lands in Ballet 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf; dev payouts are separate USDC.transfer calls"
+  },
+  "transactions": [
+    {
+      "step": 1,
+      "nonce": "read Ballet pending nonce at signing",
+      "to": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "call": "approve(Aave Pool, 14750 WETH)",
+      "value": "0",
+      "data": "0x095ea7b300000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e200000000000000000000000000000000000000000000031f995ec32693b80000"
+    },
+    {
+      "step": 2,
+      "nonce": "next nonce",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "supply(WETH, 14750 WETH, Ballet, 0)",
+      "value": "0",
+      "data": "0x617ba037000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc200000000000000000000000000000000000000000000031f995ec32693b80000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "step": 3,
+      "nonce": "next nonce",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "setUserEMode(0)",
+      "value": "0",
+      "data": "0x28530a470000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "step": 4,
+      "nonce": "next nonce",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "borrow(USDC, 10000000000000, 2, 0, Ballet)",
+      "value": "0",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000009184e72a00000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "selector": "0xa415bcad",
+      "requiresAuthorization": true,
+      "preconditions": [
+        "Ballet holds 14750 WETH and pending nonce is read at signing",
+        "Pool.getUserAccountData(Ballet) after supply: collateral > 0, availableBorrowsBase >= 10000000000000 at 8 decimals, health factor after borrow >= 2.0",
+        "USDC reserve active, not frozen, not paused, borrowing enabled and aUSDC USDC balance >= 10000000000000",
+        "E-Mode 0 (setUserEMode(0) included)",
+        "decode each Etherscan prompt: target, function, arguments, value 0, chain ID 1, beneficiary Ballet"
+      ]
+    }
+  ],
+  "unsequencedTemplates": {
+    "repayLoop": {
+      "note": "USDC approve Pool then repay(USDC, amount, 2, Ballet); withdraw WETH collateral only after debt is zero.",
+      "approveData": "0x095ea7b300000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e2000000000000000000000000000000000000000000000000000009184e72a000",
+      "repayData": "0x573ade81000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000009184e72a0000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "repaySelector": "0x573ade81"
+    },
+    "usdc500kBorrowTemplate": {
+      "note": "Quarantined separate 500,000 USDC 0xa415bcad template; do not merge or broadcast with the minimum sequence.",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000746a52880000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "separate": true
+    }
+  },
+  "abiChecks": {
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "borrowSelector": "0xa415bcad",
+    "supplySelector": "0x617ba037",
+    "setEModeSelector": "0x28530a47",
+    "approveSelector": "0x095ea7b3",
+    "repaySelector": "0x573ade81"
+  }
+}
