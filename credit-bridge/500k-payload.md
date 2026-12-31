@@ -21,7 +21,7 @@ The bridge pays from the funding address against a vault lock; the ceiling is
 | `EWBGorillaOracle.getETHUSDPrice()` | `1578890000000000000000` ($1,578.90) |
 | Lock 761 + 871 face | 630 ETH |
 | Face in USD | `630 × 1,578.90 = $994,707` |
-| LTV needed for 500,000 USDC | `ceil(500000 / 994707 × 10000) = 5026 bps` (50.26%) |
+| LTV needed for 500,000 USDC | 5027 bps: `floor(994707 × 5026 / 10000) = 499,929.74`, `floor(994707 × 5027 / 10000) = 500,039.81` |
 | LTV to set (with buffer) | **5500 bps** → max credit `547,088.85 USDC` (`547088850000`) |
 | Per-lock cap to set | ≥ `500000000000` (e.g. `500000000000` exact, or `1000000000000`) |
 | Oracle floor | `getFloorPriceETH()` = 4.29 ETH, `manualFloorSetAt` 1,798,432,571, max age 604,800 s → **stale**, and 4.29 is far outside the ±5% deviation from the 315 ETH per-token face, so `setManualFloor(315e18)` must run first |
@@ -46,7 +46,7 @@ fresh and within `maxDeviationBps` (500), `principal ≤ maxCreditUsdc`,
 | 3 | `B` | `setOracle(0x5a82a37899219f58cBd21D7F1873554eb5A21bEe)` | must equal `V.oracle()` |
 | 4 | `B` | `setUsdc(0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48)` | reads `decimals()` = 6 |
 | 5 | `B` | `setFundingAddress(F)` | the USDC funding address |
-| 6 | `B` | `setLtvBps(5500)` | 50.26% is the bare minimum; 55% leaves $47,088.85 of headroom over 500,000 |
+| 6 | `B` | `setLtvBps(5500)` | 5027 is the bare minimum; 55% leaves $47,088.85 of headroom over 500,000 |
 | 7 | `B` | `setMaxPerLockUsdc(500000000000)` | or `1000000000000` for $1m per lock |
 | 8 | `B` | `setTermSeconds(63072000)` | 730 days; default is 31,536,000 (365 days) |
 | 9 | `B` | `setMaxDeviationBps(500)` | optional; default is already 500 |
