@@ -60,7 +60,11 @@ def main():
     out = {
         "solc": "0.8.19",
         "optimizerRuns": 200,
+        # solc 0.8.19 clamps foundry.toml's evm_version = "cancun" to Paris, so
+        # the hashed bytecode below is the Paris-target build. Forge separately
+        # runs fork tests under Cancun; keep the two facts distinct.
         "evmVersion": "paris",
+        "forkExecutionEvmVersion": "cancun",
         "viaIr": False,
         "financialStatus": "HOLD",
         "contracts": {},
