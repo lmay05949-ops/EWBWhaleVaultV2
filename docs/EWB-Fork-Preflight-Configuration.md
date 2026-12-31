@@ -14,7 +14,7 @@ failed as a dependent.
 | Secret | Purpose |
 | --- | --- |
 | `MAINNET_FORK_RPC` | Authenticated HTTPS archive RPC at the pinned block (`resolve-rpc.sh` exports it as `MAINNET_FORK_RPC`; public PublicNode now refuses archive requests at block 26,727,996: "Archive requests require a personal token") |
-| `MAINNET_RPC_URL` (or `ETH_RPC_URL`, `FORK_RPC_URL`, `ARCHIVE_RPC_URL`, `ALCHEMY_RPC_URL`, `RPC`) | Fallback authenticated RPC; also used by `erc6551-lien-setup-build.yml` and fork workflows |
+| `MAINNET_RPC_URL` (or `ETH_RPC_URL`, `FORK_RPC_URL`, `ARCHIVE_RPC_URL`, `ALCHEMY_RPC_URL`, `RPC`, `MAINNET_FORK_RPC`, `ALCHEMY_MAINNET_RPC_URL`, or a raw `ALCHEMY_API_KEY`) | Fallback authenticated RPC; also used by `erc6551-lien-setup-build.yml`, `funded-delegator-mainnet-fork.yml` and `origination-routes-fork.yml` (every `push` workflow accepts the same secret names as `scripts/resolve-rpc.sh`) |
 | `ALCHEMY_API_KEY` (or `ALCHEMY_KEY`, `ALCHEMY_MAINNET_API_KEY`) or `ALCHEMY_MAINNET_RPC_URL` | Optional resolved archive provider |
 
 ### Variables (Settings → Secrets and variables → Actions → Variables)
