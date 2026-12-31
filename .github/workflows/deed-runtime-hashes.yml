@@ -41,13 +41,14 @@ jobs:
           node scripts/build-usdc-deed-payload.mjs
           node scripts/build-adapter-single-payload.mjs
           node scripts/build-adapter-deploy-bytecode.mjs
+          node scripts/build-worker-upload-bundle.mjs
           python3 scripts/build-handshake-artifacts.py
           node scripts/build-handshake-payloads.mjs
           node scripts/build-verification-package.mjs
           node scripts/build-deployment-evidence.mjs
           python3 scripts/verify-deed-hashes.py
           echo "commit=${GITHUB_SHA}"
-          git add deploy/deed-runtime-hashes.json deploy/creation-bytecode deploy/runtime-bytecode deploy/deed-only-deployment-manifest.json deploy/deed-only-unsigned-txs.json deploy/weth-facility-unsigned-txs.json deploy/usdc-100k-unsigned-txs.json deploy/minimal-etherscan-unsigned-txs.json deploy/usdc-payout-tranches-unsigned-txs.json deploy/usdc-payout-delegated-unsigned-txs.json deploy/usdc-10k-first-unsigned-txs.json deploy/usdc-deed-unsigned-txs.json deploy/handshake-artifacts.json deploy/handshake-usdc-unsigned-txs.json deploy/handshake-weth-unsigned-txs.json deploy/deployment-evidence.json deploy/wrapper-infra-unsigned-txs.json deploy/wrapper-drawdown-unsigned-txs.json deploy/first-tx-raw.json deploy/adapter-single-deploy-unsigned-txs.json deploy/adapter-create-raw-tx.json deploy/adapter-initcode.hex adapter-deploy/src/adapter-bytecode.mjs deploy/verification
+          git add deploy/deed-runtime-hashes.json deploy/creation-bytecode deploy/runtime-bytecode deploy/deed-only-deployment-manifest.json deploy/deed-only-unsigned-txs.json deploy/weth-facility-unsigned-txs.json deploy/usdc-100k-unsigned-txs.json deploy/minimal-etherscan-unsigned-txs.json deploy/usdc-payout-tranches-unsigned-txs.json deploy/usdc-payout-delegated-unsigned-txs.json deploy/usdc-10k-first-unsigned-txs.json deploy/usdc-deed-unsigned-txs.json deploy/handshake-artifacts.json deploy/handshake-usdc-unsigned-txs.json deploy/handshake-weth-unsigned-txs.json deploy/deployment-evidence.json deploy/wrapper-infra-unsigned-txs.json deploy/wrapper-drawdown-unsigned-txs.json deploy/first-tx-raw.json deploy/adapter-single-deploy-unsigned-txs.json deploy/adapter-create-raw-tx.json deploy/adapter-initcode.hex adapter-deploy/src/adapter-bytecode.mjs deploy/worker-upload-bundle.json deploy/verification
           if git diff --cached --quiet; then
             echo "already recorded"
             exit 0
