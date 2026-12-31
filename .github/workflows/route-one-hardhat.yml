@@ -28,6 +28,7 @@ jobs:
           npx hardhat compile
           node -e 'const fs=require("fs");const a=require("./artifacts/contracts/EWBRouteOneFundingWrapper.sol/EWBRouteOneFundingWrapper.json");if(!a.bytecode||a.bytecode==="0x")throw Error("Missing bytecode");fs.writeFileSync("wrapper-abi.json",JSON.stringify(a.abi,null,2));fs.writeFileSync("wrapper-creation.hex",a.bytecode);fs.writeFileSync("wrapper-runtime-template.hex",a.deployedBytecode);const d=require("./artifacts/contracts/EWBRouteOneFundingWrapper.sol/EWBRouteOneFundingWrapper.dbg.json");const p=require("path").resolve("artifacts/contracts/EWBRouteOneFundingWrapper.sol",d.buildInfo);fs.writeFileSync("standard-json-input.json",JSON.stringify(JSON.parse(fs.readFileSync(p)).input,null,2));'
           sha256sum wrapper-creation.hex wrapper-runtime-template.hex standard-json-input.json > wrapper-hashes.txt
+          cat wrapper-hashes.txt
       - uses: actions/upload-artifact@v4
         with:
           name: route-one-unsigned-build
