@@ -307,6 +307,70 @@ contract FacilityCapTest {
         require(CapToken(W).balanceOf(address(bridge)) == 0, "nothing left in bridge");
     }
 
+    /// @notice Exercise the distinct 50 WETH configuration against mocked
+    ///         Aave and WETH, without changing the existing 20 WETH defaults.
+    function testFiftyWethFacilityEnforcesCapSettlementAndRelease() public {
+        bindDeed();
+        vm.prank(B);
+        authority.setRecorder(address(bridge));
+        vm.prank(B);
+        authority.setFacilityCap(50 ether);
+        vm.prank(B);
+        bridge.setLifetimeCap(50 ether);
+        vm.prank(B);
+        bridge.setDrawLimit(50 ether);
+
+        require(authority.facilityCapWeth() == 50 ether, "authority cap");
+        require(bridge.lifetimeCapWeth() == 50 ether, "bridge lifetime cap");
+        require(bridge.drawLimit() == 50 ether, "bridge draw limit");
+
+        // Deliberately grant adequate mock delegation above the cap to prove
+        // the adapter itself rejects an excessive draw.
+        CapDebt(D).setAllowance(PROVIDER, address(bridge), 51 ether);
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Bridge.DrawLimitExceeded.selector, 50 ether + 1, 50 ether));
+        bridge.drawWETH(50 ether + 1);
+        require(bridge.drawnWeth() == 0 && authority.drawnWeth() == 0, "rejected draw is atomic");
+        require(CapDebt(D).balanceOf(PROVIDER) == 0, "no debt on rejection");
+        require(CapToken(W).balanceOf(B) == 0, "no payout on rejection");
+
+        vm.prank(B);
+        bridge.drawWETH(50 ether);
+        require(bridge.drawnWeth() == 50 ether && authority.drawnWeth() == 50 ether, "shared draw recorded");
+        require(CapDebt(D).balanceOf(PROVIDER) == 50 ether, "provider debt");
+        require(CapToken(W).balanceOf(B) == 50 ether, "Ballet settlement");
+        require(CapToken(W).balanceOf(address(bridge)) == 0, "no bridge residue");
+
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Bridge.DrawLimitExceeded.selector, 50 ether + 1, 50 ether));
+        bridge.drawWETH(1);
+        vm.prank(B);
+        vm.expectRevert(Authority.InvalidState.selector);
+        authority.setFacilityCap(51 ether);
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Bridge.DrawAlreadyRecorded.selector, 50 ether));
+        bridge.setLifetimeCap(51 ether);
+
+        // Maturity alone is not a release: the debt is still outstanding.
+        vm.warp(block.timestamp + 730 days);
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Authority.DebtOutstanding.selector, 50 ether));
+        authority.release();
+
+        vm.prank(B);
+        require(CapToken(W).transfer(address(bridge), 50 ether), "repayment transfer");
+        vm.prank(B);
+        bridge.repayWETH(50 ether);
+        require(CapDebt(D).balanceOf(PROVIDER) == 0, "mock debt repaid");
+        vm.prank(B);
+        authority.release();
+        require(!authority.locked(), "authority released after maturity and repayment");
+
+        vm.prank(B);
+        vault.unlockDeedRights(authority.whaleLockId());
+        require(!vault.isMintingRightLocked(761) && !vault.isMintingRightLocked(871), "rights unlocked");
+    }
+
     function testLifetimeCapFrozenAfterDraw() public {
         bindDeed();
         vm.prank(B);
