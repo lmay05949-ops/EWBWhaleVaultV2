@@ -97,6 +97,12 @@ function main() {
     settlementBeneficiary: BALLET,
     purpose: '100,000 USDC Aave V3 direct variable-rate drawdown on a funded collateral account; separate from the 20 WETH deed facility payload',
     separateFrom: 'deploy/weth-facility-unsigned-txs.json',
+    directPoolOnly: true,
+    noWrapper: 'Direct Aave V3 Pool calls only: no custom pool-deposit/withdraw wrapper exists or is deployed on the borrow path',
+    devPayout:
+      'The borrowed USDC lands in Ballet ' +
+      BALLET +
+      ' first; any dev payment is a separate USDC.transfer(dev, tranche) afterwards, outside this Pool sequence',
     eMode: 0,
     fundingInputs: {
       collateralAccount: provider,
@@ -175,6 +181,14 @@ function main() {
         note: 'msg.sender receives 100,000 USDC; onBehalfOf (provider) takes variable USDC debt; beneficiary routing is Ballet',
       },
     ],
+    preSignGates: [
+      'Ballet live WETH balance >= ' + collateralWeth.toString() + ' WETH before step 1',
+      're-read Ballet pending nonce at signing; the payload claims no fixed nonce',
+      'decode the four Ballet transactions and confirm: WETH.approve(Pool, ' + collateralWeth.toString() + ' WETH), Pool.supply(WETH, ' + collateralWeth.toString() + ' WETH, Ballet, 0), Pool.setUserEMode(0), Pool.borrow(USDC, 100000000000, 2, 0, Ballet)',
+      'Aave live checks: USDC reserve active/not frozen/not paused/borrowing enabled, aUSDC underlying balance >= 100000000000, borrower health factor after the draw >= 2.0, E-Mode 0',
+      'fork-preflight owner gate: APPROVED_ACTIVATION_IMPLEMENTATION set to the deployed implementation and the activation workflow green before any signing',
+      'keep usdc500kBorrowTemplate unsequenced and out of the signed set',
+    ],
     unsequencedTemplates: {
       repayLoop: {
         note: 'USDC repay loop: approve the Pool for the repayment amount, repay variable USDC debt for provider, and only then withdraw collateral. Released collateral is only available once health factor allows.',
@@ -211,13 +225,22 @@ function main() {
         dataTemplate: approveDelegationSelector + 'DELEGATEE_ADDRESS_WORD' + uintWord(drawUsdc),
       },
       usdc500kBorrowTemplate: {
-        note: 'Optional separate 500,000 USDC 0xa415bcad borrow template; NOT part of the 100,000 USDC transaction list and NOT to be broadcast with it. Requires collateral for $500,000 at HF >= 2.0 (approximately ' + minCollateral500k.toFixed(2) + ' WETH at the reference price).',
+        note: 'Optional separate 500,000 USDC 0xa415bcad borrow template; NOT part of the 100,000 USDC transaction list and NOT to be broadcast with it. Requires collateral for $500,000 at HF >= 2.0 (approximately ' + minCollateral500k.toFixed(2) + ' WETH at the reference price). Quarantined/unsequenced.',
         to: POOL,
         call: 'borrow(USDC, 500000000000, 2, 0, provider)',
         selector: borrowSelector,
         amountUsdc: bigUsdc.toString(),
         data: borrow500k,
         separate: true,
+      },
+      devPayoutTemplate: {
+        note: 'Separate dev payout after the USDC has landed in Ballet; not part of the Pool borrow sequence. Name the dev address and tranche at signing.',
+        to: USDC,
+        call: 'transfer(dev, amountUsdc)',
+        selector: selectorFor('transfer(address,uint256)'),
+        delegateeOrDev: 'NOT_SET',
+        dataTemplate: selectorFor('transfer(address,uint256)') + 'DEV_ADDRESS_WORD' + uintWord(drawUsdc),
+        exampleAmountUsdc: drawUsdc.toString(),
       },
     },
     provenance: {
