@@ -117,7 +117,81 @@ function main() {
     abiChecks: { pool: POOL, usdc: USDC, weth: WETH, borrowSelector: borrowSel, eModeSel, supplySel, approveSel },
   };
   writeFileSync('deploy/usdc-payout-tranches-unsigned-txs.json', JSON.stringify(payload, null, 2) + '\n');
-  console.log('wrote deploy/usdc-payout-tranches-unsigned-txs.json (10k / 100k / 400k USDC)');
+
+  // Delegated route: Ballet holds no collateral and only signs the three
+  // borrow transactions; the funded provider supplies WETH collateral and
+  // delegates USDC borrowing to Ballet. Borrowed USDC goes to msg.sender Ballet.
+  const PROVIDER = (process.env.PROVIDER || '0x0000000000000000000000000000000000000001').toLowerCase();
+  const providerIsPlaceholder = !process.env.PROVIDER;
+  const USDC_DEBT = '0x72E95b8931767C79bA4EeE721354d6E99a61D004';
+  const delegated = {
+    schema: 'ewb-usdc-payout-delegated-unsigned-transactions/v1',
+    status: providerIsPlaceholder ? 'READY_FOR_EXECUTION_REPLACE_PROVIDER_PLACEHOLDER' : 'READY_FOR_ETHERSCAN_SIGNING',
+    financialStatus: 'HOLD_ACTIVE',
+    signingEnabled: false,
+    broadcastEnabled: false,
+    authorizedBorrowingUsdc: '0',
+    chainId: 1,
+    sender: BALLET,
+    settlementBeneficiary: BALLET,
+    collateralProvider: PROVIDER,
+    collateralProviderIsPlaceholder: providerIsPlaceholder,
+    roles: {
+      collateralProvider: PROVIDER + ' supplies WETH collateral to Aave and delegates USDC borrowing to Ballet; Ballet does not need any WETH balance',
+      delegateeSigner: BALLET + ' signs only the three borrow calls; msg.sender is Ballet so USDC lands directly in Ballet wallet',
+      onBehalfOf: PROVIDER + ' takes the USDC variable debt',
+    },
+    providerTransactions: [
+      {
+        to: WETH,
+        call: 'approve(Aave Pool, 800 WETH)',
+        data: calldata(approveSel, wordAddr(POOL), wordU(collateral)),
+        sentBy: 'collateral provider',
+      },
+      {
+        to: POOL,
+        call: 'supply(WETH, 800 WETH, provider, 0)',
+        data: calldata(supplySel, wordAddr(WETH), wordU(collateral), wordAddr(PROVIDER), wordU(0)),
+        sentBy: 'collateral provider',
+      },
+      {
+        to: POOL,
+        call: 'setUserEMode(0)',
+        data: calldata(eModeSel, wordU(0)),
+        sentBy: 'collateral provider',
+      },
+      {
+        to: USDC_DEBT,
+        call: 'approveDelegation(Ballet, ' + TOTAL_BASE.toString() + ')',
+        data: calldata(selectorFor('approveDelegation(address,uint256)'), wordAddr(BALLET), wordU(TOTAL_BASE)),
+        sentBy: 'collateral provider',
+        note: 'USDC variable debt delegation to Ballet, exact cap 510,000 USDC',
+      },
+    ],
+    balletBorrowTransactions: TRANCHE_BASE.map((amt, i) => ({
+      step: i + 1,
+      to: POOL,
+      call: 'borrow(USDC, ' + amt.toString() + ', 2, 0, provider)',
+      selector: borrowSel,
+      amountUsdcBaseUnits: amt.toString(),
+      amountUsdcDisplay: (Number(amt) / 1e6).toFixed(6),
+      value: '0',
+      data: calldata(borrowSel, wordAddr(USDC), wordU(amt), wordU(2), wordU(0), wordAddr(PROVIDER)),
+      sentBy: 'Ballet — signs finance only',
+      requiresAuthorization: true,
+      note: 'USDC is sent to msg.sender = Ballet; debt is on the provider onBehalfOf; provider must have approved USDC borrowAllowance to Ballet >= amount',
+    })),
+    preSignGates: [
+      providerIsPlaceholder ? 'replace placeholder provider address 0x000…0001 and rebuild with PROVIDER=0x…' : 'provider address set',
+      'collateral provider holds 800 WETH and supplies it to Aave at HF >= 2.0 (min 737.3742 WETH for 510,000 USDC)',
+      'provider USDC borrowAllowance(provider, Ballet) >= 510000000000 before borrows',
+      'Ballet balance needs no WETH; Ballet only signs the three borrow txs',
+      'each borrow decodes: Pool, USDC, raw amount 10000000000 / 100000000000 / 400000000000, mode 2, referral 0, onBehalfOf provider',
+    ],
+    abiChecks: { pool: POOL, usdc: USDC, weth: WETH, usdcDebt: USDC_DEBT, borrowSelector: borrowSel },
+  };
+  writeFileSync('deploy/usdc-payout-delegated-unsigned-txs.json', JSON.stringify(delegated, null, 2) + '\n');
+  console.log('wrote deploy/usdc-payout-tranches-unsigned-txs.json and delegated payload (10k / 100k / 400k USDC)');
 }
 
 main();
