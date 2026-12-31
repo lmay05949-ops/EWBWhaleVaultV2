@@ -1,0 +1,17 @@
+name = "ewb-adapter-deploy"
+compatibility_date = "2026-12-01"
+main = "src/worker.mjs"
+
+# Cloudflare Worker for the single EWBLienSettlementAdapter deployment.
+# Ballet signs the CREATE in its own wallet; the Worker holds no private key.
+#
+# Runtime secrets (Workers dashboard -> Settings -> Variables and Secrets):
+#   ALCHEMY_API_KEY            Alchemy API key (server-side only)
+#   ALCHEMY_MAINNET_RPC_URL    optional Alchemy Mainnet HTTPS URL (*.g.alchemy.com)
+#
+# Workers Builds (Workers dashboard -> Settings -> Build):
+#   Git repository:  lmay05949-ops/EWBWhaleVaultV2
+#   Branch:          fix/erc6551-activation-gate
+#   Root directory:  adapter-deploy
+#   Build command:   bash ../scripts/cloudflare-foundry-build.sh
+#   Deploy command:  npx wrangler deploy

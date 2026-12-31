@@ -1,0 +1,39 @@
+name: Adapter deploy Worker tests
+
+on:
+  push:
+    paths:
+      - "adapter-deploy/**"
+      - "scripts/cloudflare-foundry-build.sh"
+      - ".github/workflows/adapter-deploy-worker-tests.yml"
+  pull_request:
+    paths:
+      - "adapter-deploy/**"
+      - "scripts/cloudflare-foundry-build.sh"
+      - ".github/workflows/adapter-deploy-worker-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  adapter-deploy-worker-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: adapter-deploy
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Unit and mock tests
+        shell: bash
+        run: node --test test/*.test.mjs
+      - name: Verify no public RPC fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          ! grep -Rn "publicnode\|llamarpc\|ankr\.com\|cloudflare-eth" src/ wrangler.toml
+          echo "PASS: deploy Worker source has no public RPC fallback"

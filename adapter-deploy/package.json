@@ -1,0 +1,8 @@
+{
+  "name": "ewb-adapter-deploy-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}
