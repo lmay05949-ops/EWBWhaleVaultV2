@@ -13,13 +13,13 @@
 
 export const EXPECTED_RUNTIME_SHA256 = Object.freeze({
   EWBUnmintedDeedAccount: '0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544',
-  EWBMintingRightsAuthority: 'dcc5320479cf29c3e3cb88d1435b65145f383dc87e35d66ec869a8666ea5777c',
+  EWBMintingRightsAuthority: 'a8abbc4ab630599694570bd20d2625e66f41c12421bec8d789b34df9b8483ffd',
   EWBUnmintedRightsVault: '86a6388186181fee352e07b64dd9140cb240604013b2853468336b889a51fa1c',
 });
 
 export const EXPECTED_RUNTIME_BYTES = Object.freeze({
   EWBUnmintedDeedAccount: 6144,
-  EWBMintingRightsAuthority: 16475,
+  EWBMintingRightsAuthority: 16526,
   EWBUnmintedRightsVault: 5217,
 });
 
@@ -27,11 +27,11 @@ export const IMMUTABLE_RANGES = Object.freeze({
   EWBUnmintedDeedAccount: Object.freeze([]),
   EWBMintingRightsAuthority: Object.freeze([
     [1282, 32], [1582, 32], [2133, 32], [2178, 32], [4433, 32],
-    [4813, 32], [5912, 32], [5962, 32], [6120, 32], [6559, 32],
-    [7194, 32], [8006, 32], [8464, 32], [9606, 32], [9818, 32],
-    [10794, 32], [10858, 32], [11319, 32], [11853, 32], [11910, 32],
-    [11970, 32], [12834, 32], [12902, 32], [12959, 32], [13811, 32],
-    [14009, 32],
+    [4813, 32], [5943, 32], [5993, 32], [6151, 32], [6590, 32],
+    [6963, 32], [7775, 32], [8233, 32], [9375, 32], [9587, 32],
+    [10563, 32], [10627, 32], [11088, 32], [11622, 32], [11679, 32],
+    [11739, 32], [12603, 32], [12671, 32], [12728, 32], [13580, 32],
+    [14061, 32],
   ]),
   EWBUnmintedRightsVault: Object.freeze([
     [571, 32],
