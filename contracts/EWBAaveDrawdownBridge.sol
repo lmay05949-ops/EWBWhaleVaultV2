@@ -147,9 +147,7 @@ contract EWBAaveDrawdownBridge {
         uint256 healthFactorAfter
     );
     event EthSettled(address indexed to, uint256 amountEth);
-    event UsdcSettled(
-        address indexed to, uint256 amountWethIn, uint256 usdcOut, uint256 minUsdcOut, uint256 deadline
-    );
+    event UsdcSettled(address indexed to, uint256 amountWethIn, uint256 usdcOut, uint256 minUsdcOut, uint256 deadline);
     event Repaid(address indexed provider, uint256 amountWeth, uint256 wethRepaid);
     event DrawLimitSet(uint256 previousLimit, uint256 newLimit);
 
@@ -294,18 +292,19 @@ contract EWBAaveDrawdownBridge {
         // is this contract, exact input amount and caller-supplied minimum out.
         if (!IDrawdownBridgeToken(WETH).approve(SWAP_ROUTER, amountWad)) revert SwapApproveFailed();
         uint256 usdcBefore = IDrawdownBridgeToken(USDC).balanceOf(address(this));
-        uint256 swapped = ISwapRouterV3(SWAP_ROUTER).exactInputSingle(
-            ISwapRouterV3.ExactInputSingleParams({
-                tokenIn: WETH,
-                tokenOut: USDC,
-                fee: SWAP_FEE,
-                recipient: address(this),
-                deadline: deadline,
-                amountIn: amountWad,
-                amountOutMinimum: minUsdcOut,
-                sqrtPriceLimitX96: 0
-            })
-        );
+        uint256 swapped = ISwapRouterV3(SWAP_ROUTER)
+            .exactInputSingle(
+                ISwapRouterV3.ExactInputSingleParams({
+                    tokenIn: WETH,
+                    tokenOut: USDC,
+                    fee: SWAP_FEE,
+                    recipient: address(this),
+                    deadline: deadline,
+                    amountIn: amountWad,
+                    amountOutMinimum: minUsdcOut,
+                    sqrtPriceLimitX96: 0
+                })
+            );
         uint256 usdcReceived = IDrawdownBridgeToken(USDC).balanceOf(address(this)) - usdcBefore;
         if (usdcReceived < minUsdcOut || swapped < minUsdcOut) revert SwapOutputTooLow(usdcReceived, minUsdcOut);
 
