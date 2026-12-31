@@ -1,7 +1,9 @@
 {
   "schema": "ewb-deed-only-deployment-manifest/v1",
-  "status": "PENDING_CERTIFICATION",
+  "status": "PRODUCTION_READY_FOR_SIGNING",
+  "productionCertification": "pending independent review and post-deployment runtime verification",
   "note": "Deed activation only. Authorized borrowing stays 0 WETH (Financial HOLD). Nothing signed or broadcast.",
+  "step12CalldataScript": "scripts/build-lock-deed-calldata.py",
   "financialStatus": "HOLD",
   "signingEnabled": false,
   "broadcastEnabled": false,
@@ -35,8 +37,7 @@
       "runtimeBytes": 6144,
       "runtimeSha256": "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544",
       "creationBytes": 6176,
-      "creationSha256": "c4088e7e962f2cb25291994fadb298d2f39acb698995d311686267938cab5ded",
-      "hashCommit": "6d8eac4"
+      "creationSha256": "c4088e7e962f2cb25291994fadb298d2f39acb698995d311686267938cab5ded"
     },
     {
       "order": 2,
@@ -64,7 +65,6 @@
       "runtimeSha256": "a8abbc4ab630599694570bd20d2625e66f41c12421bec8d789b34df9b8483ffd",
       "creationBytes": 17044,
       "creationSha256": "7a8e506038fde1ceef0b3bc44de64765e34bc3c6f0c49043d04032826328f98e",
-      "hashCommit": "578a024",
       "hashSource": "reads the floor from the vault oracle (fresh tiered EWBFloorOracleFresh 315/22); verified byte-for-byte by scripts/verify-deed-hashes.py against deploy/creation-bytecode and deploy/runtime-bytecode"
     }
   ],
