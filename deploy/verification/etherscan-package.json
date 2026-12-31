@@ -158,6 +158,34 @@
       "predictedAddress": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
       "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
       "etherscanUrl": "https://etherscan.io/verifyContract"
+    },
+    {
+      "name": "EWBLienSettlementAdapter",
+      "standardJsonInput": "deploy/verification/EWBLienSettlementAdapter.standard.json",
+      "abiFile": "deploy/verification/EWBLienSettlementAdapter.abi.json",
+      "compiler": {
+        "solc": "0.8.19",
+        "optimizerRuns": 200,
+        "evmVersion": "paris",
+        "viaIr": false,
+        "bytecodeHash": "ipfs"
+      },
+      "creationBytecodeFile": "deploy/creation-bytecode/EWBLienSettlementAdapter.hex",
+      "creationBytes": 6426,
+      "creationSha256": "40a445cfaeb9571b639af58d318bc2e447d3787b1e3bd4f40add63062ba01856",
+      "runtimeBytes": 6123,
+      "runtimeSha256": "11eed06eca92162a25f4d20a87da882bedbb2488b2b2310587a4a382c277d04d",
+      "constructorArguments": [
+        {
+          "type": "address",
+          "value": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+          "note": "provider (Ballet default)"
+        }
+      ],
+      "constructorArgsAbiEncoded": "0x000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "predictedAddress": null,
+      "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
+      "etherscanUrl": "https://etherscan.io/verifyContract"
     }
   ]
 }
