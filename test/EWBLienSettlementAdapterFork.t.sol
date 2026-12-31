@@ -96,6 +96,7 @@ contract EWBLienSettlementAdapterForkTest {
         (bool ok,) = address(adapter).call(abi.encodeCall(Adapter.release, ()));
         require(!ok, "release blocked by debt");
         uint256 debt = IAdapterForkDebt(WETH_DEBT).balanceOf(address(this));
+        vm.deal(address(this), debt + 2 ether);
         IAdapterForkToken(WETH).deposit{value: debt + 1}();
         IAdapterForkToken(WETH).transfer(address(adapter), debt + 1);
         vm.prank(OWNER);
