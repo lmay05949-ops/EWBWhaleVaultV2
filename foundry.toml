@@ -5,7 +5,7 @@ libs = []
 solc_version = "0.8.19"
 # Ethereum Mainnet runs Cancun opcodes, so the build targets them: an Etherscan
 # verification needs the same EVM version the deploy used.
-evm_version = "cancun"
+evm_version = "paris"
 optimizer = true
 optimizer_runs = 200
 # No contract here imports anything, so no remapping is needed.

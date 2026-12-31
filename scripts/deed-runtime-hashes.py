@@ -60,7 +60,7 @@ def main():
     out = {
         "solc": "0.8.19",
         "optimizerRuns": 200,
-        "evmVersion": "cancun",
+        "evmVersion": "paris",
         "viaIr": False,
         "financialStatus": "HOLD",
         "contracts": {},
