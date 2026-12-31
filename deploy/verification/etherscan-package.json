@@ -1,0 +1,128 @@
+{
+  "schema": "ewb-etherscan-verification-package/v1",
+  "status": "HOLD_ACTIVE",
+  "chainId": 1,
+  "settlementBeneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "signingMode": "ETHERSCAN_ONLY — owner signs each transaction in the Etherscan UI with their own wallet; no private key or seed phrase is stored or requested; nothing is signed or broadcast by the agent",
+  "payloads": {
+    "deedOnly": "deploy/deed-only-unsigned-txs.json",
+    "wethFacility": "deploy/weth-facility-unsigned-txs.json",
+    "usdc100k": "deploy/usdc-100k-unsigned-txs.json"
+  },
+  "guide": "docs/EWB-Etherscan-Sign-Only-Package.md",
+  "contracts": [
+    {
+      "name": "EWBUnmintedDeedAccount",
+      "standardJsonInput": "deploy/verification/EWBUnmintedDeedAccount.standard.json",
+      "compiler": {
+        "solc": "0.8.19",
+        "optimizerRuns": 200,
+        "evmVersion": "paris",
+        "viaIr": false,
+        "bytecodeHash": "ipfs"
+      },
+      "creationBytecodeFile": "deploy/creation-bytecode/EWBUnmintedDeedAccount.hex",
+      "creationBytes": 6176,
+      "creationSha256": "c4088e7e962f2cb25291994fadb298d2f39acb698995d311686267938cab5ded",
+      "runtimeBytes": 6144,
+      "runtimeSha256": "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544",
+      "constructorArguments": [],
+      "predictedAddress": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+      "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
+      "etherscanUrl": "https://etherscan.io/verifyContract"
+    },
+    {
+      "name": "EWBUnmintedRightsVault",
+      "standardJsonInput": "deploy/verification/EWBUnmintedRightsVault.standard.json",
+      "compiler": {
+        "solc": "0.8.19",
+        "optimizerRuns": 200,
+        "evmVersion": "paris",
+        "viaIr": false,
+        "bytecodeHash": "ipfs"
+      },
+      "creationBytecodeFile": "deploy/creation-bytecode/EWBUnmintedRightsVault.hex",
+      "creationBytes": 5430,
+      "creationSha256": "b632a7cf771f10d352b546f022874fd2f93f9643825ec1f5f3b0c088be758e59",
+      "runtimeBytes": 5217,
+      "runtimeSha256": "86a6388186181fee352e07b64dd9140cb240604013b2853468336b889a51fa1c",
+      "constructorArguments": [
+        {
+          "type": "address",
+          "value": "0x5a82a37899219f58cBd21D7F1873554eb5A21bEe",
+          "note": "oracle"
+        }
+      ],
+      "predictedAddress": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
+      "etherscanUrl": "https://etherscan.io/verifyContract"
+    },
+    {
+      "name": "EWBMintingRightsAuthority",
+      "standardJsonInput": "deploy/verification/EWBMintingRightsAuthority.standard.json",
+      "compiler": {
+        "solc": "0.8.19",
+        "optimizerRuns": 200,
+        "evmVersion": "paris",
+        "viaIr": false,
+        "bytecodeHash": "ipfs"
+      },
+      "creationBytecodeFile": "deploy/creation-bytecode/EWBMintingRightsAuthority.hex",
+      "creationBytes": 17044,
+      "creationSha256": "7a8e506038fde1ceef0b3bc44de64765e34bc3c6f0c49043d04032826328f98e",
+      "runtimeBytes": 16526,
+      "runtimeSha256": "a8abbc4ab630599694570bd20d2625e66f41c12421bec8d789b34df9b8483ffd",
+      "constructorArguments": [
+        {
+          "type": "address",
+          "value": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+          "note": "implementation"
+        },
+        {
+          "type": "address",
+          "value": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+          "note": "vault"
+        }
+      ],
+      "predictedAddress": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
+      "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
+      "etherscanUrl": "https://etherscan.io/verifyContract"
+    },
+    {
+      "name": "EWBAaveDrawdownBridge",
+      "standardJsonInput": "deploy/verification/EWBAaveDrawdownBridge.standard.json",
+      "compiler": {
+        "solc": "0.8.19",
+        "optimizerRuns": 200,
+        "evmVersion": "paris",
+        "viaIr": false,
+        "bytecodeHash": "ipfs"
+      },
+      "creationBytecodeFile": "deploy/creation-bytecode/EWBAaveDrawdownBridge.hex",
+      "creationBytes": 9618,
+      "creationSha256": "d157ae16e7ccc3dfc5b72b659d6f7d697ef5d813bcd3493e7fc9ffde389cc792",
+      "runtimeBytes": 8799,
+      "runtimeSha256": "0e2bf7b161fcfd871c07bc2fe0864013812dca8ee9e58c2bc3a6c8aab5c0665b",
+      "constructorArguments": [
+        {
+          "type": "address",
+          "value": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+          "note": "provider (Ballet default)"
+        },
+        {
+          "type": "address",
+          "value": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+          "note": "implementation"
+        },
+        {
+          "type": "address",
+          "value": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
+          "note": "authority"
+        }
+      ],
+      "predictedAddress": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
+      "etherscanVerificationMethod": "Solidity (Standard-Json-Input)",
+      "etherscanUrl": "https://etherscan.io/verifyContract"
+    }
+  ]
+}
