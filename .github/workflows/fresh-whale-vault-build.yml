@@ -7,7 +7,7 @@ on:
       - ".github/workflows/fresh-whale-vault-build.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -84,3 +84,21 @@ jobs:
             ${{ runner.temp }}/whale-vault/deed-rights/EWBTwoRightDeedBinding.sol
             ${{ runner.temp }}/whale-vault/deed-rights/route-one-deed-rights.json
           if-no-files-found: error
+      - name: Publish the vault artifacts for the site
+        run: |
+          set -euo pipefail
+          mkdir -p deed-credit-handshake/build/fresh-whale-vault
+          cp "$RUNNER_TEMP/whale-vault/creation.hex" deed-credit-handshake/build/fresh-whale-vault/creation.hex
+          cp "$RUNNER_TEMP/whale-vault/runtime.hex" deed-credit-handshake/build/fresh-whale-vault/runtime.hex
+          cp "$RUNNER_TEMP/whale-vault/constructor-args.hex" deed-credit-handshake/build/fresh-whale-vault/constructor-args.hex
+          cp "$RUNNER_TEMP/whale-vault/standard-json-input.json" deed-credit-handshake/build/fresh-whale-vault/standard-json-input.json
+          cp "$RUNNER_TEMP/whale-vault/sha256.txt" deed-credit-handshake/build/fresh-whale-vault/sha256.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deed-credit-handshake/build/fresh-whale-vault
+          if git diff --cached --quiet; then
+            echo "artifacts unchanged"
+          else
+            git commit -m "Publish the fresh whale vault build artifacts"
+            git push
+          fi

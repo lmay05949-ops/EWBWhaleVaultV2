@@ -6,7 +6,7 @@ on:
       - '.github/workflows/route-one-hardhat.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   compile:
     runs-on: ubuntu-latest
@@ -39,3 +39,21 @@ jobs:
             /tmp/ewb-hardhat/standard-json-input.json
             /tmp/ewb-hardhat/wrapper-hashes.txt
           if-no-files-found: error
+      - name: Publish the wrapper artifacts for the site
+        run: |
+          set -euo pipefail
+          mkdir -p deed-credit-handshake/build/route-one-wrapper
+          cp /tmp/ewb-hardhat/wrapper-creation.hex deed-credit-handshake/build/route-one-wrapper/creation.hex
+          cp /tmp/ewb-hardhat/wrapper-runtime-template.hex deed-credit-handshake/build/route-one-wrapper/runtime-template.hex
+          cp /tmp/ewb-hardhat/wrapper-abi.json deed-credit-handshake/build/route-one-wrapper/abi.json
+          cp /tmp/ewb-hardhat/standard-json-input.json deed-credit-handshake/build/route-one-wrapper/standard-json-input.json
+          cp /tmp/ewb-hardhat/wrapper-hashes.txt deed-credit-handshake/build/route-one-wrapper/sha256.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deed-credit-handshake/build/route-one-wrapper
+          if git diff --cached --quiet; then
+            echo "artifacts unchanged"
+          else
+            git commit -m "Publish the Route One wrapper build artifacts"
+            git push
+          fi
