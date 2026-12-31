@@ -24,8 +24,10 @@ DEX_POOL = "0x88e6A0c2dDD26FEEb64F039a2c41296FcB3f5640"
 
 
 def run(cmd):
-    out = subprocess.run(cmd, check=True, capture_output=True, text=True)
-    return out.stdout
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise SystemExit("command failed: " + " ".join(cmd[:8]) + "\n" + result.stderr[-2000:] + result.stdout[-1000:])
+    return result.stdout
 
 
 def rpc(method, params):
@@ -59,11 +61,11 @@ def main():
             raise SystemExit("anvil fork did not start: " + pathlib.Path("deploy/anvil.log").read_text()[-2000:])
         block = int(rpc("eth_blockNumber", []), 16)
         rpc("anvil_setBalance", [BALLET, hex(100 * 10**18)])
-        rpc("anvil_impersonateAccount", [DEX_POOL])
-        run([
-            "cast", "send", "--unlocked", "--from", DEX_POOL, "--rpc-url", LOCAL, WETH,
-            "transfer(address,uint256)", BALLET, str(800 * 10**18), "--json",
-        ])
+        # WETH9 balanceOf mapping lives at slot 3: set Ballet's WETH balance to
+        # 800 WETH directly on the fork (no impersonated token transfer needed).
+        slot = run(["cast", "index", "address", BALLET, "3"]).strip()
+        amount = hex(800 * 10**18)[2:].zfill(64)
+        rpc("anvil_setStorageAt", [WETH, slot, "0x" + amount])
         usdc_before = int(run(["cast", "call", USDC, "balanceOf(address)(uint256)", BALLET, "--rpc-url", LOCAL]).split()[0])
 
         results = []
