@@ -56,10 +56,19 @@ EWBGorillaOracle `0x5a82a37899219f58cBd21D7F1873554eb5A21bEe`, collection
 
 Creation data with ABI-encoded constructor arguments is in steps 1, 2, 3 and 16
 of `deploy/usdc-deed-unsigned-txs.json` (`data` field), and the bytecode files
-are `deploy/creation-bytecode/<Contract>.hex`. The automatic Foundry path
-(`.github/workflows/deploy-and-verify.yml`, gated on `DEPLOY_ENABLED == 'true'`
-or manual dispatch) deploys these four with `forge create --verify`; the
-Etherscan sign-only path below needs no private key in this repository.
+are `deploy/creation-bytecode/<Contract>.hex`.
+
+Foundry deployment path: `scripts/deploy-wrapper-production.sh` deploys the four
+contracts with `forge create --broadcast --verify`, wires the deed in payload
+order (accounts, approvals, roles, vault lock, deed approvals, `bindLock`,
+`setRecorder`, caps), reads the state back and writes
+`deploy/live-deployment.json` with the addresses, transaction hashes and
+Etherscan links. It runs through `.github/workflows/deploy-and-verify.yml`,
+which fires only when the repository variable `DEPLOY_ENABLED == 'true'` or on
+manual dispatch, and needs the owner secrets `DEPLOYER_PRIVATE_KEY` (Ballet),
+`ETHERSCAN_API_KEY` and `MAINNET_RPC_URL` (or `ALCHEMY_API_KEY`). The signer is
+checked to be Ballet before anything is sent. Without those settings the
+workflow job is skipped and the Etherscan sign-only path below is used.
 
 ## 4. Unsigned deployment transactions
 
