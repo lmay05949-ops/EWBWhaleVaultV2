@@ -40,6 +40,14 @@ The three document hashes, `expiry` (default 2027-01-01 + 790 days) and
 `deadline` (default 2027-01-01 + 30 days) are placeholders; the EIP-712
 domain separator and agreement digest for the placeholders are in the payload.
 
+The wrapper's own constructor checks pass on live state at block 26,750,078:
+WhaleVault V1 codehash `0x707a799d…0e27` and collection codehash
+`0xacb48009…fae0` (`eth_getProof` codeHash), V1 owner Ballet and not paused
+(block 26,749,902), USDC variable debt token `POOL()` = Aave Pool and
+`UNDERLYING_ASSET_ADDRESS()` = USDC. `CREATE` from Ballet nonce 715 predicts
+`0xcdb004ae6b70cd45bbb646750502ef659aa79c7f`, the same address the deed stack
+predicts for its implementation at nonce 715 — the routes are alternatives.
+
 **Blockers (live):**
 
 - The source hardcodes `WHALE = 0x7048…07529` (WhaleVault V1). V1 cannot take
