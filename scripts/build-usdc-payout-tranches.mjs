@@ -13,8 +13,10 @@ const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
 const POOL = '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2';
 const LT_BPS = 8400;
 const ETH_USD = 1646.77;
-const TRANCHE_USDC = [10_000n, 100_000n, 400_000n];
-const TOTAL_USDC = TRANCHE_USDC.reduce((a, b) => a + b, 0n);
+// Raw USDC base units (6 decimals): 10,000 / 100,000 / 400,000 USDC.
+const TRANCHE_BASE = [10_000_000_000n, 100_000_000_000n, 400_000_000_000n];
+const TOTAL_BASE = TRANCHE_BASE.reduce((a, b) => a + b, 0n);
+const TOTAL_USDC = Number(TOTAL_BASE) / 1e6;
 const COLLATERAL_WETH = 800n;
 
 function wordAddr(a) {
@@ -34,13 +36,13 @@ function main() {
   const borrowSel = selectorFor('borrow(address,uint256,uint256,uint16,address)');
   if (borrowSel !== '0xa415bcad') throw new Error('unexpected borrow selector');
   const collateral = COLLATERAL_WETH * 10n ** 18n;
-  const totalUsdc = Number(TOTAL_USDC) / 1e6;
-  const hfAfterAll = (Number(COLLATERAL_WETH) * ETH_USD * (LT_BPS / 10000)) / totalUsdc;
+  const hfAfterAll = (Number(COLLATERAL_WETH) * ETH_USD * (LT_BPS / 10000)) / TOTAL_USDC;
   if (hfAfterAll < 2) throw new Error('collateral too small: HF ' + hfAfterAll.toFixed(4));
-  const per = TRANCHE_USDC.map((amt) => ({
-    usdc: amt.toString(),
+  const minCollateralWethAll = (TOTAL_USDC * 2) / (ETH_USD * (LT_BPS / 10000));
+  const per = TRANCHE_BASE.map((amt) => ({
+    usdcBaseUnits: amt.toString(),
     usdcDisplay: (Number(amt) / 1e6).toFixed(6),
-    minCollateralWethAtHf2: ((Number(amt) / 1e6) * 2 / (ETH_USD * (LT_BPS / 10000))).toFixed(2),
+    minCollateralWethAtHf2: (((Number(amt) / 1e6) * 2) / (ETH_USD * (LT_BPS / 10000))).toFixed(2),
   }));
   const payload = {
     schema: 'ewb-usdc-payout-tranches-unsigned-transactions/v1',
@@ -64,8 +66,9 @@ function main() {
       referenceEthUsd: ETH_USD,
       liquidationThresholdBps: LT_BPS,
       projectedHealthFactorAfterAllTranches: hfAfterAll.toFixed(4),
-      totalUsdc: TOTAL_USDC.toString(),
-      totalUsdcDisplay: totalUsdc.toFixed(6),
+      minimumCollateralWethAtHf2: minCollateralWethAll.toFixed(4),
+      totalUsdcBaseUnits: TOTAL_BASE.toString(),
+      totalUsdcDisplay: TOTAL_USDC.toFixed(6),
       trancheSizesUsdc: per,
       collateralSource: 'Ballet/provider must hold ' + COLLATERAL_WETH.toString() + ' WETH before signing; collateral is not created by the deed',
     },
@@ -93,12 +96,12 @@ function main() {
         data: calldata(eModeSel, wordU(0)),
       },
     ],
-    payoutTransactions: TRANCHE_USDC.map((amt, i) => ({
+    payoutTransactions: TRANCHE_BASE.map((amt, i) => ({
       step: i + 4,
       to: POOL,
       call: 'borrow(USDC, ' + amt.toString() + ', 2, 0, Ballet)',
       selector: borrowSel,
-      amountUsdc: amt.toString(),
+      amountUsdcBaseUnits: amt.toString(),
       amountUsdcDisplay: (Number(amt) / 1e6).toFixed(6),
       value: '0',
       data: calldata(borrowSel, wordAddr(USDC), wordU(amt), wordU(2), wordU(0), wordAddr(BALLET)),
@@ -107,7 +110,7 @@ function main() {
     })),
     preSignGates: [
       're-read Ballet pending nonce at signing; no nonces are claimed',
-      'live WETH balance >= ' + COLLATERAL_WETH.toString() + ' WETH; USDC reserve active/unfrozen/not paused with liquidity >= ' + TOTAL_USDC.toString(),
+      'live WETH balance >= ' + COLLATERAL_WETH.toString() + ' WETH; USDC reserve active/unfrozen/not paused with liquidity >= ' + TOTAL_BASE.toString(),
       'after all three borrows projected HF ' + hfAfterAll.toFixed(4) + ' at the reference price; live Aave account data decides',
       'decode each Etherscan prompt: target Pool, asset USDC, amount, mode 2, referral 0, onBehalfOf Ballet',
     ],
