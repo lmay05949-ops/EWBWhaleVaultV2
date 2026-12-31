@@ -5,12 +5,15 @@ four-contract stack and the 29-transaction payload for signing purposes.
 
 **Deploy mode switched to Foundry**: a separate funded deployer wallet deploys
 `EWBLienSettlementAdapter` through `.github/workflows/deploy-adapter.yml` /
-`scripts/deploy-adapter-foundry.sh` (`forge create --broadcast --verify`,
-constructor `provider_ = 0xc82A…46cf`). Do not sign or broadcast nonce 715 from
+`scripts/deploy-adapter-foundry.sh` (`forge create --broadcast`, then
+`forge verify-contract` in the same run, constructor `provider_ = 0xc82A…46cf`).
+Do not sign or broadcast nonce 715 from
 Ballet (`deploy/adapter-single-deploy-unsigned-txs.json` is no longer needed);
 the live address will therefore depend on the deployer's nonce and will not be
 `0xcDB004aE…9c7f`. Secrets needed: `DEPLOYER_PRIVATE_KEY` (deployer wallet, not
-Ballet), `ETHERSCAN_API_KEY`, and an RPC secret.
+Ballet) and an RPC secret. `ETHERSCAN_API_KEY` is optional: when set the source
+is verified in the same run, otherwise the deployed address is recorded and the
+Etherscan verify workflow (`adapter` input) can verify it later.
 
 ## Exactly one contract is deployed
 
