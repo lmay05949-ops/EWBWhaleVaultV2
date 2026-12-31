@@ -48,6 +48,37 @@ committed.
   full initcode hex (to paste as transaction `data`) is
   `deploy/adapter-initcode.hex`.
 
+## The nonce-716 slot (no address conflict)
+
+`0x70878369fd32a215a988b33e30e4200bb4e58ed3` is `keccak256(rlp([Ballet, 716]))`
+— a CREATE address depends only on the sender and its nonce, not on the
+bytecode. The deed-only four-contract manifest predicted the same slot for
+`EWBUnmintedRightsVault` because it also assumed Ballet creating at nonce 716.
+The slot is free: no code, nonce 0, balance 0 on mainnet, and Ballet's last
+mined nonce is 715. Whichever CREATE Ballet sends at nonce 716 takes the slot;
+under this single-contract plan that is `EWBLienSettlementAdapter`, and the
+vault prediction is superseded (that four-contract stack is on hold). If any
+other wallet deploys, the address is `CREATE(deployer, deployerNonce)` instead
+— read it from the receipt; never assume the nonce-716 slot.
+
+## Who signs the CREATE
+
+- Separate deployer (preferred): a funded deployer wallet signs the CREATE,
+  either with Foundry (`scripts/deploy-adapter-foundry.sh`) or any wallet that
+  can send a contract creation. The constructor still sets `owner = BALLET` and
+  `provider_ = Ballet`, so the deployed contract belongs to Ballet from the
+  first block; `deploy/live-adapter.json` is written only after the mainnet
+  receipt, with the receipt's address, `owner()` and `provider()`.
+- Ballet raw CREATE: only if the Ballet app supports signing an arbitrary
+  contract-creation payload. Ballet is built for standard transfers, and pasting
+  a ~14 KB initcode with gas limit 2,000,000 through a web form is not a
+  supported Ballet flow — do not force it; keep the HOLD and use a separate
+  deployer instead.
+- The Cloudflare Worker (`ewb-adapter-deploy.lmay05949.workers.dev`) serves
+  `/api/payload` for the Ballet sender, relays a signed raw transaction
+  (`POST /api/broadcast`) and reads back the receipt, code size, `owner()` and
+  `provider()` (`GET /api/receipt?hash=`). It holds no key.
+
 ## How the adapter handles the rest — no other contract
 
 1. Ballet calls `bindDeed(deedId, expiry)` once — records the #761/#871 deed
@@ -83,18 +114,19 @@ committed.
 
 ## Signing and verification (Etherscan only)
 
-1. Sign the CREATE in Ballet's cold wallet (chain 1, nonce 716, value 0,
-   data = `deploy/adapter-initcode.hex`, i.e. creation bytecode + ABI-encoded
-   `provider`) and broadcast the raw transaction on
-   `https://etherscan.io/pushTx`. Predicted address:
-   `0x70878369fd32a215a988b33e30e4200bb4e58ed3`.
+1. Broadcast the CREATE with a supported signer: either the separate deployer
+   (`scripts/deploy-adapter-foundry.sh`, constructor `provider_` = Ballet) or
+   Ballet itself at nonce 716 if it can sign raw contract-creation data
+   (`deploy/adapter-initcode.hex`). Record the address from the mainnet
+   receipt; `0x70878369fd32a215a988b33e30e4200bb4e58ed3` is the Ballet
+   nonce-716 slot only.
 2. Verify source on Etherscan with Foundry: `forge verify-contract --chain
    mainnet --watch --constructor-args $(cast abi-encode "constructor(address)"
-   0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) 0x70878369fd32a215a988b33e30e4200bb4e58ed3
+   0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) <deployed address>
    contracts/EWBLienSettlementAdapter.sol:EWBLienSettlementAdapter`
    (or paste `deploy/verification/EWBLienSettlementAdapter.standard.json`).
 3. All subsequent calls are made on Etherscan Write Contract at the verified
    address; no dashboard, website or WalletConnect.
 
 Nothing has been signed, deployed or broadcast. Confirm the single-contract
-scope and the 20 WETH cap before signing tx 716.
+scope, the 20 WETH cap and the signer before broadcasting.
