@@ -1,0 +1,3 @@
+eea2d2c8e1e67984fd1937544cb6652ad96dea6d99a91cd03926791e44a949b3  creation.hex
+980b7138df8052ccbcc85d9110738184bd66fa0766463898f11d6ca5e0a5ed5c  runtime.hex
+1bfba7a49e1096017dacd3db7bb3fd908bf4cbb44c5b1b715e20cc1ccee54d7b  standard-json-input.json
