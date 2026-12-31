@@ -121,8 +121,8 @@ function main() {
   // Delegated route: Ballet holds no collateral and only signs the three
   // borrow transactions; the funded provider supplies WETH collateral and
   // delegates USDC borrowing to Ballet. Borrowed USDC goes to msg.sender Ballet.
-  const PROVIDER = (process.env.PROVIDER || BALLET).toLowerCase();
-  const providerIsPlaceholder = false;
+  const PROVIDER = (process.env.PROVIDER || '0x0000000000000000000000000000000000000001').toLowerCase();
+  const providerIsPlaceholder = !process.env.PROVIDER;
   const USDC_DEBT = '0x72E95b8931767C79bA4EeE721354d6E99a61D004';
   const delegated = {
     schema: 'ewb-usdc-payout-delegated-unsigned-transactions/v1',
@@ -137,8 +137,8 @@ function main() {
     collateralProvider: PROVIDER,
     collateralProviderIsPlaceholder: providerIsPlaceholder,
     roles: {
-      collateralProvider: PROVIDER + ' (Ballet default; same address signs borrows, so onBehalfOf equals msg.sender and the self-delegation is optional)',
-      delegateeSigner: BALLET + ' signs the finance transactions; msg.sender is Ballet so USDC lands directly in Ballet wallet',
+      collateralProvider: PROVIDER + ' (delegator) holds the Aave collateral and takes the USDC variable debt via onBehalfOf; Ballet is only the delegatee signer and exclusive USDC beneficiary',
+      delegateeSigner: BALLET + ' signs only the three borrow calls as delegatee; msg.sender is Ballet so USDC lands directly in Ballet wallet',
       onBehalfOf: PROVIDER + ' takes the USDC variable debt',
     },
     providerTransactions: [
@@ -182,7 +182,7 @@ function main() {
       note: 'USDC is sent to msg.sender = Ballet; debt is on the provider onBehalfOf; provider must have approved USDC borrowAllowance to Ballet >= amount',
     })),
     preSignGates: [
-      providerIsPlaceholder ? 'replace placeholder provider address 0x000…0001 and rebuild with PROVIDER=0x…' : 'provider set to Ballet 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf (full admin; override with PROVIDER=0x… for a separate collateral provider)',
+      providerIsPlaceholder ? 'replace placeholder delegator address 0x000…0001 and rebuild with PROVIDER=0x… (delegator must not be Ballet: the delegator holds the Aave collateral and debt position)' : 'delegator set to ' + PROVIDER + ' (holds collateral and debt; Ballet is only the delegatee signer and USDC beneficiary)',
       'collateral provider holds 800 WETH and supplies it to Aave at HF >= 2.0 (min 737.3742 WETH for 510,000 USDC)',
       'provider USDC borrowAllowance(provider, Ballet) >= 510000000000 before borrows',
       'Ballet balance needs no WETH; Ballet only signs the three borrow txs',
