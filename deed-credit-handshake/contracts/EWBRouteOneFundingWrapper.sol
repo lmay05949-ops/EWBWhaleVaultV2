@@ -45,7 +45,7 @@ contract EWBRouteOneFundingWrapper {
     event WethFunded(address indexed lender, uint256 amount, bytes32 indexed commitment);
     address public constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
-    address public constant AAVE_PROVIDER = 0x2f39D218133AFaB8F2B819B1066c7E434Ad94E9e;
+    address public constant AAVE_PROVIDER = 0x2f39d218133AFaB8F2B819B1066c7E434Ad94E9e;
     address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address public constant DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
     address public constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;

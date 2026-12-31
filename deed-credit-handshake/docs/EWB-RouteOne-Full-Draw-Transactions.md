@@ -137,7 +137,7 @@ variable debt and ~20 aWETH (HF ≈ 2.70 at the prices above); `cumulativeDrawn`
 
 Beyond the vault, oracle, delegation and capacity checks, the wrapper now
 asserts in `_configuration()` that the Pool's `ADDRESSES_PROVIDER()` equals Aave
-V3 Ethereum `0x2f39D218133AFaB8F2B819B1066c7E434Ad94E9e`, and in `_credit()`
+V3 Ethereum `0x2f39d218133AFaB8F2B819B1066c7E434Ad94E9e`, and in `_credit()`
 that the provider's E-Mode is 0 (`getUserEMode(provider) == 0`) and that the
 USDC reserve is active, not frozen, not paused and borrowing-enabled
 (`getConfiguration(USDC)` bits 56/57/58/60 — live at block 26,751,453: active
