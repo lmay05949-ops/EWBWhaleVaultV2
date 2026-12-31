@@ -1,0 +1,326 @@
+{
+  "schema": "ewb-usdc-100k-unsigned-transactions/v1",
+  "status": "READY_FOR_EXECUTION_AWAITING_SIGNATURE",
+  "financialStatus": "HOLD_ACTIVE",
+  "signingEnabled": false,
+  "broadcastEnabled": false,
+  "authorizedBorrowingUsdc": "0",
+  "authorizedBorrowingWeth": "0",
+  "chainId": 1,
+  "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "settlementBeneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "purpose": "100,000 USDC Aave V3 direct variable-rate drawdown on a funded collateral account; separate from the 20 WETH deed facility payload",
+  "separateFrom": "deploy/weth-facility-unsigned-txs.json",
+  "eMode": 0,
+  "fundingInputs": {
+    "collateralAccount": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "onBehalfOf": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "collateralAsset": "WETH 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "collateralAmountWeth": "160",
+    "collateralApproval": "bounded WETH.approve(Pool, 160 WETH)",
+    "collateralSource": "the collateral account must already hold the WETH supplied here; nothing in this payload creates WETH or USDC",
+    "debtAsset": "USDC 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "variableDebtToken": "0x72E95b8931767C79bA4EeE721354d6E99a61D004",
+    "drawAmountUsdc": "100000000000",
+    "interestRateMode": 2,
+    "referralCode": 0,
+    "creditDelegationRequired": false,
+    "creditDelegationNote": "direct borrow: msg.sender == onBehalfOf == 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf; if a delegatee is used instead, that delegatee must hold USDC borrowAllowance on variableDebtUSDC for onBehalfOf >= 100000000000 via approveDelegation(delegatee, 100000000000)",
+    "eModeNote": "E-Mode is forced to 0 (setUserEMode(0)) so no e-category is relied on for USDC borrowing",
+    "settlement": "msg.sender receives the borrowed USDC; settlement beneficiary/wallet is 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
+  },
+  "collateralCheck": {
+    "referenceEthUsd": 1646.77,
+    "liquidationThresholdBps": 8400,
+    "projectedHealthFactorAt100k": "2.2133",
+    "minimumCollateralFor100kAtReference": "144.58 WETH",
+    "minimumCollateralFor500kAtReference": "722.92 WETH",
+    "note": "Aave computes health factor from live collateral value, liquidation threshold and debt; re-read Pool.getUserAccountData(provider) and the USDC reserve state before signing. Target HF floor is 2.0."
+  },
+  "transactions": [
+    {
+      "step": 1,
+      "nonce": "read pending nonce at signing",
+      "to": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "call": "approve(Aave Pool, bounded collateral WETH)",
+      "value": "0",
+      "data": "0x095ea7b300000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e2000000000000000000000000000000000000000000000008ac7230489e800000",
+      "note": "bounded allowance equal to the supplied collateral; nothing extra can be pulled"
+    },
+    {
+      "step": 2,
+      "nonce": "next nonce",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "supply(WETH, collateralWeth, provider, 0)",
+      "value": "0",
+      "data": "0x617ba037000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2000000000000000000000000000000000000000000000008ac7230489e800000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "step": 3,
+      "nonce": "next nonce",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "setUserEMode(0)",
+      "value": "0",
+      "data": "0x28530a470000000000000000000000000000000000000000000000000000000000000000",
+      "note": "explicitly leaves E-Mode 0; no e-category is assumed for USDC borrowing"
+    },
+    {
+      "step": 4,
+      "nonce": "next nonce",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "borrow(USDC, 100000000000, 2, 0, provider)",
+      "value": "0",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000174876e80000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "selector": "0xa415bcad",
+      "amountUsdc": "100000000000",
+      "requiresAuthorization": true,
+      "preconditions": [
+        "Pool.getUserAccountData(provider): collateral > 0, availableBorrowsBase >= 100000e8 (8 decimals USD base) and health factor after borrow >= 2.0",
+        "USDC reserve: active, not frozen, not paused, borrowing enabled, aToken USDC balance >= 100000000000",
+        "no existing variableDebtUSDC delegation is required for the direct route; if borrowed through a delegatee, borrowAllowance(provider, delegatee) >= 100000000000",
+        "eth_call the exact borrow calldata before asking Ballet to sign"
+      ],
+      "note": "msg.sender receives 100,000 USDC; onBehalfOf (provider) takes variable USDC debt; beneficiary routing is Ballet"
+    }
+  ],
+  "unsequencedTemplates": {
+    "repayLoop": {
+      "note": "USDC repay loop: approve the Pool for the repayment amount, repay variable USDC debt for provider, and only then withdraw collateral. Released collateral is only available once health factor allows.",
+      "steps": [
+        {
+          "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+          "call": "approve(Pool, amountUsdc)",
+          "data": "0x095ea7b300000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e2000000000000000000000000000000000000000000000000000000174876e800",
+          "exampleAmountUsdc": "100000000000"
+        },
+        {
+          "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+          "call": "repay(USDC, amountUsdc, 2, provider)",
+          "data": "0x573ade81000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000174876e8000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+          "selector": "0x573ade81",
+          "exampleAmountUsdc": "100000000000"
+        },
+        {
+          "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+          "call": "withdraw(WETH, collateralWeth)",
+          "data": "0xf3fef3a3000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2000000000000000000000000000000000000000000000008ac7230489e800000",
+          "selector": "0xf3fef3a3",
+          "note": "only after USDC debt is fully repaid"
+        }
+      ]
+    },
+    "creditDelegationOption": {
+      "note": "Alternative delegated route only: provider calls approveDelegation on variableDebtUSDC for a named delegatee with exact cap 100,000 USDC; the delegatee then calls borrow(USDC, 100000000000, 2, 0, provider). Not included in the direct transaction list above.",
+      "to": "0x72E95b8931767C79bA4EeE721354d6E99a61D004",
+      "call": "approveDelegation(delegatee, 100000000000)",
+      "selector": "0xc04a8a10",
+      "capUsdc": "100000000000",
+      "delegatee": "NOT_SET (owner must name the delegatee before building this variant)",
+      "dataTemplate": "0xc04a8a10DELEGATEE_ADDRESS_WORD000000000000000000000000000000000000000000000000000000174876e800"
+    },
+    "usdc500kBorrowTemplate": {
+      "note": "Optional separate 500,000 USDC 0xa415bcad borrow template; NOT part of the 100,000 USDC transaction list and NOT to be broadcast with it. Requires collateral for $500,000 at HF >= 2.0 (approximately 722.92 WETH at the reference price).",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "borrow(USDC, 500000000000, 2, 0, provider)",
+      "selector": "0xa415bcad",
+      "amountUsdc": "500000000000",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000746a52880000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "separate": true
+    }
+  },
+  "provenance": {
+    "compiler": {
+      "solc": "0.8.19",
+      "optimizerRuns": 200,
+      "evmVersion": "paris",
+      "forkExecutionEvmVersion": "cancun",
+      "viaIr": false
+    },
+    "deedHashes": {
+      "EWBUnmintedDeedAccount": {
+        "source": "EWBUnmintedDeedAccount.sol",
+        "creationBytes": 6176,
+        "creationSha256": "c4088e7e962f2cb25291994fadb298d2f39acb698995d311686267938cab5ded",
+        "runtimeBytes": 6144,
+        "runtimeSha256": "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544",
+        "immutableReferences": []
+      },
+      "EWBMintingRightsAuthority": {
+        "source": "EWBMintingRightsAuthority.sol",
+        "creationBytes": 17044,
+        "creationSha256": "7a8e506038fde1ceef0b3bc44de64765e34bc3c6f0c49043d04032826328f98e",
+        "runtimeBytes": 16526,
+        "runtimeSha256": "a8abbc4ab630599694570bd20d2625e66f41c12421bec8d789b34df9b8483ffd",
+        "immutableReferences": [
+          [
+            1282,
+            32
+          ],
+          [
+            1582,
+            32
+          ],
+          [
+            2133,
+            32
+          ],
+          [
+            2178,
+            32
+          ],
+          [
+            4433,
+            32
+          ],
+          [
+            4813,
+            32
+          ],
+          [
+            5943,
+            32
+          ],
+          [
+            5993,
+            32
+          ],
+          [
+            6151,
+            32
+          ],
+          [
+            6590,
+            32
+          ],
+          [
+            6963,
+            32
+          ],
+          [
+            7775,
+            32
+          ],
+          [
+            8233,
+            32
+          ],
+          [
+            9375,
+            32
+          ],
+          [
+            9587,
+            32
+          ],
+          [
+            10563,
+            32
+          ],
+          [
+            10627,
+            32
+          ],
+          [
+            11088,
+            32
+          ],
+          [
+            11622,
+            32
+          ],
+          [
+            11679,
+            32
+          ],
+          [
+            11739,
+            32
+          ],
+          [
+            12603,
+            32
+          ],
+          [
+            12671,
+            32
+          ],
+          [
+            12728,
+            32
+          ],
+          [
+            13580,
+            32
+          ],
+          [
+            14061,
+            32
+          ]
+        ]
+      },
+      "EWBUnmintedRightsVault": {
+        "source": "EWBUnmintedRightsVault.sol",
+        "creationBytes": 5430,
+        "creationSha256": "b632a7cf771f10d352b546f022874fd2f93f9643825ec1f5f3b0c088be758e59",
+        "runtimeBytes": 5217,
+        "runtimeSha256": "86a6388186181fee352e07b64dd9140cb240604013b2853468336b889a51fa1c",
+        "immutableReferences": [
+          [
+            571,
+            32
+          ],
+          [
+            1838,
+            32
+          ],
+          [
+            2679,
+            32
+          ]
+        ]
+      },
+      "EWBTwoRightDeedBinding": {
+        "source": "EWBTwoRightDeedBinding.sol",
+        "creationBytes": 6394,
+        "creationSha256": "c9697fe30c5a12968858d0075ccd94cfd21f1ff59dd73b9ceb4edd940a23861a",
+        "runtimeBytes": 5133,
+        "runtimeSha256": "1eb7973961d17ef057ee36d21f74543c35c12c4e7550baa2328be782731d4c95",
+        "immutableReferences": [
+          [
+            684,
+            32
+          ],
+          [
+            788,
+            32
+          ],
+          [
+            1286,
+            32
+          ],
+          [
+            1350,
+            32
+          ]
+        ]
+      }
+    },
+    "bridgeCreationBytecode": "deploy/creation-bytecode/EWBAaveDrawdownBridge.hex",
+    "bridgeCreationBytes": 9618,
+    "bridgeCreationSha256": "d157ae16e7ccc3dfc5b72b659d6f7d697ef5d813bcd3493e7fc9ffde389cc792",
+    "builder": "scripts/build-usdc-100k-payload.mjs",
+    "commitNote": "hash record and bytecode files are checked by scripts/check-reproducible-build.py and scripts/verify-deed-hashes.py in the deed-hashes workflow; see the commit that wrote this file"
+  },
+  "abiChecks": {
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "variableDebtUsdc": "0x72E95b8931767C79bA4EeE721354d6E99a61D004",
+    "collection": "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4",
+    "borrowSelector": "0xa415bcad",
+    "repaySelector": "0x573ade81",
+    "setEModeSelector": "0x28530a47",
+    "withdrawSelector": "0xf3fef3a3",
+    "approveDelegationSelector": "0xc04a8a10"
+  }
+}
