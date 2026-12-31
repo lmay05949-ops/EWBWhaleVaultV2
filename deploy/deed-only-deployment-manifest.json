@@ -60,10 +60,10 @@
         "implementation",
         "vault (EWBUnmintedRightsVault)"
       ],
-      "runtimeBytes": 15702,
-      "runtimeSha256": "3586d02c152b0650e4524d77e6462670a44ce57e7fba5861aa40732a56539eea",
-      "creationBytes": 16213,
-      "creationSha256": "15596d6ddda7209d1996c739c0570d6b3a61b059da0879e8f186780a0cbd46d5",
+      "runtimeBytes": 16475,
+      "runtimeSha256": "dcc5320479cf29c3e3cb88d1435b65145f383dc87e35d66ec869a8666ea5777c",
+      "creationBytes": 16993,
+      "creationSha256": "61ec3ea3a98462b5a549f6526eb010bada93bbe3df71e827452cc7f8db45e96e",
       "hashCommit": "578a024",
       "hashSource": "reads the floor from the vault oracle (fresh tiered EWBFloorOracleFresh 315/22); verified byte-for-byte by scripts/verify-deed-hashes.py against deploy/creation-bytecode and deploy/runtime-bytecode"
     }
