@@ -191,6 +191,56 @@ function main() {
     abiChecks: { pool: POOL, usdc: USDC, weth: WETH, usdcDebt: USDC_DEBT, borrowSelector: borrowSel },
   };
   writeFileSync('deploy/usdc-payout-delegated-unsigned-txs.json', JSON.stringify(delegated, null, 2) + '\n');
+
+  // Staged 10,000 USDC first draw: position is taken before any USDC moves.
+  const first = TRANCHE_BASE[0];
+  const stage1 = {
+    schema: 'ewb-usdc-10k-first-unsigned-transactions/v1',
+    status: providerIsPlaceholder ? 'READY_FOR_EXECUTION_REPLACE_DELEGATOR_PLACEHOLDER' : 'READY_FOR_ETHERSCAN_SIGNING',
+    financialStatus: 'HOLD_ACTIVE',
+    signingEnabled: false,
+    broadcastEnabled: false,
+    authorizedBorrowingUsdc: '0',
+    chainId: 1,
+    delegator: PROVIDER,
+    delegatorIsPlaceholder: providerIsPlaceholder,
+    beneficiary: BALLET,
+    signingMode: 'ETHERSCAN_ONLY: delegator signs position setup in Etherscan UI; Ballet signs only the 10,000 USDC borrow. No private key in repo.',
+    stage0_positionSetup: [
+      { from: 'delegator', to: WETH, call: 'approve(Aave Pool, 800 WETH)', data: calldata(approveSel, wordAddr(POOL), wordU(collateral)) },
+      { from: 'delegator', to: POOL, call: 'supply(WETH, 800 WETH, delegator, 0)', data: calldata(supplySel, wordAddr(WETH), wordU(collateral), wordAddr(PROVIDER), wordU(0)) },
+      { from: 'delegator', to: POOL, call: 'setUserEMode(0)', data: calldata(eModeSel, wordU(0)) },
+      { from: 'delegator', to: USDC_DEBT, call: 'approveDelegation(Ballet, 510000000000)', data: calldata(selectorFor('approveDelegation(address,uint256)'), wordAddr(BALLET), wordU(TOTAL_BASE)) },
+    ],
+    stage1_firstDraw: {
+      from: 'Ballet',
+      to: POOL,
+      call: 'borrow(USDC, 10000000000, 2, 0, delegator)',
+      selector: borrowSel,
+      amountUsdcBaseUnits: first.toString(),
+      amountUsdcDisplay: '10000.000000',
+      data: calldata(borrowSel, wordAddr(USDC), wordU(first), wordU(2), wordU(0), wordAddr(PROVIDER)),
+      recipientNote: 'msg.sender is Ballet, so the 10,000 USDC is transferred by Aave directly to Ballet wallet; debt is on the delegator onBehalfOf',
+    },
+    verificationAfterStage1: [
+      'verify delegator collateral 800 WETH on Aave before signing borrow (no debt yet)',
+      'verify borrowAllowance(delegator, Ballet) >= 510000000000 before signing borrow',
+      'after borrow verify Ballet USDC balance increased by >= 10000e6 and delegator USDC debt == 10000000000',
+      'verify HF after 10k draw >= 2.0 (projected > 100 at 800 WETH / $1636 WETH price)',
+    ],
+    laterStages: [
+      { stage: 2, from: 'Ballet', call: 'borrow(USDC, 100000000000, 2, 0, delegator)', requiresFreshApproval: true },
+      { stage: 3, from: 'Ballet', call: 'borrow(USDC, 400000000000, 2, 0, delegator)', requiresFreshApproval: true },
+    ],
+    preSignGates: [
+      providerIsPlaceholder ? 'replace placeholder delegator address and rebuild with PROVIDER=0x… (delegator must hold 800 WETH and take the debt)' : 'delegator address set to ' + PROVIDER,
+      'position must exist before stage 1: 800 WETH supplied to Aave by delegator; E-Mode 0; USDC borrowAllowance(delegator, Ballet) >= 510000000000',
+      'Ballet nonce read at signing; no nonce claimed',
+      'Etherscan API key is for source verification only, not transaction signing',
+    ],
+    abiChecks: { pool: POOL, usdc: USDC, weth: WETH, usdcDebt: USDC_DEBT, borrowSelector: borrowSel },
+  };
+  writeFileSync('deploy/usdc-10k-first-unsigned-txs.json', JSON.stringify(stage1, null, 2) + '\n');
   console.log('wrote deploy/usdc-payout-tranches-unsigned-txs.json and delegated payload (10k / 100k / 400k USDC)');
 }
 
