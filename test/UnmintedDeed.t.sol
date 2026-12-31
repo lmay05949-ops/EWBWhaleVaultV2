@@ -231,13 +231,16 @@ contract UnmintedDeedTest {
     ///         DeedOnlyRelease.t.sol. Here the recorder is explicitly cleared
     ///         in a fresh authority to prove release no longer reverts.
     function testReleaseWithoutRecorderSucceedsWhenNoDrawRecorded() public {
-        Authority bare = Authority(
-            deploy("EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", abi.encode(impl, V))
-        );
+        Authority bare =
+            Authority(deploy("EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", abi.encode(impl, V)));
         vm.prank(B);
         bare.setImplementationApproval(impl, true);
         require(bare.recorder() == address(0));
-        vm.mockCall(V, abi.encodeWithSignature("getLock(uint256)", 7), abi.encode(ids761_871(), 630 ether, 0, 0, block.timestamp + 731 days, true, "mock"));
+        vm.mockCall(
+            V,
+            abi.encodeWithSignature("getLock(uint256)", 7),
+            abi.encode(ids761_871(), 630 ether, 0, 0, block.timestamp + 731 days, true, "mock")
+        );
         vm.mockCall(bare.ORACLE(), abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether));
         vm.mockCall(V, abi.encodeWithSignature("oracle()"), abi.encode(bare.ORACLE()));
         // Bind requires both bound accounts on the bare authority; mock them as deployed.
