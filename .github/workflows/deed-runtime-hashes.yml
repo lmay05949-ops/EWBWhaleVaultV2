@@ -20,6 +20,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
@@ -31,9 +34,10 @@ jobs:
           python3 scripts/check-reproducible-build.py
           python3 scripts/deed-runtime-hashes.py
           python3 scripts/fill-deed-only-unsigned-txs.py
+          node scripts/build-weth-facility-payload.mjs
           python3 scripts/verify-deed-hashes.py
           echo "commit=${GITHUB_SHA}"
-          git add deploy/deed-runtime-hashes.json deploy/creation-bytecode deploy/runtime-bytecode deploy/deed-only-deployment-manifest.json deploy/deed-only-unsigned-txs.json
+          git add deploy/deed-runtime-hashes.json deploy/creation-bytecode deploy/runtime-bytecode deploy/deed-only-deployment-manifest.json deploy/deed-only-unsigned-txs.json deploy/weth-facility-unsigned-txs.json
           if git diff --cached --quiet; then
             echo "already recorded"
             exit 0
