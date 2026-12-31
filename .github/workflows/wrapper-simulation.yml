@@ -19,7 +19,9 @@ jobs:
   simulate:
     runs-on: ubuntu-latest
     env:
-      FORK_RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || 'https://ethereum-rpc.publicnode.com' }}
+      # Read-only fork simulation: a public RPC is enough and avoids any
+      # secret-format dependency. The fork runs against latest Mainnet state.
+      FORK_RPC_URL: https://ethereum-rpc.publicnode.com
     steps:
       - uses: actions/checkout@v4
       - uses: foundry-rs/foundry-toolchain@v1
