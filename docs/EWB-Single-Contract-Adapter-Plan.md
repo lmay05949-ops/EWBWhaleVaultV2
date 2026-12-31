@@ -39,11 +39,14 @@ committed.
   optimizer 200 runs, evmVersion paris, viaIR false, metadata bytecodeHash ipfs.
   Standard-Json input: `deploy/verification/EWBLienSettlementAdapter.standard.json`;
   ABI: `deploy/verification/abi/EWBLienSettlementAdapter.json`.
-- Predicted address: CREATE from Ballet at nonce 715 (only deployment) →
-  `0xcDB004aE6B70CD45bbb646750502EF659aA79c7f`.
+- Predicted address: CREATE from Ballet at nonce 716 (only deployment) →
+  `0x70878369fd32a215a988b33e30e4200bb4e58ed3`. Nonce 715 was the 0.005 ETH
+  transfer to the ephemeral deployer on 2026-12-31 15:30 UTC.
 - Unsigned payload: `deploy/adapter-single-deploy-unsigned-txs.json`
   (CREATE, `bindDeed`, Ballet Aave setup, one `drawUSDC`, and repay/release
-  templates).
+  templates); the CREATE alone is `deploy/adapter-create-raw-tx.json`, and its
+  full initcode hex (to paste as transaction `data`) is
+  `deploy/adapter-initcode.hex`.
 
 ## How the adapter handles the rest — no other contract
 
@@ -80,16 +83,18 @@ committed.
 
 ## Signing and verification (Etherscan only)
 
-1. Sign the CREATE in Ballet's cold wallet (chain 1, nonce 715, value 0,
-   data = creation bytecode + ABI-encoded `provider`) and broadcast the raw
-   transaction on `https://etherscan.io/pushTx`.
+1. Sign the CREATE in Ballet's cold wallet (chain 1, nonce 716, value 0,
+   data = `deploy/adapter-initcode.hex`, i.e. creation bytecode + ABI-encoded
+   `provider`) and broadcast the raw transaction on
+   `https://etherscan.io/pushTx`. Predicted address:
+   `0x70878369fd32a215a988b33e30e4200bb4e58ed3`.
 2. Verify source on Etherscan with Foundry: `forge verify-contract --chain
    mainnet --watch --constructor-args $(cast abi-encode "constructor(address)"
-   0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) 0xcDB004aE6B70CD45bbb646750502EF659aA79c7f
+   0xc82A59594560A3010F336ebe2e9CC4794DCD46cf) 0x70878369fd32a215a988b33e30e4200bb4e58ed3
    contracts/EWBLienSettlementAdapter.sol:EWBLienSettlementAdapter`
    (or paste `deploy/verification/EWBLienSettlementAdapter.standard.json`).
 3. All subsequent calls are made on Etherscan Write Contract at the verified
    address; no dashboard, website or WalletConnect.
 
 Nothing has been signed, deployed or broadcast. Confirm the single-contract
-scope and the 20 WETH cap before signing tx 715.
+scope and the 20 WETH cap before signing tx 716.
