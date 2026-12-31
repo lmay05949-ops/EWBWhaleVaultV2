@@ -269,10 +269,10 @@
       "step": 18,
       "nonce": 732,
       "to": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
-      "call": "approve(Aave Pool, max)",
+      "call": "approve(Aave Pool, collateral + 20 WETH bounded allowance)",
       "value": "0",
-      "data": "0x095ea7b300000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e2ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-      "note": "one-time unlimited WETH allowance to the Aave Pool for the initial supply and leverage resupplies"
+      "data": "0x095ea7b300000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e2000000000000000000000000000000000000000000000002fb474098f67c0000",
+      "note": "bounded WETH allowance: initial collateral plus the 20 WETH recycled resupply; nothing extra can be pulled by the Pool"
     },
     {
       "step": 19,
