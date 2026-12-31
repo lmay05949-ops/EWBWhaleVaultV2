@@ -35,9 +35,10 @@ jobs:
           python3 scripts/deed-runtime-hashes.py
           python3 scripts/fill-deed-only-unsigned-txs.py
           node scripts/build-weth-facility-payload.mjs
+          node scripts/build-usdc-100k-payload.mjs
           python3 scripts/verify-deed-hashes.py
           echo "commit=${GITHUB_SHA}"
-          git add deploy/deed-runtime-hashes.json deploy/creation-bytecode deploy/runtime-bytecode deploy/deed-only-deployment-manifest.json deploy/deed-only-unsigned-txs.json deploy/weth-facility-unsigned-txs.json
+          git add deploy/deed-runtime-hashes.json deploy/creation-bytecode deploy/runtime-bytecode deploy/deed-only-deployment-manifest.json deploy/deed-only-unsigned-txs.json deploy/weth-facility-unsigned-txs.json deploy/usdc-100k-unsigned-txs.json
           if git diff --cached --quiet; then
             echo "already recorded"
             exit 0
