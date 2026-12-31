@@ -37,20 +37,26 @@ def rpc(method, params):
 
 def main():
     payload = json.loads(pathlib.Path("deploy/usdc-deed-unsigned-txs.json").read_text())
+    pathlib.Path("deploy").mkdir(parents=True, exist_ok=True)
+    anvil_log = open("deploy/anvil.log", "w")
     anvil = subprocess.Popen(
-        ["anvil", "--fork-url", RPC, "--port", "8545", "--auto-impersonate", "--silent"],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        ["anvil", "--fork-url", RPC, "--port", "8545", "--auto-impersonate", "--no-rate-limit"],
+        stdout=anvil_log,
+        stderr=subprocess.STDOUT,
     )
     try:
         for _ in range(120):
+            if anvil.poll() is not None:
+                anvil_log.flush()
+                raise SystemExit("anvil exited early: " + pathlib.Path("deploy/anvil.log").read_text()[-2000:])
             try:
                 if rpc("eth_chainId", []) == "0x1":
                     break
             except Exception:
                 time.sleep(1)
         else:
-            raise SystemExit("anvil fork did not start")
+            anvil_log.flush()
+            raise SystemExit("anvil fork did not start: " + pathlib.Path("deploy/anvil.log").read_text()[-2000:])
         block = int(rpc("eth_blockNumber", []), 16)
         rpc("anvil_setBalance", [BALLET, hex(100 * 10**18)])
         rpc("anvil_impersonateAccount", [DEX_POOL])

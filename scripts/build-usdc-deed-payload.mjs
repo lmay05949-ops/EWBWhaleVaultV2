@@ -410,6 +410,70 @@ function main() {
     },
   };
   writeFileSync('deploy/usdc-deed-unsigned-txs.json', JSON.stringify(payload, null, 2) + '\n');
+
+  // Split: infrastructure only (no collateral, no borrowing) and drawdown only.
+  const infra = transactions.filter((t) => t.step <= 19);
+  const drawdown = transactions.filter((t) => t.step >= 20);
+  writeFileSync(
+    'deploy/wrapper-infra-unsigned-txs.json',
+    JSON.stringify(
+      {
+        schema: 'ewb-wrapper-infrastructure-unsigned-transactions/v1',
+        status: 'UNSIGNED_INFRASTRUCTURE_ONLY',
+        financialStatus: 'HOLD_ACTIVE',
+        chainId: 1,
+        sender: BALLET,
+        note: 'Deployment and wiring only: contract creation, ERC-6551 accounts, deed binding, recorder and caps. No collateral is transferred and nothing is borrowed.',
+        predicted: payload.predicted,
+        transactions: infra,
+        abiChecks: payload.abiChecks,
+      },
+      null,
+      2
+    ) + '\n'
+  );
+  writeFileSync(
+    'deploy/wrapper-drawdown-unsigned-txs.json',
+    JSON.stringify(
+      {
+        schema: 'ewb-wrapper-drawdown-unsigned-transactions/v1',
+        status: 'UNSIGNED_DRAWDOWN_ONLY',
+        financialStatus: 'HOLD_ACTIVE',
+        chainId: 1,
+        sender: BALLET,
+        note: 'Financial operations only: collateral supply, delegation, draw limits and drawUSDC. Sign only with separate financial authorization; requires the infrastructure already deployed and funded collateral.',
+        overCollateralisationPolicy: payload.overCollateralisationPolicy,
+        terms: payload.terms,
+        draws: payload.draws,
+        transactions: drawdown,
+      },
+      null,
+      2
+    ) + '\n'
+  );
+
+  // Raw first transaction (CREATE EWBUnmintedDeedAccount) ready for Ballet to sign.
+  const first = transactions[0];
+  writeFileSync(
+    'deploy/first-tx-raw.json',
+    JSON.stringify(
+      {
+        schema: 'ewb-first-deployment-transaction-raw/v1',
+        chainId: 1,
+        from: BALLET,
+        to: null,
+        nonce: first.nonce,
+        value: '0x0',
+        gas: '0x16e360',
+        data: first.data,
+        creationBytecodeBytes: (first.data.length - 2) / 2,
+        predictedContractAddress: first.returns,
+        note: 'Raw CREATE fields: data includes the constructor (none) and creation bytecode. Set EIP-1559 maxFeePerGas/maxPriorityFeePerGas in Ballet wallet at signing (suggest maxFee 0.5 gwei, priority 0.01 gwei), sign with chainId 1 and broadcast the signed raw transaction on https://etherscan.io/pushTx.',
+      },
+      null,
+      2
+    ) + '\n'
+  );
   console.log('bridge predicted at nonce ' + bridgeNonce + ': ' + bridgeAddress);
   console.log('wrote deploy/usdc-deed-unsigned-txs.json (' + transactions.length + ' Ballet transactions, provider ' + provider + ')');
 }

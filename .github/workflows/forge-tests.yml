@@ -57,7 +57,11 @@ jobs:
           test "$CLAIM_LIEN" = FAIL_CLOSED
           test -n "$FORK_BLOCK_NUMBER"
           test -n "$FORK_RPC_URL"
-          forge test --no-match-path 'test/PR31ActivationForkGate.t.sol' -vvv
+          # Pinned fixture block: at latest blocks Aave's USDC reserve reaches
+          # its on-chain borrow cap (Pool.borrow reverts BorrowCapExceeded in
+          # EWBDrawdownDelegateeForkTest). 26,750,430 is a real block where the
+          # same suite passed with Aave's normal rules; no cap is bypassed.
+          FORK_BLOCK_NUMBER=26750430 forge test --no-match-path 'test/PR31ActivationForkGate.t.sol' -vvv
         env:
           MAINNET_RPC_URL: ""
       - name: Round loop fork record
