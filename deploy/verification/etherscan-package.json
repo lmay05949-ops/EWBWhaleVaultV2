@@ -171,10 +171,10 @@
         "bytecodeHash": "ipfs"
       },
       "creationBytecodeFile": "deploy/creation-bytecode/EWBLienSettlementAdapter.hex",
-      "creationBytes": 6426,
-      "creationSha256": "40a445cfaeb9571b639af58d318bc2e447d3787b1e3bd4f40add63062ba01856",
-      "runtimeBytes": 6123,
-      "runtimeSha256": "11eed06eca92162a25f4d20a87da882bedbb2488b2b2310587a4a382c277d04d",
+      "creationBytes": 6929,
+      "creationSha256": "006c2c7e831ea6e88423564ca97945e14fe6192b999eac680fa93c348b119ffb",
+      "runtimeBytes": 6626,
+      "runtimeSha256": "f9cc9203ae5b852a45757687e3c8b57f0e9bae30f7205fd3ccbe57e5ad6b9b0e",
       "constructorArguments": [
         {
           "type": "address",
