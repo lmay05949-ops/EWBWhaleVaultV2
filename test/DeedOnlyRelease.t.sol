@@ -151,6 +151,7 @@ contract DeedOnlyReleaseTest {
     function testReplaceRecorderBeforeAnyDraw() public {
         fullSequence();
         FakeRecorder first = new FakeRecorder(address(authority), address(0x1111));
+        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", address(0x1111)), abi.encode(0));
         vm.prank(B);
         authority.setRecorder(address(first));
         require(authority.recorder() == address(first) && authority.provider() == address(0x1111));

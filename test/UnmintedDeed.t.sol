@@ -255,6 +255,7 @@ contract UnmintedDeedTest {
     }
 
     function _bindBare(Authority bare) internal {
+        address[2] memory deployed;
         for (uint256 i = 0; i < 2; i++) {
             uint256 id = i == 0 ? 761 : 871;
             unminted(id);
@@ -275,8 +276,12 @@ contract UnmintedDeedTest {
             );
             vm.prank(B);
             bare.setAuthority(id);
+            deployed[i] = proxy;
+        }
+        for (uint256 i = 0; i < 2; i++) {
+            uint256 id = i == 0 ? 761 : 871;
             vm.prank(B);
-            TBA(payable(proxy)).configureDeedRole(address(bare), B);
+            TBA(payable(deployed[i])).configureDeedRole(address(bare), B);
             vm.prank(B);
             bare.approveDeedByController(DEED, id);
         }
