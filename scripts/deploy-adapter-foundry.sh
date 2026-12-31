@@ -48,15 +48,16 @@ else
   echo "ETHERSCAN_API_KEY not set; deployed without verification (run the Etherscan verify workflow with adapter=$ADDR)"
 fi
 
-python3 - "$ADDR" "$TX" "$OWNER" "$PROVIDER" "$BYTES" "$DEPLOYER" "$VERIFIED" <<'PY'
+python3 - "$ADDR" "$TX" "$OWNER" "$PROVIDER" "$BYTES" "$DEPLOYER" "$VERIFIED" "${DEPLOYER_SOURCE:-}" <<'PY'
 import json, pathlib, sys
-addr, tx, owner, provider, size, deployer, verified = sys.argv[1:8]
+addr, tx, owner, provider, size, deployer, verified, source = sys.argv[1:9]
 verified = verified == "true"
 record = {
     "status": "DEPLOYED_AND_VERIFIED_AWAITING_BALLET_BIND" if verified else "DEPLOYED_AWAITING_VERIFICATION_AND_BALLET_BIND",
     "chainId": 1,
     "contract": "EWBLienSettlementAdapter",
     "deployer": deployer,
+    "deployerKeySource": source,
     "address": addr,
     "deploymentTransactionHash": tx,
     "owner": owner,
