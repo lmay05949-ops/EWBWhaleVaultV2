@@ -197,7 +197,7 @@ function main() {
         file: 'deploy/usdc-deed-unsigned-txs.json',
         transactions: 25,
         signOnly: 'ETHERSCAN_ONLY',
-        note: 'Ballet nonces 715-739: deed stack, EWBAaveDrawdownBridge wrapper at nonce 730 with the delegator as immutable provider, setRecorder, facility/lifetime caps 315 WETH, then staged drawUSDC 10,000 / 100,000 / 400,000 USDC minimums (6.18 / 61.74 / 246.94 WETH) swapped and settled to Ballet; the delegator signs its own 4 setup calls (approve, supply 800 WETH, E-Mode 0, approveDelegation 315 WETH) before step 21; rebuild with PROVIDER=0x... once the delegator address is fixed',
+        note: 'Ballet nonces 715-739: deed stack, EWBAaveDrawdownBridge wrapper at nonce 730 with the delegator as immutable provider, setRecorder, facility/lifetime caps 320 WETH, then staged drawUSDC 10,000 / 100,000 / 400,000 USDC minimums (6.27 / 62.66 / 250.61 WETH) swapped and settled to Ballet; the delegator signs its own 4 setup calls (approve, supply 800 WETH, E-Mode 0, approveDelegation WETH) before step 21; rebuild with PROVIDER=0x... once the delegator address is fixed',
       },
     ],
     guide: 'docs/EWB-Etherscan-Sign-Only-Package.md',

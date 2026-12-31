@@ -8,6 +8,7 @@ on:
   push:
     paths:
       - 'scripts/simulate-wrapper-fork.py'
+      - 'scripts/build-usdc-deed-payload.mjs'
       - 'deploy/usdc-deed-unsigned-txs.json'
       - '.github/workflows/wrapper-simulation.yml'
   workflow_dispatch:
@@ -27,9 +28,14 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Rebuild the payload from the current builder
+        run: node scripts/build-usdc-deed-payload.mjs
       - name: Simulate the 29-transaction deployment payload on a fork
         run: python3 scripts/simulate-wrapper-fork.py
       - uses: actions/upload-artifact@v4

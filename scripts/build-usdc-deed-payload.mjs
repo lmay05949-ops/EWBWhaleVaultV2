@@ -29,18 +29,19 @@ const POOL = '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2';
 const LIQUIDATION_THRESHOLD_BPS = 8400;
 const MIN_HEALTH_FACTOR = 2;
 const DEED_FACE_ETH = 630;
-const FACILITY_CAP_WETH = 315; // half the 630 ETH deed face: the face covers the debt 2:1
+const FACILITY_CAP_WETH = 320; // about half the 630 ETH deed face: the face covers the debt ~2:1
 const COLLATERAL_WETH = 800;
 const ETH_USD_REFERENCE = 1636.04; // live Oracle read at preparation; re-read at signing
 const PURPOSE = 'EWB minting-rights deed: unminted rights 761 and 871, 315 ETH each, 630 ETH combined, 730 days';
 // Raw USDC base units (6 decimals): 10,000 / 100,000 / 400,000 USDC.
 const TRANCHE_USDC_BASE = [10_000_000_000n, 100_000_000_000n, 400_000_000_000n];
-// WETH drawn for each tranche, 1% above the reference price so the swap can
-// never undershoot the tranche minimum at a slightly weaker WETH price.
+// WETH drawn for each tranche, ~2.5% above the reference price: covers the
+// 0.05% fee and the roughly 1.3% price impact of selling the stage into the
+// 0.05% WETH/USDC pool, so the swap still clears the exact tranche minimum.
 const TRANCHE_WETH_WEI = [
-  6_180_000_000_000_000_000n,
-  61_740_000_000_000_000_000n,
-  246_940_000_000_000_000_000n,
+  6_270_000_000_000_000_000n,
+  62_660_000_000_000_000_000n,
+  250_610_000_000_000_000_000n,
 ];
 const DEFAULT_DEADLINE = 1814400000; // 2027-07-01T00:00:00Z
 const DEFAULT_EXPIRY = 1867017600; // 2029-03-01 (2027-01-01 reference + 790 days)
@@ -338,7 +339,9 @@ function main() {
       deedFaceEth: DEED_FACE_ETH,
       facilityCapWeth: FACILITY_CAP_WETH,
       note:
-        'Collateral and debt are both WETH, so the health factor does not move with the ETH/USD price. The bridge enforces HF >= 2.0 before and after every draw, and the 315 WETH cap is half the 630 ETH deed face: the deed face covers the whole debt 2:1.',
+        'Collateral and debt are both WETH, so the health factor does not move with the ETH/USD price. The bridge enforces HF >= 2.0 before and after every draw, and the ' +
+        FACILITY_CAP_WETH +
+        ' WETH cap is about half the 630 ETH deed face: the deed face covers the whole debt ~2:1.',
     },
     terms: {
       asset: 'USDC ' + USDC,
