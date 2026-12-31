@@ -133,6 +133,18 @@ After it mines: Ballet holds 10,000 USDC; its Aave account carries 10,000 USDC
 variable debt and ~20 aWETH (HF ≈ 2.70 at the prices above); `cumulativeDrawn` =
 10,000, `remainingFacility` = 0.
 
+## On-chain handshake assertions
+
+Beyond the vault, oracle, delegation and capacity checks, the wrapper now
+asserts in `_configuration()` that the Pool's `ADDRESSES_PROVIDER()` equals Aave
+V3 Ethereum `0x2f39D218133AFaB8F2B819B1066c7E434Ad94E9e`, and in `_credit()`
+that the provider's E-Mode is 0 (`getUserEMode(provider) == 0`) and that the
+USDC reserve is active, not frozen, not paused and borrowing-enabled
+(`getConfiguration(USDC)` bits 56/57/58/60 — live at block 26,751,453: active
+1, frozen 0, borrowing 1, paused 0; Ballet E-Mode 0). The 6c delegatee cap
+(855162000 to `0x2E4C…2738D`) is not part of this wrapper: it requires
+`borrowAllowance(Ballet, wrapper) == 10,000,000,000` exactly.
+
 ## 9. Repay (later, Ballet)
 
 `USDC.approve(Pool 0x8787…A4E2, owed)` then

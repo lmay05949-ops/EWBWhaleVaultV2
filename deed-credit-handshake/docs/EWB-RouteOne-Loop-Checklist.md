@@ -78,3 +78,8 @@ WETH balances, allowance, delegation).
    covenants (no early unlock or revalue, default remedies) are contractual.
 8. Nothing is signed by this repo, and Ballet `0xc82A…46cf` is the sole signer
    for its transactions.
+9. The wrapper asserts the Aave provider `0x2f39…4E9e`, E-Mode 0 for the
+   provider, USDC reserve active/not frozen/not paused/borrowing-enabled, and
+   `borrowAllowance(Ballet, wrapper) == 10,000,000,000` exactly; the Section 6c
+   cap (855162000 to `0x2E4C…2738D`) is not in this wrapper — decide before
+   signing whether that flow applies.

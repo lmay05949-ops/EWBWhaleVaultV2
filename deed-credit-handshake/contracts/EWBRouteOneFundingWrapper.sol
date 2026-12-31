@@ -6,6 +6,8 @@ import {IDeedWhaleVault, IDeedPool, IDeedAddressesProvider, IDeedPriceOracle} fr
 interface IHandshakePool is IDeedPool {
     function supply(address asset, uint256 amount, address onBehalfOf, uint16 referral) external;
     function borrow(address asset, uint256 amount, uint256 mode, uint16 referral, address onBehalfOf) external;
+    function getConfiguration(address asset) external view returns (uint256);
+    function getUserEMode(address user) external view returns (uint256);
 }
 interface IHandshakeDebt {
     function POOL() external view returns (address);
@@ -43,6 +45,7 @@ contract EWBRouteOneFundingWrapper {
     event WethFunded(address indexed lender, uint256 amount, bytes32 indexed commitment);
     address public constant NFT = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address public constant POOL = 0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2;
+    address public constant AAVE_PROVIDER = 0x2f39D218133AFaB8F2B819B1066c7E434Ad94E9e;
     address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address public constant DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
     address public constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
@@ -119,6 +122,7 @@ contract EWBRouteOneFundingWrapper {
         if (block.chainid != 1 || ORACLE.code.length == 0 || WHALE.code.length == 0 || NFT.code.length == 0 ||
             WHALE.codehash != whaleCodeHash || NFT.codehash != nftCodeHash ||
             POOL.code.length == 0 || USDC.code.length == 0 || DEBT.code.length == 0 ||
+            IDeedPool(POOL).ADDRESSES_PROVIDER() != AAVE_PROVIDER ||
             IDeedWhaleVault(WHALE).owner() != BALLET || IDeedWhaleVault(WHALE).paused() ||
             IHandshakeDebt(DEBT).POOL() != POOL ||
             IHandshakeDebt(DEBT).UNDERLYING_ASSET_ADDRESS() != USDC) revert Configuration();
@@ -223,11 +227,25 @@ contract EWBRouteOneFundingWrapper {
         uint256 price = IDeedPriceOracle(oracle).getAssetPrice(USDC);
         if (price == 0 || collateral == 0 || threshold == 0 || threshold > 10_000 || hf < MIN_HF)
             revert InsufficientCapacity();
+        // No E-Mode: the provider must sit in the default (category 0) configuration,
+        // and the USDC reserve must be active, not frozen, not paused and borrowing-enabled.
+        if (IHandshakePool(POOL).getUserEMode(provider) != 0 || !_reserveBorrowable(USDC))
+            revert InsufficientCapacity();
         // No EWB LTV or price-based book coverage gate. Aave capacity and
         // the separately specified projected health factor still apply.
         uint256 drawBase = (amount * price + 999_999) / 1e6;
         if (available < drawBase || collateral * threshold < (debt + drawBase) * 20_000)
             revert InsufficientCapacity();
+    }
+
+    function _reserveBorrowable(address asset) private view returns (bool) {
+        uint256 c = IHandshakePool(POOL).getConfiguration(asset);
+        // Aave V3 ReserveConfiguration bits: 56 active, 57 frozen, 58 borrowing enabled, 60 paused.
+        if (((c >> 56) & 1) == 0) return false;
+        if (((c >> 57) & 1) == 1) return false;
+        if (((c >> 58) & 1) == 0) return false;
+        if (((c >> 60) & 1) == 1) return false;
+        return true;
     }
 
     /// @notice A contract provider may call directly if its reviewed authorization
