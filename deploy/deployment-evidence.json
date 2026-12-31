@@ -1,0 +1,202 @@
+{
+  "schema": "ewb-deployment-evidence/v1",
+  "status": "NOT_DEPLOYED",
+  "chainId": 1,
+  "owner": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "financialStatus": "HOLD_ACTIVE",
+  "statement": "No transaction has been broadcast. All deployed addresses, deployment transaction hashes, Etherscan verification results and eth_getCode readings are null until a signed deployment is recorded; nothing in this package claims a live deployment.",
+  "compiler": {
+    "solc": "0.8.19",
+    "optimizerRuns": 200,
+    "evmVersion": "paris",
+    "viaIr": false,
+    "bytecodeHash": "ipfs"
+  },
+  "unsignedDeploymentPayload": "deploy/usdc-deed-unsigned-txs.json",
+  "signingInstructions": "docs/EWB-Wrapper-Sign-Off.md",
+  "verificationGuide": "docs/EWB-Production-Deployment-And-Verification.md",
+  "contracts": [
+    {
+      "name": "EWBUnmintedDeedAccount",
+      "sourceFiles": [
+        "contracts/EWBUnmintedDeedAccount.sol",
+        "contracts/EWBTokenBoundAccount.sol"
+      ],
+      "compiler": {
+        "solc": "0.8.19",
+        "optimizerRuns": 200,
+        "evmVersion": "paris",
+        "viaIr": false,
+        "bytecodeHash": "ipfs"
+      },
+      "creationBytecode": {
+        "file": "deploy/creation-bytecode/EWBUnmintedDeedAccount.hex",
+        "bytes": 6176,
+        "sha256": "c4088e7e962f2cb25291994fadb298d2f39acb698995d311686267938cab5ded"
+      },
+      "runtimeTemplateBytecode": {
+        "file": "deploy/runtime-bytecode/EWBUnmintedDeedAccount.hex",
+        "bytes": 6144,
+        "sha256": "0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544"
+      },
+      "abiFile": "deploy/verification/abi/EWBUnmintedDeedAccount.json",
+      "selectorTable": "deploy/verification/EWBUnmintedDeedAccount.abi.json",
+      "standardJsonInput": "deploy/verification/EWBUnmintedDeedAccount.standard.json",
+      "constructorArguments": [],
+      "constructorArgsAbiEncoded": "0x",
+      "predictedAddress": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+      "deployedAddress": null,
+      "deploymentTransactionHash": null,
+      "etherscanVerified": null,
+      "etherscanCodeUrl": null,
+      "etherscanReadUrl": null,
+      "etherscanWriteUrl": null
+    },
+    {
+      "name": "EWBUnmintedRightsVault",
+      "sourceFiles": [
+        "contracts/EWBUnmintedRightsVault.sol"
+      ],
+      "compiler": {
+        "solc": "0.8.19",
+        "optimizerRuns": 200,
+        "evmVersion": "paris",
+        "viaIr": false,
+        "bytecodeHash": "ipfs"
+      },
+      "creationBytecode": {
+        "file": "deploy/creation-bytecode/EWBUnmintedRightsVault.hex",
+        "bytes": 5444,
+        "sha256": "e371220fd14bd260ddf6039609bbd78d28499ff55199124a4217e45d5b8b79a5"
+      },
+      "runtimeTemplateBytecode": {
+        "file": "deploy/runtime-bytecode/EWBUnmintedRightsVault.hex",
+        "bytes": 5231,
+        "sha256": "ec07a9013d8d897893ada1b8f1185214d2446823f82ef7e0f0c57d82d9e63fce"
+      },
+      "abiFile": "deploy/verification/abi/EWBUnmintedRightsVault.json",
+      "selectorTable": "deploy/verification/EWBUnmintedRightsVault.abi.json",
+      "standardJsonInput": "deploy/verification/EWBUnmintedRightsVault.standard.json",
+      "constructorArguments": [
+        {
+          "type": "address",
+          "value": "0x5a82a37899219f58cBd21D7F1873554eb5A21bEe",
+          "note": "oracle"
+        }
+      ],
+      "constructorArgsAbiEncoded": "0x0000000000000000000000005a82a37899219f58cbd21d7f1873554eb5a21bee",
+      "predictedAddress": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "deployedAddress": null,
+      "deploymentTransactionHash": null,
+      "etherscanVerified": null,
+      "etherscanCodeUrl": null,
+      "etherscanReadUrl": null,
+      "etherscanWriteUrl": null
+    },
+    {
+      "name": "EWBMintingRightsAuthority",
+      "sourceFiles": [
+        "contracts/EWBMintingRightsAuthority.sol"
+      ],
+      "compiler": {
+        "solc": "0.8.19",
+        "optimizerRuns": 200,
+        "evmVersion": "paris",
+        "viaIr": false,
+        "bytecodeHash": "ipfs"
+      },
+      "creationBytecode": {
+        "file": "deploy/creation-bytecode/EWBMintingRightsAuthority.hex",
+        "bytes": 17344,
+        "sha256": "6336d2cb753d21e5a57283844c4c0e85a1f241d691bb42deea8f71db171cd525"
+      },
+      "runtimeTemplateBytecode": {
+        "file": "deploy/runtime-bytecode/EWBMintingRightsAuthority.hex",
+        "bytes": 16806,
+        "sha256": "1b38a924df0e1355dcb05f0fff912c89316b63af4e2c6bd59b467c0e3d6b9ec7"
+      },
+      "abiFile": "deploy/verification/abi/EWBMintingRightsAuthority.json",
+      "selectorTable": "deploy/verification/EWBMintingRightsAuthority.abi.json",
+      "standardJsonInput": "deploy/verification/EWBMintingRightsAuthority.standard.json",
+      "constructorArguments": [
+        {
+          "type": "address",
+          "value": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+          "note": "implementation"
+        },
+        {
+          "type": "address",
+          "value": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+          "note": "vault"
+        }
+      ],
+      "constructorArgsAbiEncoded": "0x000000000000000000000000cdb004ae6b70cd45bbb646750502ef659aa79c7f00000000000000000000000070878369fd32a215a988b33e30e4200bb4e58ed3",
+      "predictedAddress": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
+      "deployedAddress": null,
+      "deploymentTransactionHash": null,
+      "etherscanVerified": null,
+      "etherscanCodeUrl": null,
+      "etherscanReadUrl": null,
+      "etherscanWriteUrl": null
+    },
+    {
+      "name": "EWBAaveDrawdownBridge",
+      "sourceFiles": [
+        "contracts/EWBAaveDrawdownBridge.sol"
+      ],
+      "compiler": {
+        "solc": "0.8.19",
+        "optimizerRuns": 200,
+        "evmVersion": "paris",
+        "viaIr": false,
+        "bytecodeHash": "ipfs"
+      },
+      "creationBytecode": {
+        "file": "deploy/creation-bytecode/EWBAaveDrawdownBridge.hex",
+        "bytes": 13287,
+        "sha256": "23b74c0d8a6883f445fc2234a430f57322511f0afc4e2e4824eb35e3086f7ee6"
+      },
+      "runtimeTemplateBytecode": {
+        "file": "deploy/runtime-bytecode/EWBAaveDrawdownBridge.hex",
+        "bytes": 12399,
+        "sha256": "61bbe282ff942e86ae22828a3f95c073d6d7b3bf5663fed7766c7d826a5cf015"
+      },
+      "abiFile": "deploy/verification/abi/EWBAaveDrawdownBridge.json",
+      "selectorTable": "deploy/verification/EWBAaveDrawdownBridge.abi.json",
+      "standardJsonInput": "deploy/verification/EWBAaveDrawdownBridge.standard.json",
+      "constructorArguments": [
+        {
+          "type": "address",
+          "value": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+          "note": "provider (Ballet default)"
+        },
+        {
+          "type": "address",
+          "value": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+          "note": "implementation"
+        },
+        {
+          "type": "address",
+          "value": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
+          "note": "authority"
+        }
+      ],
+      "constructorArgsAbiEncoded": "0x000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf000000000000000000000000cdb004ae6b70cd45bbb646750502ef659aa79c7f000000000000000000000000a4a8080a7836902e4e97536137039d2a945ffd85",
+      "predictedAddress": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
+      "deployedAddress": null,
+      "deploymentTransactionHash": null,
+      "etherscanVerified": null,
+      "etherscanCodeUrl": null,
+      "etherscanReadUrl": null,
+      "etherscanWriteUrl": null
+    }
+  ],
+  "postDeploymentEvidenceRequired": [
+    "Mainnet deployment transaction hash per contract",
+    "Actual deployed contract address per contract",
+    "Etherscan source-code verification result per contract",
+    "Direct Etherscan Read Contract and Write Contract links",
+    "Alchemy eth_getCode confirmation (bytes length) per deployed address",
+    "Recorded live-deployment.json committed from the deployment run"
+  ]
+}
