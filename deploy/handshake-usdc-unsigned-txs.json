@@ -120,7 +120,8 @@
     "WhaleVault V1 0x7048...07529 cannot tier or lock rights 761/871: lockCount() 0, tokenTiers(761)/(871) = (0, false), tiersLocked() true. Read at block 26,749,940: setTokenTiers([761,871],[0,0]) from Ballet reverts \"Tiers permanently locked\"; lockMintingRights([761,871], purpose, expiry) from Ballet reverts TierNotAssigned(761) (0x7acb76dc, arg 761). The packaged handshake hardcodes WHALE = V1, so its _security() check cannot pass on live state until a lock record exists over 761/871.",
     "Oracle floor is 4.29 ETH and fresh at block 26,749,902 (manualFloorMaxAge 604,800 s); it must still be fresh when bindAndDrawAsBallet is sent.",
     "Ballet holds 0 WETH and 0 Aave collateral (collateral 0, debt 0, HF max) and has no WETH provider; the handshake supplies no collateral.",
-    "Ballet pending nonce 715 at block 26,749,902; re-read before signing."
+    "Ballet pending nonce 715 at block 26,749,902; re-read before signing.",
+    "Not enforced lending on V1: WhaleVault V1 unlockMintingRights is owner-only with no debt check and the handshake has no remaining balance read, so the lock can be unlocked by the owner while the loan stands, and the handshake has no default or seizure function. Use the authority-gated stack (handshake-weth-unsigned-txs.json) where release and unlock wait for repayment."
   ],
   "abiChecks": {
     "bindAndDrawAsBalletSelector": "0xc0f7bc13",

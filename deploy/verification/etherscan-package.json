@@ -72,10 +72,10 @@
         "bytecodeHash": "ipfs"
       },
       "creationBytecodeFile": "deploy/creation-bytecode/EWBUnmintedRightsVault.hex",
-      "creationBytes": 5430,
-      "creationSha256": "b632a7cf771f10d352b546f022874fd2f93f9643825ec1f5f3b0c088be758e59",
-      "runtimeBytes": 5217,
-      "runtimeSha256": "86a6388186181fee352e07b64dd9140cb240604013b2853468336b889a51fa1c",
+      "creationBytes": 5444,
+      "creationSha256": "e371220fd14bd260ddf6039609bbd78d28499ff55199124a4217e45d5b8b79a5",
+      "runtimeBytes": 5231,
+      "runtimeSha256": "ec07a9013d8d897893ada1b8f1185214d2446823f82ef7e0f0c57d82d9e63fce",
       "constructorArguments": [
         {
           "type": "address",

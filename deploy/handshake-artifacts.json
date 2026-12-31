@@ -25,10 +25,10 @@
     },
     "EWBHandshakeWeth": {
       "source": "contracts/EWBDeedCreditHandshake.sol:EWBDeedCreditHandshake",
-      "creationBytes": 13611,
-      "creationSha256": "6e5e93d996a5e7434ffb452fdb33e7c254fcae71e25d5fe81ea959beb48a72e2",
-      "runtimeTemplateBytes": 11926,
-      "runtimeTemplateSha256": "d7181e1d718c49b7ccea125dd47f9c9813f26679b61eaf465aa13428f13956ab"
+      "creationBytes": 14169,
+      "creationSha256": "f34c4a50e16476cb14b26275676077e78aef889b8eb79fbec747418ee1023ee9",
+      "runtimeTemplateBytes": 12470,
+      "runtimeTemplateSha256": "4948d0366cff00541a3787be97a53b0bbcaba96286adceb79663c386496ed973"
     }
   }
 }
