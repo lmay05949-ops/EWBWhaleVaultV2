@@ -36,8 +36,11 @@ treat this as deployment authorization.
   deed-only deployment and left the vault locked past 730 days.
 * `replaceRecorder(address)` lets Ballet replace a recorder only while no draw
   has been recorded (`drawnWeth == 0`) and neither provider owes WETH debt; once
-  a draw is recorded the recorder is fixed. This is the recovery path if a wired
-  recorder is unusable before financing.
+  a draw is recorded the recorder is fixed. While a lock is bound, both the
+  outgoing and incoming recorders must also answer
+  `outstandingByLock(whaleLockId)` with a readable zero, so a seeded USDC
+  obligation cannot be orphaned by the swap. This is the recovery path if a
+  wired recorder is unusable before financing.
 * No fallback path lets release pass while USDC principal is outstanding or
   unreadable under a configured recorder.
 
@@ -56,9 +59,14 @@ The Escrow `0x056C4FC994aA6e60212D440bEf5c4C5AEf25630D` is untouched and is not
   `testReleaseFailsClosedOnRevertingRecorder`,
   `testReleaseFailsClosedOnShortAnswer`, `testEnforcedForBindsExactLockAndRights`,
   `testReleaseWithoutRecorderSucceedsWhenNoDrawRecorded`.
-* `test/DeedOnlyRelease.t.sol`: full deed-only sequence with no recorder wired
-  (duplicate pledge refused, early unlock/release revert, release at maturity
-  succeeds, vault unlock follows) and `replaceRecorder` before/after a draw.
+* `test/DeedOnlyRelease.t.sol`: exact 15-step production manifest order with
+  the production deed ID (duplicate pledge refused, early unlock/release
+  revert, release at maturity succeeds, vault unlock follows),
+  `testProductionDeedIdDerivation`, and `replaceRecorder` before/after a draw,
+  with USDC obligations on either recorder blocking a swap.
+* `test/DeedOnlyProductionSequenceFork.t.sol`: the same 15-step sequence on a
+  Mainnet fork against the live ERC-6551 registry, collection and oracle,
+  ending in zero-debt release and vault unlock.
 * `test/DeedGateMock.sol`: implements `enforcedFor` and a settable bound lock.
 * `test/DualApproval.t.sol`: WETH-only recorder mocks answer
   `outstandingByLock(7) = 0`; release now reverts without that getter.

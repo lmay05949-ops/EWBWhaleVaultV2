@@ -14,18 +14,27 @@ contract FakeRecorder {
         authority = authority_;
         provider = provider_;
     }
+
+    function setOutstanding(uint256 lockId, uint256 amount) external {
+        outstandingByLock[lockId] = amount;
+    }
 }
 
 /// @notice Deed-only deployment (no facility recorder wired) must still be able
 ///         to release the deed after maturity with zero debt and let Ballet
-///         unlock the vault; a configured recorder stays fail-closed.
+///         unlock the vault; a configured recorder stays fail-closed. The full
+///         sequence runs in the exact production manifest order and with the
+///         production deed ID.
 contract DeedOnlyReleaseTest {
     VmPair constant vm = VmPair(address(uint160(uint256(keccak256("hevm cheat code")))));
     address constant B = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address constant N = 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4;
     address constant O = address(0x2222);
     address constant R = 0x000000006551c19487814612e58FE06813775758;
-    bytes32 constant DEED = keccak256("deed-only fixture v1");
+    address constant ORACLE = 0x5A82A37899219f58cBd21D7F1873554eb5A21bEe;
+    bytes32 constant DEED = 0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af;
+    string constant PURPOSE =
+        "EWB minting-rights deed: unminted rights 761 and 871, 315 ETH each, 630 ETH combined, 730 days";
     Vault vault;
     Authority authority;
     address impl;
@@ -44,7 +53,7 @@ contract DeedOnlyReleaseTest {
         );
     }
 
-    function account(uint256 id) internal returns (TBA result) {
+    function makeAccount(uint256 id) internal returns (TBA result) {
         unminted(id);
         address proxy = address(uint160(0x10000 + id));
         vm.etch(
@@ -61,8 +70,6 @@ contract DeedOnlyReleaseTest {
             abi.encodeWithSignature("account(address,bytes32,uint256,address,uint256)", impl, bytes32(0), 1, N, id),
             abi.encode(proxy)
         );
-        vm.prank(B);
-        authority.setAuthority(id);
         return TBA(payable(proxy));
     }
 
@@ -72,16 +79,13 @@ contract DeedOnlyReleaseTest {
         vm.etch(O, hex"00");
         vm.mockCall(O, abi.encodeWithSignature("getETHUSDPrice()"), abi.encode(1500 ether));
         vm.mockCall(O, abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether));
-        unminted(761);
-        unminted(871);
-        vault = Vault(deploy("EWBUnmintedRightsVault.sol:EWBUnmintedRightsVault", abi.encode(O)));
+        vm.mockCall(ORACLE, abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether));
+        // Steps 1-3 of the production manifest: implementation, vault, authority.
         impl = deploy("EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount", "");
+        vault = Vault(deploy("EWBUnmintedRightsVault.sol:EWBUnmintedRightsVault", abi.encode(O)));
         authority = Authority(
             deploy("EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", abi.encode(impl, address(vault)))
         );
-        vm.prank(B);
-        authority.setImplementationApproval(impl, true);
-        vm.mockCall(authority.ORACLE(), abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether));
         // Deliberately no setRecorder: this is the deed-only deployment.
     }
 
@@ -91,25 +95,51 @@ contract DeedOnlyReleaseTest {
         out[1] = 871;
     }
 
+    /// @notice Exact order of the 15-step deed-only manifest: accounts,
+    ///         approval, authorities, roles, vault wiring, lock, deed approvals,
+    ///         bind. No recorder is wired.
     function fullSequence() internal returns (TBA a, TBA b) {
-        a = account(761);
-        b = account(871);
+        a = makeAccount(761); // step 4
+        b = makeAccount(871); // step 5
         vm.prank(B);
-        vault.setDeedAuthority(address(authority));
+        authority.setImplementationApproval(impl, true); // step 6
         vm.prank(B);
-        a.configureDeedRole(address(authority), B);
+        authority.setAuthority(761); // step 7
         vm.prank(B);
-        b.configureDeedRole(address(authority), B);
+        authority.setAuthority(871); // step 8
         vm.prank(B);
-        authority.approveDeedByController(DEED, 761);
+        a.configureDeedRole(address(authority), B); // step 9
         vm.prank(B);
-        authority.approveDeedByController(DEED, 871);
+        b.configureDeedRole(address(authority), B); // step 10
         vm.prank(B);
-        vault.lockDeedRights(
-            ids(), "EWB minting-rights deed: unminted rights 761 and 871, 630 ETH, 730 days", block.timestamp + 730 days
+        vault.setDeedAuthority(address(authority)); // step 11
+        vm.prank(B);
+        uint256 lockId = vault.lockDeedRights(ids(), PURPOSE, block.timestamp + 730 days); // step 12
+        require(lockId == 1, "lock id");
+        vm.prank(B);
+        authority.approveDeedByController(DEED, 761); // step 13
+        vm.prank(B);
+        authority.approveDeedByController(DEED, 871); // step 14
+        vm.prank(B);
+        authority.bindLock(lockId, DEED); // step 15
+    }
+
+    function testProductionDeedIdDerivation() public {
+        bytes32 derived = keccak256(
+            abi.encode(
+                keccak256("EWB_MINTING_RIGHTS_DEED_V1"),
+                uint256(1),
+                B,
+                N,
+                uint256(761),
+                uint256(871),
+                uint256(315 ether),
+                uint256(630 ether),
+                uint256(730 days),
+                uint256(20 ether)
+            )
         );
-        vm.prank(B);
-        authority.bindLock(1, DEED);
+        require(derived == DEED, "deed id derivation");
     }
 
     function testDeedOnlySequenceAndZeroDebtReleaseWithoutRecorder() public {
@@ -118,6 +148,9 @@ contract DeedOnlyReleaseTest {
         require(authority.locked() && authority.enforced(block.timestamp), "deed enforced");
         require(a.deedAuthority() == address(authority) && b.deedSigner() == B, "roles configured");
         require(authority.oracleFloorEth() == 4.29 ether && authority.deedValueEth() == 630 ether, "face vs floor");
+        require(authority.deedHash() == DEED, "production deed");
+        (uint256[] memory locked, uint256 face,,,, bool active,) = vault.getLock(1);
+        require(locked.length == 2 && face == 630 ether && active, "vault lock");
 
         // Duplicate pledge is refused.
         vm.prank(B);
@@ -180,6 +213,44 @@ contract DeedOnlyReleaseTest {
         vm.prank(B);
         vm.expectRevert(Authority.InvalidState.selector);
         authority.replaceRecorder(address(foreign));
+    }
+
+    function testReplaceRecorderRefusedWhileUsdcOutstanding() public {
+        fullSequence();
+        FakeRecorder first = new FakeRecorder(address(authority), address(0x1111));
+        vm.mockCall(
+            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", address(0x1111)), abi.encode(0)
+        );
+        vm.prank(B);
+        authority.setRecorder(address(first));
+        first.setOutstanding(1, 5_000e6);
+        FakeRecorder second = new FakeRecorder(address(authority), address(0x2222));
+        vm.mockCall(
+            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", address(0x2222)), abi.encode(0)
+        );
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Authority.UsdcOutstanding.selector, 5_000e6));
+        authority.replaceRecorder(address(second));
+        require(authority.recorder() == address(first));
+    }
+
+    function testReplaceRecorderRefusedWhenNewRecorderHasObligation() public {
+        fullSequence();
+        FakeRecorder first = new FakeRecorder(address(authority), address(0x1111));
+        vm.mockCall(
+            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", address(0x1111)), abi.encode(0)
+        );
+        vm.prank(B);
+        authority.setRecorder(address(first));
+        FakeRecorder second = new FakeRecorder(address(authority), address(0x2222));
+        second.setOutstanding(1, 1_000e6);
+        vm.mockCall(
+            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", address(0x2222)), abi.encode(0)
+        );
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Authority.UsdcOutstanding.selector, 1_000e6));
+        authority.replaceRecorder(address(second));
+        require(authority.recorder() == address(first));
     }
 
     function testReplaceRecorderRefusedAfterRecordedDraw() public {

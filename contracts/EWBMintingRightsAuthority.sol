@@ -205,16 +205,25 @@ contract EWBMintingRightsAuthority {
     /// @notice Ballet may replace the recorder while no drawdown has ever been
     ///         recorded (drawnWeth == 0) and both the outgoing and incoming
     ///         providers owe no WETH debt. Once a draw is recorded the recorder
-    ///         is fixed. This is the recovery path if a wired recorder turns out
-    ///         to be unusable before any financing.
+    ///         is fixed. Both recorders must also answer
+    ///         outstandingByLock(whaleLockId) with zero when a lock is bound,
+    ///         so a seeded or misconfigured USDC obligation cannot be orphaned
+    ///         by the swap. This is the recovery path if a wired recorder turns
+    ///         out to be unusable before any financing.
     function replaceRecorder(address recorder_) external onlyOwner {
-        if (recorder == address(0) || drawnWeth != 0 || debtWeth() != 0) revert InvalidState();
+        address current = recorder;
+        if (current == address(0) || drawnWeth != 0 || debtWeth() != 0) revert InvalidState();
         if (recorder_.code.length == 0 || IFacilityRecorder(recorder_).authority() != address(this)) {
             revert InvalidState();
         }
         address newProvider = IFacilityRecorder(recorder_).provider();
         if (newProvider == address(0) || IFacilityDebt(WETH_DEBT).balanceOf(newProvider) != 0) {
             revert InvalidState();
+        }
+        uint256 lockId = whaleLockId;
+        if (lockId != 0) {
+            _requireNoRecorderDebt(current, lockId);
+            _requireNoRecorderDebt(recorder_, lockId);
         }
         recorder = recorder_;
         provider = newProvider;
@@ -346,17 +355,23 @@ contract EWBMintingRightsAuthority {
         if (rec != address(0)) {
             uint256 lockId = whaleLockId;
             if (lockId == 0) revert UsdcDebtUnreadable(lockId);
-            (bool ok, bytes memory data) =
-                rec.staticcall(abi.encodeWithSelector(IRecorderUsdcDebt.outstandingByLock.selector, lockId));
-            if (!ok || data.length < 32) revert UsdcDebtUnreadable(lockId);
-            uint256 usdcOutstanding = abi.decode(data, (uint256));
-            if (usdcOutstanding != 0) revert UsdcOutstanding(usdcOutstanding);
+            _requireNoRecorderDebt(rec, lockId);
         } else if (drawnWeth != 0) {
             revert UsdcDebtUnreadable(whaleLockId);
         }
         if (block.timestamp < expiresAt) revert NotMatured(expiresAt);
         locked = false;
         emit Released(block.timestamp);
+    }
+
+    /// @dev A recorder must return a full 32-byte word; a revert or short
+    ///      answer is unreadable and a nonzero answer is outstanding USDC.
+    function _requireNoRecorderDebt(address rec, uint256 lockId) private view {
+        (bool ok, bytes memory data) =
+            rec.staticcall(abi.encodeWithSelector(IRecorderUsdcDebt.outstandingByLock.selector, lockId));
+        if (!ok || data.length < 32) revert UsdcDebtUnreadable(lockId);
+        uint256 usdcOutstanding = abi.decode(data, (uint256));
+        if (usdcOutstanding != 0) revert UsdcOutstanding(usdcOutstanding);
     }
 
     function enforced(uint256 minExpiry) public view returns (bool) {
