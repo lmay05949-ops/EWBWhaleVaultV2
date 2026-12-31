@@ -41,6 +41,7 @@
     {
       "name": "EWBUnmintedDeedAccount",
       "standardJsonInput": "deploy/verification/EWBUnmintedDeedAccount.standard.json",
+      "abiFile": "deploy/verification/EWBUnmintedDeedAccount.abi.json",
       "compiler": {
         "solc": "0.8.19",
         "optimizerRuns": 200,
@@ -61,6 +62,7 @@
     {
       "name": "EWBUnmintedRightsVault",
       "standardJsonInput": "deploy/verification/EWBUnmintedRightsVault.standard.json",
+      "abiFile": "deploy/verification/EWBUnmintedRightsVault.abi.json",
       "compiler": {
         "solc": "0.8.19",
         "optimizerRuns": 200,
@@ -87,6 +89,7 @@
     {
       "name": "EWBMintingRightsAuthority",
       "standardJsonInput": "deploy/verification/EWBMintingRightsAuthority.standard.json",
+      "abiFile": "deploy/verification/EWBMintingRightsAuthority.abi.json",
       "compiler": {
         "solc": "0.8.19",
         "optimizerRuns": 200,
@@ -118,6 +121,7 @@
     {
       "name": "EWBAaveDrawdownBridge",
       "standardJsonInput": "deploy/verification/EWBAaveDrawdownBridge.standard.json",
+      "abiFile": "deploy/verification/EWBAaveDrawdownBridge.abi.json",
       "compiler": {
         "solc": "0.8.19",
         "optimizerRuns": 200,
@@ -126,10 +130,10 @@
         "bytecodeHash": "ipfs"
       },
       "creationBytecodeFile": "deploy/creation-bytecode/EWBAaveDrawdownBridge.hex",
-      "creationBytes": 9618,
-      "creationSha256": "d157ae16e7ccc3dfc5b72b659d6f7d697ef5d813bcd3493e7fc9ffde389cc792",
-      "runtimeBytes": 8799,
-      "runtimeSha256": "0e2bf7b161fcfd871c07bc2fe0864013812dca8ee9e58c2bc3a6c8aab5c0665b",
+      "creationBytes": 12458,
+      "creationSha256": "7c9474474376b80292ec3d5b2dbb301d8244fcf39248cc7e6f46cb8c8392d73d",
+      "runtimeBytes": 11604,
+      "runtimeSha256": "09649fc3541335c0582372d8df109d585a064a3d0a6433dd9ec2356760787f5f",
       "constructorArguments": [
         {
           "type": "address",
