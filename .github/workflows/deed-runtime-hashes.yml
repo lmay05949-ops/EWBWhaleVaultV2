@@ -3,7 +3,7 @@ name: Deed contract hashes (HOLD)
 # Records the compiled runtime and creation bytecode hashes of the deed
 # contracts into deploy/deed-runtime-hashes.json so the deed-only manifest can
 # cite expected hashes for the commit that ran. Read-only build: no deployment,
-# no signing, no broadcast. Financial HOLD.
+# no signing, no broadcast. Financial HOLD. (Re-run to refresh the certificate.)
 
 on:
   push:
