@@ -110,6 +110,7 @@ contract UnmintedRightsVaultTest {
 
     function testVaultOwnedByBallet() public {
         require(vault.owner() == B && vault.controller() == B);
+        require(!vault.paused(), "vault is never paused");
         require(authority.balletControlsMintingRights());
     }
 

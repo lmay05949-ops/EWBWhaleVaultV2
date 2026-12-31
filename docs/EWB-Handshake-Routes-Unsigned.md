@@ -88,14 +88,27 @@ liquidation threshold needs at least 47.6190 WETH collateral for exactly HF 2.0.
 
 **Blockers (live):**
 
-- `EWBUnmintedRightsVault` has no `paused()` getter. The WETH handshake's
-  `_configuration()` calls `IDeedDeedWhaleVault(WHALE).paused()` where WHALE is
-  `authority.vault()`, so its constructor reverts `Configuration()` against the
-  current deed stack until the vault exposes `paused()` (false) or the
-  authority is wired to a vault that does (for example `EWBWhaleVaultFresh`
-  exposes `bool public paused`).
 - The authority and vault are not deployed: steps 1–15 deploy and bind them.
 - Ballet holds 0 WETH; a WETH holder must supply the collateral.
+
+## What is enforced on chain
+
+- **Deed stays locked until repaid.** The handshake is the authority's recorder
+  and answers `outstandingByLock(lockId)` with the provider's WETH debt.
+  `EWBMintingRightsAuthority.release()` requires `debtWeth() == 0` and a readable
+  zero from that getter, and `EWBUnmintedRightsVault.unlockDeedRights` requires
+  the authority released: the deed cannot be unlocked while the loan is open.
+- **Underwritten against the deed.** `_credit` reads the authority's recorded
+  stated deed value (`lockState`) and refuses a draw above `DEED_LTV_BPS` 5000
+  of it — 315 ETH on the 630 ETH face — failing closed on a zero value.
+- **Health factor and delegation** are checked before and after the borrow in
+  `_borrowAndForward`, and the exact tranche allowance is consumed to zero.
+- **The packaged USDC route is not enforced lending on V1.** WhaleVault V1
+  `unlockMintingRights` is owner-only with no debt check, the handshake keeps
+  no remaining balance read, and neither handshake has a default or seizure
+  function. Liquidation stays the EWBCreditBridge (default/write-off with the
+  lifecycle vault hooks) or the ERC-6551 account lien route; the unminted-rights
+  accounts (`EWBUnmintedDeedAccount`) carry validation roles only, no lien.
 
 ## Verification inputs
 

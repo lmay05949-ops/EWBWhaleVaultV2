@@ -90,6 +90,12 @@ contract EWBUnmintedRightsVault {
         return OWNER;
     }
 
+    /// @notice Read-only pause state for the vault interface the deed credit
+    ///         handshake reads. This vault has no pause switch, so it is false.
+    function paused() external pure returns (bool) {
+        return false;
+    }
+
     function isMintingRightLocked(uint256 tokenId) public view returns (bool) {
         uint256 id = tokenIdToLockId[tokenId];
         return id != 0 && _locks[id].active;

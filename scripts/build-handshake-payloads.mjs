@@ -327,6 +327,7 @@ function main() {
       'Oracle floor is 4.29 ETH and fresh at block 26,749,902 (manualFloorMaxAge 604,800 s); it must still be fresh when bindAndDrawAsBallet is sent.',
       'Ballet holds 0 WETH and 0 Aave collateral (collateral 0, debt 0, HF max) and has no WETH provider; the handshake supplies no collateral.',
       'Ballet pending nonce 715 at block 26,749,902; re-read before signing.',
+      'Not enforced lending on V1: WhaleVault V1 unlockMintingRights is owner-only with no debt check and the handshake has no remaining balance read, so the lock can be unlocked by the owner while the loan stands, and the handshake has no default or seizure function. Use the authority-gated stack (handshake-weth-unsigned-txs.json) where release and unlock wait for repayment.',
     ],
     abiChecks: {
       bindAndDrawAsBalletSelector: bindSelector,
@@ -417,7 +418,7 @@ function main() {
 
   const wethPayload = {
     schema: 'ewb-handshake-weth-unsigned-transactions/v1',
-    status: 'UNSIGNED_TEMPLATE_BLOCKED_ON_VAULT_PAUSE',
+    status: 'UNSIGNED_TEMPLATE_READY_FOR_DEPLOYMENT',
     financialStatus: 'HOLD_ACTIVE',
     signingEnabled: false,
     broadcastEnabled: false,
@@ -458,6 +459,11 @@ function main() {
       rights: [761, 871],
       entrypoint: 'bindAndDrawAsBallet((bytes32,bytes32,bytes32,uint256,uint256,uint256))',
       entrypointSelector: bindSelector,
+      deedLtvBps: 5000,
+      underwriting:
+        'draw <= 50% of the authority recorded stated deed value (630 ETH face -> 315 ETH), read live in _credit; zero deed value fails closed',
+      enforcement:
+        'the handshake is the authority recorder and answers outstandingByLock(lockId) with the provider WETH debt, so authority.release() and the vault unlock fail closed until the loan is repaid; the handshake has no default or seizure function, so liquidation stays the EWBCreditBridge / ERC-6551 lien route',
     },
     predicted: {
       handshake: wethHandshake,
@@ -506,9 +512,9 @@ function main() {
       'EWBGorillaOracle floor fresh and <= 315 ETH at bind',
     ],
     blockers: [
-      'EWBUnmintedRightsVault has no paused() getter: the WETH handshake constructor calls IDeedWhaleVault(WHALE).paused() in _configuration(), so it reverts Configuration() against the current deed stack until the vault exposes paused() (bool, false) or the authority is wired to a vault that does (e.g. EWBWhaleVaultFresh has bool public paused).',
       'Authority and vault are not deployed yet; steps 1-15 deploy and bind them.',
       'Ballet holds 0 WETH (balance checked at block 26,749,940: ~0.019 ETH native, 0 WETH); a WETH holder must supply collateral on Ballet behalf.',
+      'No default or seizure function exists in the handshake: the loan is enforced by the recorder release gate (deed stays locked until repaid) but liquidation is the EWBCreditBridge / ERC-6551 lien route, not this contract.',
     ],
     abiChecks: {
       bindAndDrawAsBalletSelector: bindSelector,

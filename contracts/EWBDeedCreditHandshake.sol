@@ -42,6 +42,10 @@ interface IHandshakeAuthority {
     function recordRepay(uint256 amount, uint256 beforeDebt) external;
     function enforced(uint256 minExpiry) external view returns (bool);
     function whaleLockId() external view returns (uint256);
+    function lockState()
+        external
+        view
+        returns (uint256, uint256, uint256, uint256, uint256, uint256, bytes32);
 }
 
 /// @notice Undeployed non-revolving Route B facility prototype. Checks a specific existing lock and
@@ -64,6 +68,10 @@ contract EWBDeedCreditHandshake {
     uint256 public constant INITIAL_DRAW = 20 ether;
     uint256 public constant TERM = 730 days;
     uint256 public constant MIN_HF = 2e18;
+    /// @dev The loan is underwritten against the deed: the principal may never
+    ///      exceed half of the authority's recorded stated deed value, so the
+    ///      pledged rights cover the whole debt at least 2:1.
+    uint256 public constant DEED_LTV_BPS = 5_000;
 
     bytes32 private constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
@@ -229,12 +237,26 @@ contract EWBDeedCreditHandshake {
         return FACILITY_CAP - cumulativeDrawn;
     }
 
+    /// @notice The recorder's release gate, read by EWBMintingRightsAuthority
+    ///         release(). Nonzero while the provider's WETH debt stands, so the
+    ///         deed cannot be released or unlocked while the loan is open; zero
+    ///         once the debt is repaid or no draw was made.
+    function outstandingByLock(uint256 lockId_) external view returns (uint256) {
+        if (!drawn || lockId_ == 0 || lockId_ != lockId) return 0;
+        return IHandshakeDebt(WETH_DEBT).balanceOf(provider);
+    }
+
     function _tranche(uint256 amount) private view {
         if (amount == 0 || amount > remainingFacility() || (!drawn && amount != INITIAL_DRAW)) revert InvalidTranche();
     }
 
     function _credit(uint256 amount) private view returns (uint256 allowance) {
         _tranche(amount);
+        // Underwritten against the deed: the draw may never exceed half of the
+        // authority's recorded stated deed value (630 ETH face -> 315 ETH), read
+        // live so a missing or zero deed value fails closed.
+        (,, uint256 statedValueEth,,,,) = IHandshakeAuthority(authority).lockState();
+        if (statedValueEth == 0 || amount > (statedValueEth * DEED_LTV_BPS) / 10_000) revert InsufficientCapacity();
         allowance = IHandshakeDebt(WETH_DEBT).borrowAllowance(provider, address(this));
         // Ballet self-delegation is limited to the exact tranche. External providers
         // may grant up to the unused facility cap.

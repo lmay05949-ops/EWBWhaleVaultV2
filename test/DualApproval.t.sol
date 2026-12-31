@@ -151,8 +151,11 @@ contract DualApprovalTest {
         account(871);
         address rec = handshake ? address(deal) : address(bridge);
         // Release fails closed unless the recorder answers outstandingByLock.
-        // Neither WETH facility carries USDC principal, so it answers zero.
-        vm.mockCall(rec, abi.encodeWithSignature("outstandingByLock(uint256)", uint256(7)), abi.encode(uint256(0)));
+        // The WETH handshake answers it itself (its outstanding WETH debt); the
+        // bridge carries no USDC principal, so it answers zero.
+        if (!handshake) {
+            vm.mockCall(rec, abi.encodeWithSignature("outstandingByLock(uint256)", uint256(7)), abi.encode(uint256(0)));
+        }
         vm.prank(B);
         auth.setRecorder(rec);
     }
@@ -491,5 +494,45 @@ contract DualApprovalTest {
         address accountAddress = auth.boundAccount(761);
         vm.mockCall(accountAddress, abi.encodeWithSelector(bytes4(0x1626ba7e)), abi.encode(bytes4(0)));
         require(!auth.enforced(block.timestamp));
+    }
+
+    function testHandshakeReportsOutstandingUntilRepaid() public {
+        activate(true);
+        bind(7);
+        accept();
+        require(deal.outstandingByLock(7) == 0, "no debt before draw");
+        draw();
+        require(deal.outstandingByLock(7) == 20 ether, "outstanding after draw");
+        require(deal.outstandingByLock(8) == 0, "another lock reads zero");
+        require(deal.outstandingByLock(0) == 0, "zero lock reads zero");
+        PairToken(W).mint(address(deal), 20 ether);
+        vm.prank(B);
+        deal.repayWETH(20 ether);
+        require(deal.outstandingByLock(7) == 0, "outstanding after repay");
+    }
+
+    function testReleaseBlockedWhileHandshakeDebtStands() public {
+        activate(true);
+        bind(7);
+        accept();
+        draw();
+        vm.warp(block.timestamp + 732 days);
+        vm.prank(B);
+        vm.expectRevert(abi.encodeWithSelector(Auth.DebtOutstanding.selector, 20 ether));
+        auth.release();
+    }
+
+    function testReleaseAfterHandshakeRepaid() public {
+        activate(true);
+        bind(7);
+        accept();
+        draw();
+        PairToken(W).mint(address(deal), 20 ether);
+        vm.prank(B);
+        deal.repayWETH(20 ether);
+        vm.warp(block.timestamp + 732 days);
+        vm.prank(B);
+        auth.release();
+        require(!auth.locked(), "released after repayment");
     }
 }
