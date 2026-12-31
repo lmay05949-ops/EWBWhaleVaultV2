@@ -18,7 +18,9 @@ Fixed addresses (Ethereum Mainnet, chainId 1):
 | WETH | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` |
 
 Values only you can supply before the calldata is final:
-`wethProvider` address; the three 32-byte hashes (deed, evidence, terms);
+`wethProvider` address (Ballet `0xc82A…46cf` is now permitted as provider by
+this revision; it was previously rejected in the constructor); the three
+32-byte hashes (deed, evidence, terms);
 the chosen `expiry` and `deadline`; the deployed vault address `V` and wrapper
 address `W` (computed from nonce / read from receipts).
 
