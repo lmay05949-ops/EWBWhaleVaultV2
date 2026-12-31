@@ -100,10 +100,10 @@
         "bytecodeHash": "ipfs"
       },
       "creationBytecodeFile": "deploy/creation-bytecode/EWBMintingRightsAuthority.hex",
-      "creationBytes": 17044,
-      "creationSha256": "7a8e506038fde1ceef0b3bc44de64765e34bc3c6f0c49043d04032826328f98e",
-      "runtimeBytes": 16526,
-      "runtimeSha256": "a8abbc4ab630599694570bd20d2625e66f41c12421bec8d789b34df9b8483ffd",
+      "creationBytes": 17344,
+      "creationSha256": "6336d2cb753d21e5a57283844c4c0e85a1f241d691bb42deea8f71db171cd525",
+      "runtimeBytes": 16806,
+      "runtimeSha256": "1b38a924df0e1355dcb05f0fff912c89316b63af4e2c6bd59b467c0e3d6b9ec7",
       "constructorArguments": [
         {
           "type": "address",
@@ -133,10 +133,10 @@
         "bytecodeHash": "ipfs"
       },
       "creationBytecodeFile": "deploy/creation-bytecode/EWBAaveDrawdownBridge.hex",
-      "creationBytes": 12458,
-      "creationSha256": "96edfef228be636b5c642d5f1b55c4b4c3b659916a3ec89265aa0b4ac3ad584e",
-      "runtimeBytes": 11604,
-      "runtimeSha256": "2f07b8e7e73725a52c09883442791ece3b6e7299a288a98c1d1956cc5306cef4",
+      "creationBytes": 12886,
+      "creationSha256": "1c4fb8f65478eb9254aef877ca6f09438dbbc27111a26248d6b3a63eedd996fb",
+      "runtimeBytes": 12012,
+      "runtimeSha256": "4ee45811db5c85239bc13fefcfe1468fc4217d13bb6efa8fad12cee1d52340b4",
       "constructorArguments": [
         {
           "type": "address",

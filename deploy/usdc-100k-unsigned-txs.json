@@ -167,113 +167,117 @@
       },
       "EWBMintingRightsAuthority": {
         "source": "EWBMintingRightsAuthority.sol",
-        "creationBytes": 17044,
-        "creationSha256": "7a8e506038fde1ceef0b3bc44de64765e34bc3c6f0c49043d04032826328f98e",
-        "runtimeBytes": 16526,
-        "runtimeSha256": "a8abbc4ab630599694570bd20d2625e66f41c12421bec8d789b34df9b8483ffd",
+        "creationBytes": 17344,
+        "creationSha256": "6336d2cb753d21e5a57283844c4c0e85a1f241d691bb42deea8f71db171cd525",
+        "runtimeBytes": 16806,
+        "runtimeSha256": "1b38a924df0e1355dcb05f0fff912c89316b63af4e2c6bd59b467c0e3d6b9ec7",
         "immutableReferences": [
           [
-            1282,
+            1332,
             32
           ],
           [
-            1582,
+            1632,
             32
           ],
           [
-            2133,
+            2183,
             32
           ],
           [
-            2178,
+            2228,
             32
           ],
           [
-            4433,
+            3490,
             32
           ],
           [
-            4813,
+            4732,
             32
           ],
           [
-            5943,
+            5112,
             32
           ],
           [
-            5993,
+            6237,
             32
           ],
           [
-            6151,
+            6287,
             32
           ],
           [
-            6590,
+            6445,
             32
           ],
           [
-            6963,
+            6884,
             32
           ],
           [
-            7775,
+            7257,
             32
           ],
           [
-            8233,
+            8069,
             32
           ],
           [
-            9375,
+            8527,
             32
           ],
           [
-            9587,
+            9669,
             32
           ],
           [
-            10563,
+            9881,
             32
           ],
           [
-            10627,
+            10843,
             32
           ],
           [
-            11088,
+            10907,
             32
           ],
           [
-            11622,
+            11368,
             32
           ],
           [
-            11679,
+            11902,
             32
           ],
           [
-            11739,
+            11959,
             32
           ],
           [
-            12603,
+            12019,
             32
           ],
           [
-            12671,
+            12883,
             32
           ],
           [
-            12728,
+            12951,
             32
           ],
           [
-            13580,
+            13008,
             32
           ],
           [
-            14061,
+            13860,
+            32
+          ],
+          [
+            14341,
             32
           ]
         ]
@@ -326,8 +330,8 @@
       }
     },
     "bridgeCreationBytecode": "deploy/creation-bytecode/EWBAaveDrawdownBridge.hex",
-    "bridgeCreationBytes": 12458,
-    "bridgeCreationSha256": "96edfef228be636b5c642d5f1b55c4b4c3b659916a3ec89265aa0b4ac3ad584e",
+    "bridgeCreationBytes": 12886,
+    "bridgeCreationSha256": "1c4fb8f65478eb9254aef877ca6f09438dbbc27111a26248d6b3a63eedd996fb",
     "builder": "scripts/build-usdc-100k-payload.mjs",
     "commitNote": "hash record and bytecode files are checked by scripts/check-reproducible-build.py and scripts/verify-deed-hashes.py in the deed-hashes workflow; see the commit that wrote this file"
   },
