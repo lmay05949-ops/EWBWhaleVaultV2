@@ -1,0 +1,100 @@
+{
+  "schema": "ewb-usdc-payout-delegated-unsigned-transactions/v1",
+  "status": "READY_FOR_EXECUTION_REPLACE_PROVIDER_PLACEHOLDER",
+  "financialStatus": "HOLD_ACTIVE",
+  "signingEnabled": false,
+  "broadcastEnabled": false,
+  "authorizedBorrowingUsdc": "0",
+  "chainId": 1,
+  "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "settlementBeneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "collateralProvider": "0x0000000000000000000000000000000000000001",
+  "collateralProviderIsPlaceholder": true,
+  "roles": {
+    "collateralProvider": "0x0000000000000000000000000000000000000001 supplies WETH collateral to Aave and delegates USDC borrowing to Ballet; Ballet does not need any WETH balance",
+    "delegateeSigner": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf signs only the three borrow calls; msg.sender is Ballet so USDC lands directly in Ballet wallet",
+    "onBehalfOf": "0x0000000000000000000000000000000000000001 takes the USDC variable debt"
+  },
+  "providerTransactions": [
+    {
+      "to": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "call": "approve(Aave Pool, 800 WETH)",
+      "data": "0x095ea7b300000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e200000000000000000000000000000000000000000000002b5e3af16b18800000",
+      "sentBy": "collateral provider"
+    },
+    {
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "supply(WETH, 800 WETH, provider, 0)",
+      "data": "0x617ba037000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc200000000000000000000000000000000000000000000002b5e3af16b1880000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000",
+      "sentBy": "collateral provider"
+    },
+    {
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "setUserEMode(0)",
+      "data": "0x28530a470000000000000000000000000000000000000000000000000000000000000000",
+      "sentBy": "collateral provider"
+    },
+    {
+      "to": "0x72E95b8931767C79bA4EeE721354d6E99a61D004",
+      "call": "approveDelegation(Ballet, 510000000000)",
+      "data": "0xc04a8a10000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf00000000000000000000000000000000000000000000000000000076be5e6c00",
+      "sentBy": "collateral provider",
+      "note": "USDC variable debt delegation to Ballet, exact cap 510,000 USDC"
+    }
+  ],
+  "balletBorrowTransactions": [
+    {
+      "step": 1,
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "borrow(USDC, 10000000000, 2, 0, provider)",
+      "selector": "0xa415bcad",
+      "amountUsdcBaseUnits": "10000000000",
+      "amountUsdcDisplay": "10000.000000",
+      "value": "0",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000002540be400000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+      "sentBy": "Ballet — signs finance only",
+      "requiresAuthorization": true,
+      "note": "USDC is sent to msg.sender = Ballet; debt is on the provider onBehalfOf; provider must have approved USDC borrowAllowance to Ballet >= amount"
+    },
+    {
+      "step": 2,
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "borrow(USDC, 100000000000, 2, 0, provider)",
+      "selector": "0xa415bcad",
+      "amountUsdcBaseUnits": "100000000000",
+      "amountUsdcDisplay": "100000.000000",
+      "value": "0",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000174876e800000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+      "sentBy": "Ballet — signs finance only",
+      "requiresAuthorization": true,
+      "note": "USDC is sent to msg.sender = Ballet; debt is on the provider onBehalfOf; provider must have approved USDC borrowAllowance to Ballet >= amount"
+    },
+    {
+      "step": 3,
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "borrow(USDC, 400000000000, 2, 0, provider)",
+      "selector": "0xa415bcad",
+      "amountUsdcBaseUnits": "400000000000",
+      "amountUsdcDisplay": "400000.000000",
+      "value": "0",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb480000000000000000000000000000000000000000000000000000005d21dba000000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+      "sentBy": "Ballet — signs finance only",
+      "requiresAuthorization": true,
+      "note": "USDC is sent to msg.sender = Ballet; debt is on the provider onBehalfOf; provider must have approved USDC borrowAllowance to Ballet >= amount"
+    }
+  ],
+  "preSignGates": [
+    "replace placeholder provider address 0x000…0001 and rebuild with PROVIDER=0x…",
+    "collateral provider holds 800 WETH and supplies it to Aave at HF >= 2.0 (min 737.3742 WETH for 510,000 USDC)",
+    "provider USDC borrowAllowance(provider, Ballet) >= 510000000000 before borrows",
+    "Ballet balance needs no WETH; Ballet only signs the three borrow txs",
+    "each borrow decodes: Pool, USDC, raw amount 10000000000 / 100000000000 / 400000000000, mode 2, referral 0, onBehalfOf provider"
+  ],
+  "abiChecks": {
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "usdcDebt": "0x72E95b8931767C79bA4EeE721354d6E99a61D004",
+    "borrowSelector": "0xa415bcad"
+  }
+}
