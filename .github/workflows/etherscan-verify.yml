@@ -25,6 +25,14 @@ on:
         description: Deployed EWBAaveDrawdownBridge address (optional)
         required: false
         default: ""
+      adapter:
+        description: Deployed EWBLienSettlementAdapter address (single-contract route, optional)
+        required: false
+        default: ""
+      adapter_provider:
+        description: EWBLienSettlementAdapter provider constructor argument
+        required: false
+        default: "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
       provider:
         description: EWBAaveDrawdownBridge provider constructor argument
         required: false
@@ -55,10 +63,11 @@ jobs:
           VAULT: ${{ inputs.vault }}
           AUTH: ${{ inputs.authority }}
           BRIDGE: ${{ inputs.bridge }}
+          ADAPTER: ${{ inputs.adapter }}
         run: |
           set -euo pipefail
           test -n "${ETHERSCAN_API_KEY:-}" || { echo "FAIL_CLOSED: ETHERSCAN_API_KEY secret is not set"; exit 1; }
-          test -n "$IMPL$VAULT$AUTH$BRIDGE" || { echo "FAIL_CLOSED: provide at least one deployed address input"; exit 1; }
+          test -n "$IMPL$VAULT$AUTH$BRIDGE$ADAPTER" || { echo "FAIL_CLOSED: provide at least one deployed address input"; exit 1; }
       - name: Foundry build
         run: forge build
       - name: Verify EWBUnmintedDeedAccount
@@ -111,3 +120,15 @@ jobs:
           ARGS=$(cast abi-encode "constructor(address,address,address)" "$PROVIDER" "$IMPL" "$AUTH")
           forge verify-contract --chain mainnet --watch --constructor-args "$ARGS" "$BRIDGE" \
             contracts/EWBAaveDrawdownBridge.sol:EWBAaveDrawdownBridge
+      - name: Verify EWBLienSettlementAdapter
+        if: inputs.adapter != ''
+        shell: bash
+        env:
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+          ADAPTER: ${{ inputs.adapter }}
+          PROVIDER: ${{ inputs.adapter_provider }}
+        run: |
+          set -euo pipefail
+          ARGS=$(cast abi-encode "constructor(address)" "$PROVIDER")
+          forge verify-contract --chain mainnet --watch --constructor-args "$ARGS" "$ADAPTER" \
+            contracts/EWBLienSettlementAdapter.sol:EWBLienSettlementAdapter
