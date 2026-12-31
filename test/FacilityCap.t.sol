@@ -23,6 +23,10 @@ contract CapToken {
         balanceOf[to] += amt;
     }
 
+    function burn(address from, uint256 amt) external {
+        balanceOf[from] -= amt;
+    }
+
     function approve(address, uint256) external pure returns (bool) {
         return true;
     }
