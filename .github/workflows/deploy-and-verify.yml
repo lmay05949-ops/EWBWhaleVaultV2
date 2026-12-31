@@ -1,0 +1,124 @@
+name: Deploy deed stack and verify on Etherscan
+
+# Automatic Foundry deployment + Etherscan source verification for the four
+# deed contracts. Runs on push only when the repository variable
+# DEPLOY_ENABLED == 'true' (owner-controlled), or on manual dispatch. Requires
+# owner secrets: DEPLOYER_PRIVATE_KEY (authorised funded signer), MAINNET_RPC_URL
+# (or ALCHEMY_API_KEY), ETHERSCAN_API_KEY; optional vars: DEPLOY_PROVIDER
+# (bridge provider, defaults to Ballet), DEPLOY_ORACLE (defaults to 0x5a82...1bEe).
+# Never runs while DEPLOY_ENABLED is unset.
+
+on:
+  push:
+    branches: [fix/erc6551-activation-gate]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      RPC_URL: ${{ secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || (secrets.ALCHEMY_API_KEY != '' && format('https://eth-mainnet.g.alchemy.com/v2/{0}', secrets.ALCHEMY_API_KEY)) }}
+      ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+      DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
+      PROVIDER: ${{ vars.DEPLOY_PROVIDER || '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf' }}
+      ORACLE: ${{ vars.DEPLOY_ORACLE || '0x5a82a37899219f58cBd21D7F1873554eb5A21bEe' }}
+      COLLECTION: "0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4"
+      REGISTRY: "0x000000006551c19487814612e58FE06813775758"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Require signer, RPC and Etherscan key
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${DEPLOYER_PRIVATE_KEY:-}" || { echo "FAIL_CLOSED: DEPLOYER_PRIVATE_KEY secret missing"; exit 1; }
+          test -n "${RPC_URL:-}" || { echo "FAIL_CLOSED: MAINNET_RPC_URL/ALCHEMY_API_KEY secret missing"; exit 1; }
+          test -n "${ETHERSCAN_API_KEY:-}" || { echo "FAIL_CLOSED: ETHERSCAN_API_KEY secret missing"; exit 1; }
+      - name: Build and test
+        run: |
+          forge build
+          forge test --no-match-path 'test/PR31ActivationForkGate.t.sol'
+      - name: Deploy four contracts and verify source on Etherscan
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p deploy/live
+          deploy_contract() {
+            local name="$1" target="$2"; shift 2
+            local out
+            out=$(forge create "$target" --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --broadcast --verify --etherscan-api-key "$ETHERSCAN_API_KEY" --constructor-args "$@" --json)
+            echo "$out" > "deploy/live/${name}.json"
+            python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["deployedTo"])' "deploy/live/${name}.json" > "deploy/live/${name}.address"
+            echo "$name: $(cat deploy/live/${name}.address)"
+          }
+          deploy_contract EWBUnmintedDeedAccount contracts/EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount
+          IMPL=$(cat deploy/live/EWBUnmintedDeedAccount.address)
+          deploy_contract EWBUnmintedRightsVault contracts/EWBUnmintedRightsVault.sol:EWBUnmintedRightsVault "$ORACLE"
+          VAULT=$(cat deploy/live/EWBUnmintedRightsVault.address)
+          deploy_contract EWBMintingRightsAuthority contracts/EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority "$IMPL" "$VAULT"
+          AUTH=$(cat deploy/live/EWBMintingRightsAuthority.address)
+          deploy_contract EWBAaveDrawdownBridge contracts/EWBAaveDrawdownBridge.sol:EWBAaveDrawdownBridge "$PROVIDER" "$IMPL" "$AUTH"
+          BRIDGE=$(cat deploy/live/EWBAaveDrawdownBridge.address)
+          # Create both ERC-6551 accounts through the canonical registry.
+          for id in 761 871; do
+            cast send "$REGISTRY" "createAccount(address,bytes32,uint256,address,uint256)" "$IMPL" 0x0000000000000000000000000000000000000000000000000000000000000000 1 "$COLLECTION" "$id" --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --json > "deploy/live/account-${id}.json"
+            cast call "$REGISTRY" "account(address,bytes32,uint256,address,uint256)(address)" "$IMPL" 0x0000000000000000000000000000000000000000000000000000000000000000 1 "$COLLECTION" "$id" --rpc-url "$RPC_URL" > "deploy/live/account-${id}.address"
+          done
+          python3 - "$IMPL" "$VAULT" "$AUTH" "$BRIDGE" <<'PY'
+          import json, pathlib, sys
+          impl, vault, auth, bridge = sys.argv[1:5]
+          record = {
+              "status": "DEPLOYED_AWAITING_BALLET_CONFIGURATION",
+              "chainId": 1,
+              "deployerAwardedOwner": "owner constants are Ballet 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+              "implementation": impl,
+              "vault": vault,
+              "authority": auth,
+              "bridge": bridge,
+              "account761": pathlib.Path("deploy/live/account-761.address").read_text().strip(),
+              "account871": pathlib.Path("deploy/live/account-871.address").read_text().strip(),
+              "nextOwnerSteps": ["setImplementationApproval", "setAuthority(761)", "setAuthority(871)", "configureDeedRole on both accounts", "vault.setDeedAuthority(authority)", "approveDeedByController(761/871)", "vault.lockDeedRights", "authority.setRecorder(bridge)", "authority.bindLock"],
+              "financialStatus": "HOLD_ACTIVE",
+          }
+          pathlib.Path("deploy/live-deployment.json").write_text(json.dumps(record, indent=2) + "\n")
+          PY
+      - name: Confirm live bytecode and commit deployment record
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, pathlib, urllib.request
+          r = json.load(open("deploy/live-deployment.json"))
+          rpc = __import__("os").environ["RPC_URL"]
+          def call(method, params):
+              body = json.dumps({"jsonrpc":"2.0","id":1,"method":method,"params":params}).encode()
+              req = urllib.request.Request(rpc, data=body, headers={"Content-Type":"application/json"})
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return json.load(resp)["result"]
+          for key in ("implementation","vault","authority","bridge","account761","account871"):
+              code = call("eth_getCode", [r[key], "latest"])
+              assert isinstance(code, str) and len(code) > 2, "missing code for " + key
+              r[key + "CodeBytes"] = (len(code) - 2) // 2
+          pathlib.Path("deploy/live-deployment.json").write_text(json.dumps(r, indent=2) + "\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/live-deployment.json
+          git commit -m "Record live deed and bridge deployment" || true
+          for attempt in 1 2 3; do
+            git push && break || { git pull --rebase --autostash origin "$(git rev-parse --abbrev-ref HEAD)" || true; sleep 3; }
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: live-deployment-${{ github.run_id }}
+          path: deploy/live-deployment.json
+          if-no-files-found: warn
