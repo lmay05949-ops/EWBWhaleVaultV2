@@ -1,0 +1,121 @@
+{
+  "schema": "ewb-usdc-payout-tranches-unsigned-transactions/v1",
+  "status": "READY_FOR_ETHERSCAN_SIGNING",
+  "financialStatus": "HOLD_ACTIVE",
+  "signingEnabled": false,
+  "broadcastEnabled": false,
+  "authorizedBorrowingUsdc": "0",
+  "chainId": 1,
+  "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "settlementBeneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "signingMode": "ETHERSCAN_ONLY: Ballet signs each Pool call in Etherscan UI; no custom contract deployed",
+  "terms": {
+    "asset": "USDC 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "interestRateMode": 2,
+    "referralCode": 0,
+    "onBehalfOf": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+    "eMode": 0,
+    "collateralAsset": "WETH 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "sharedCollateralWeth": "800",
+    "referenceEthUsd": 1646.77,
+    "liquidationThresholdBps": 8400,
+    "projectedHealthFactorAfterAllTranches": "2169861.6471",
+    "totalUsdc": "510000",
+    "totalUsdcDisplay": "0.510000",
+    "trancheSizesUsdc": [
+      {
+        "usdc": "10000",
+        "usdcDisplay": "0.010000",
+        "minCollateralWethAtHf2": "0.00"
+      },
+      {
+        "usdc": "100000",
+        "usdcDisplay": "0.100000",
+        "minCollateralWethAtHf2": "0.00"
+      },
+      {
+        "usdc": "400000",
+        "usdcDisplay": "0.400000",
+        "minCollateralWethAtHf2": "0.00"
+      }
+    ],
+    "collateralSource": "Ballet/provider must hold 800 WETH before signing; collateral is not created by the deed"
+  },
+  "baseTransactions": [
+    {
+      "step": 1,
+      "to": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "call": "approve(Aave Pool, 800 WETH)",
+      "value": "0",
+      "data": "0x095ea7b300000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e200000000000000000000000000000000000000000000002b5e3af16b18800000",
+      "note": "bounded allowance equal to the collateral; re-read live WETH balance before signing"
+    },
+    {
+      "step": 2,
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "supply(WETH, 800 WETH, Ballet, 0)",
+      "value": "0",
+      "data": "0x617ba037000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc200000000000000000000000000000000000000000000002b5e3af16b18800000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "step": 3,
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "setUserEMode(0)",
+      "value": "0",
+      "data": "0x28530a470000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "payoutTransactions": [
+    {
+      "step": 4,
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "borrow(USDC, 10000, 2, 0, Ballet)",
+      "selector": "0xa415bcad",
+      "amountUsdc": "10000",
+      "amountUsdcDisplay": "0.010000",
+      "value": "0",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000000000271000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "requiresAuthorization": true,
+      "note": "USDC lands in Ballet; check live health factor >= 2.0 after this borrow before sending the next tranche"
+    },
+    {
+      "step": 5,
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "borrow(USDC, 100000, 2, 0, Ballet)",
+      "selector": "0xa415bcad",
+      "amountUsdc": "100000",
+      "amountUsdcDisplay": "0.100000",
+      "value": "0",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000000186a000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "requiresAuthorization": true,
+      "note": "USDC lands in Ballet; check live health factor >= 2.0 after this borrow before sending the next tranche"
+    },
+    {
+      "step": 6,
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "borrow(USDC, 400000, 2, 0, Ballet)",
+      "selector": "0xa415bcad",
+      "amountUsdc": "400000",
+      "amountUsdcDisplay": "0.400000",
+      "value": "0",
+      "data": "0xa415bcad000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb480000000000000000000000000000000000000000000000000000000000061a8000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf",
+      "requiresAuthorization": true,
+      "note": "USDC lands in Ballet; check live health factor >= 2.0 after this borrow before sending the next tranche"
+    }
+  ],
+  "preSignGates": [
+    "re-read Ballet pending nonce at signing; no nonces are claimed",
+    "live WETH balance >= 800 WETH; USDC reserve active/unfrozen/not paused with liquidity >= 510000",
+    "after all three borrows projected HF 2169861.6471 at the reference price; live Aave account data decides",
+    "decode each Etherscan prompt: target Pool, asset USDC, amount, mode 2, referral 0, onBehalfOf Ballet"
+  ],
+  "abiChecks": {
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "weth": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "borrowSelector": "0xa415bcad",
+    "eModeSel": "0x28530a47",
+    "supplySel": "0x617ba037",
+    "approveSel": "0x095ea7b3"
+  }
+}
