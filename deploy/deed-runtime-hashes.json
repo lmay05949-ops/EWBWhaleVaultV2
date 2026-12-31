@@ -2,6 +2,7 @@
   "solc": "0.8.19",
   "optimizerRuns": 200,
   "evmVersion": "paris",
+  "forkExecutionEvmVersion": "cancun",
   "viaIr": false,
   "financialStatus": "HOLD",
   "contracts": {
