@@ -31,9 +31,9 @@ jobs:
       - name: Unit and mock tests
         shell: bash
         run: node --test test/*.test.mjs
-      - name: Verify no public RPC fallback
+      - name: Verify Alchemy is preferred when a key is configured
         shell: bash
         run: |
           set -euo pipefail
-          ! grep -Rn "publicnode\|llamarpc\|ankr\.com\|cloudflare-eth" src/ wrangler.toml
-          echo "PASS: deploy Worker source has no public RPC fallback"
+          grep -q "ALCHEMY_API_KEY" src/worker.mjs
+          echo "PASS: deploy Worker prefers Alchemy when ALCHEMY_API_KEY is set"

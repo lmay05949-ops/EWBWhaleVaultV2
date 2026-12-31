@@ -114,12 +114,35 @@ test('GET /api/payload builds the CREATE at the live pending nonce', async () =>
   }
 });
 
-test('GET /api/payload fails closed without an Alchemy RPC', async () => {
-  const res = await worker.fetch(new Request('https://worker.example/api/payload'), {});
-  assert.equal(res.status, 503);
-  const body = await res.json();
-  assert.equal(body.ok, false);
-  assert.match(body.error, /Alchemy RPC is not configured/);
+test('GET /api/payload falls back to a public mainnet RPC when no Alchemy key is set', async () => {
+  const rpc = mockRpc({
+    eth_getTransactionCount: '0x2cc',
+    eth_gasPrice: '0x77359400',
+  });
+  try {
+    const res = await worker.fetch(new Request('https://worker.example/api/payload'), {});
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.nonce, 716);
+    assert.equal(rpc.calls[0].url, 'https://ethereum-rpc.publicnode.com');
+  } finally {
+    rpc.restore();
+  }
+});
+
+test('GET /api/payload reports 502 when every RPC endpoint fails', async () => {
+  const original = globalThis.fetch;
+  globalThis.fetch = async () => new Response('down', { status: 503 });
+  try {
+    const res = await worker.fetch(new Request('https://worker.example/api/payload'), {});
+    assert.equal(res.status, 502);
+    const body = await res.json();
+    assert.equal(body.ok, false);
+    assert.match(body.error, /HTTP 503/);
+  } finally {
+    globalThis.fetch = original;
+  }
 });
 
 test('POST /api/broadcast relays a signed raw transaction', async () => {

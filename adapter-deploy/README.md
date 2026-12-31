@@ -49,8 +49,9 @@ The build command installs Foundry in the Workers Builds image, runs
 `deploy/creation-bytecode/EWBLienSettlementAdapter.hex` byte for byte, and runs
 these Worker tests. If any of that fails, the Worker is not deployed.
 
-The Worker never stores a wallet key; the only secret is the Alchemy API key,
-used server-side and redacted from errors.
+The Worker never stores a wallet key. `ALCHEMY_API_KEY` is optional: when set,
+Alchemy is used first (server-side, redacted from errors); without it the
+Worker falls back to public mainnet RPCs so the console works immediately.
 
 ## Files
 

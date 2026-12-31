@@ -13,7 +13,9 @@
 //   GET  /api/receipt?hash= receipt, code size, owner() and provider() read-back
 //
 // Rules kept here:
-//   - Alchemy only (no public RPC fallback); the RPC key/URL never leaves the Worker
+//   - Alchemy first when ALCHEMY_API_KEY is set; otherwise public mainnet RPCs,
+//     so the console works before any Worker secret is set; the key never leaves
+//     the Worker and is redacted from errors
 //   - the nonce is always read from the RPC (pending), never assumed
 //   - failed or missing reads are null, never coerced to 0
 
@@ -101,8 +103,16 @@ function createAddress(senderHex, nonce) {
 
 const INITCODE = '0x' + CREATION_BYTECODE_HEX.replace(/^0x/, '').toLowerCase() + addrWord(BALLET);
 
-function rpcEndpoint(env) {
-  // Alchemy only: no public RPC endpoint fallback.
+const PUBLIC_RPC_ENDPOINTS = [
+  'https://ethereum-rpc.publicnode.com',
+  'https://eth.llamarpc.com',
+  'https://cloudflare-eth.com',
+];
+
+function rpcEndpoints(env) {
+  // Alchemy first when configured; otherwise public mainnet RPCs, so the
+  // deploy console works before any Worker secret is set.
+  const endpoints = [];
   for (const name of ['ALCHEMY_MAINNET_RPC_URL', 'MAINNET_RPC_URL']) {
     const value = String((env && env[name]) || '').trim();
     if (!value) continue;
@@ -113,22 +123,23 @@ function rpcEndpoint(env) {
       host = '';
     }
     if (value.startsWith('https://') && (host === 'g.alchemy.com' || host.endsWith('.g.alchemy.com'))) {
-      return { url: value, provider: 'alchemy', secret: '', source: name };
+      endpoints.push({ url: value, provider: 'alchemy', secret: '', source: name });
     }
   }
   const key = String((env && env.ALCHEMY_API_KEY) || '').trim();
   if (key) {
-    return {
+    endpoints.push({
       url: 'https://eth-mainnet.g.alchemy.com/v2/' + key,
       provider: 'alchemy',
       secret: key,
       source: 'ALCHEMY_API_KEY',
-    };
+    });
   }
-  return null;
+  if (endpoints.length > 0) return endpoints;
+  return PUBLIC_RPC_ENDPOINTS.map((url) => ({ url, provider: 'public', secret: '', source: 'public' }));
 }
 
-async function rpc(endpoint, method, params, timeoutMs = 15000) {
+async function rpcOnce(endpoint, method, params, timeoutMs = 15000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -138,9 +149,9 @@ async function rpc(endpoint, method, params, timeoutMs = 15000) {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params: params || [] }),
       signal: controller.signal,
     });
-    if (!res.ok) throw new Error('Alchemy answered HTTP ' + res.status);
+    if (!res.ok) throw new Error('RPC answered HTTP ' + res.status);
     const payload = await res.json();
-    if (payload.error) throw new Error(payload.error.message || 'Alchemy RPC error');
+    if (payload.error) throw new Error(payload.error.message || 'RPC error');
     return payload.result;
   } catch (e) {
     if (e && e.name === 'AbortError') throw new Error(method + ' timed out');
@@ -150,15 +161,27 @@ async function rpc(endpoint, method, params, timeoutMs = 15000) {
   }
 }
 
+async function rpc(endpoints, method, params) {
+  let lastError = null;
+  for (const ep of endpoints) {
+    try {
+      return await rpcOnce(ep, method, params);
+    } catch (e) {
+      lastError = new Error(redact(e && e.message ? e.message : e, ep.secret));
+    }
+  }
+  throw lastError || new Error('no RPC endpoint available');
+}
+
 function addressFromWord(word) {
   if (typeof word !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(word)) return null;
   return '0x' + word.slice(-40).toLowerCase();
 }
 
-async function buildPayload(endpoint) {
+async function buildPayload(endpoints) {
   const [nonceHex, gasPriceHex] = await Promise.all([
-    rpc(endpoint, 'eth_getTransactionCount', [BALLET, 'pending']),
-    rpc(endpoint, 'eth_gasPrice', []).catch(() => null),
+    rpc(endpoints, 'eth_getTransactionCount', [BALLET, 'pending']),
+    rpc(endpoints, 'eth_gasPrice', []).catch(() => null),
   ]);
   const nonce = Number(BigInt(nonceHex));
   return {
@@ -182,22 +205,16 @@ async function buildPayload(endpoint) {
 }
 
 async function handlePayload(env) {
-  const endpoint = rpcEndpoint(env);
-  if (!endpoint) {
-    return retry({ error: 'Alchemy RPC is not configured. Set ALCHEMY_API_KEY as a Worker secret.' });
-  }
+  const endpoints = rpcEndpoints(env);
   try {
-    return json(await buildPayload(endpoint));
+    return json(await buildPayload(endpoints));
   } catch (e) {
-    return json({ ok: false, error: redact(e && e.message ? e.message : e, endpoint.secret) }, 502);
+    return json({ ok: false, error: redact(e && e.message ? e.message : e, endpoints[0].secret) }, 502);
   }
 }
 
 async function handleBroadcast(request, env) {
-  const endpoint = rpcEndpoint(env);
-  if (!endpoint) {
-    return retry({ error: 'Alchemy RPC is not configured. Set ALCHEMY_API_KEY as a Worker secret.' });
-  }
+  const endpoints = rpcEndpoints(env);
   let body;
   try {
     body = await request.json();
@@ -209,29 +226,37 @@ async function handleBroadcast(request, env) {
     return json({ ok: false, error: 'signedTransaction must be a 0x-prefixed signed raw transaction' }, 400);
   }
   try {
-    const hash = await rpc(endpoint, 'eth_sendRawTransaction', [raw]);
+    const hash = await rpc(endpoints, 'eth_sendRawTransaction', [raw]);
     return json({
       ok: true,
       transactionHash: hash,
       etherscan: 'https://etherscan.io/tx/' + hash,
-      note: 'Broadcast through Alchemy. Poll /api/receipt?hash=' + hash + ' for the deployed address.',
+      note: 'Broadcast to mainnet. Poll /api/receipt?hash=' + hash + ' for the deployed address.',
     });
   } catch (e) {
-    return json({ ok: false, error: redact(e && e.message ? e.message : e, endpoint.secret) }, 502);
+    const message = redact(e && e.message ? e.message : e, endpoints[0].secret);
+    if (/already known|known transaction/i.test(message)) {
+      const hash = keccak256Hex(hexToBytes(raw));
+      return json({
+        ok: true,
+        transactionHash: hash,
+        alreadyKnown: true,
+        etherscan: 'https://etherscan.io/tx/' + hash,
+        note: 'This signed transaction was already broadcast. Poll /api/receipt?hash=' + hash,
+      });
+    }
+    return json({ ok: false, error: message }, 502);
   }
 }
 
 async function handleReceipt(url, env) {
-  const endpoint = rpcEndpoint(env);
-  if (!endpoint) {
-    return retry({ error: 'Alchemy RPC is not configured. Set ALCHEMY_API_KEY as a Worker secret.' });
-  }
+  const endpoints = rpcEndpoints(env);
   const hash = url.searchParams.get('hash') || '';
   if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) {
     return json({ ok: false, error: 'hash must be a 0x-prefixed 32-byte transaction hash' }, 400);
   }
   try {
-    const receipt = await rpc(endpoint, 'eth_getTransactionReceipt', [hash]);
+    const receipt = await rpc(endpoints, 'eth_getTransactionReceipt', [hash]);
     if (!receipt) return json({ ok: true, pending: true, hash });
     const out = {
       ok: true,
@@ -246,9 +271,9 @@ async function handleReceipt(url, env) {
     if (out.contractAddress) {
       const addr = out.contractAddress.toLowerCase();
       const [code, ownerWord, providerWord] = await Promise.all([
-        rpc(endpoint, 'eth_getCode', [addr, 'latest']).catch(() => null),
-        rpc(endpoint, 'eth_call', [{ to: addr, data: OWNER_SELECTOR }, 'latest']).catch(() => null),
-        rpc(endpoint, 'eth_call', [{ to: addr, data: PROVIDER_SELECTOR }, 'latest']).catch(() => null),
+        rpc(endpoints, 'eth_getCode', [addr, 'latest']).catch(() => null),
+        rpc(endpoints, 'eth_call', [{ to: addr, data: OWNER_SELECTOR }, 'latest']).catch(() => null),
+        rpc(endpoints, 'eth_call', [{ to: addr, data: PROVIDER_SELECTOR }, 'latest']).catch(() => null),
       ]);
       const owner = addressFromWord(ownerWord);
       const provider = addressFromWord(providerWord);
@@ -268,7 +293,7 @@ async function handleReceipt(url, env) {
     }
     return json(out);
   } catch (e) {
-    return json({ ok: false, error: redact(e && e.message ? e.message : e, endpoint.secret) }, 502);
+    return json({ ok: false, error: redact(e && e.message ? e.message : e, endpoints[0].secret) }, 502);
   }
 }
 
@@ -356,7 +381,11 @@ async function handle(request, env) {
       creationBytecodeBytes: CREATION_BYTECODE_BYTES,
       creationBytecodeSha256: CREATION_BYTECODE_SHA256,
       constructorArgsAbiEncoded: '0x' + addrWord(BALLET),
-      rpc: { provider: 'alchemy', configured: Boolean(rpcEndpoint(env)) },
+      rpc: {
+        configured: true,
+        alchemyConfigured: rpcEndpoints(env)[0].provider === 'alchemy',
+        publicFallback: rpcEndpoints(env)[0].provider !== 'alchemy',
+      },
       signer: 'Ballet (the Worker holds no private key)',
     });
   }
