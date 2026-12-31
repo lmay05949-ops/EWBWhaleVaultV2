@@ -120,3 +120,7 @@ liquidation threshold needs at least 47.6190 WETH collateral for exactly HF 2.0.
 - The Route One funding wrapper
   (`deed-credit-handshake/contracts/EWBRouteOneFundingWrapper.sol`) is compiled
   here too, but its transaction route is not part of these payloads.
+- Artifacts were regenerated from the enforcement change: `EWBUnmintedRightsVault`
+  creation 5444 B `e371220f…79a5`, runtime 5231 B `ec07a901…3fce`, and the WETH
+  handshake bytecode now carries `outstandingByLock` and the deed underwriting
+  gate; the USDC packaged handshake bytecode is unchanged by that change.
