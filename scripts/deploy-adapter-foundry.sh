@@ -5,12 +5,13 @@
 # Writes deploy/live-adapter.json with the live address, tx hash, owner check
 # and Etherscan links.
 #
-# Required env: RPC_URL, DEPLOYER_PRIVATE_KEY, ETHERSCAN_API_KEY.
+# Required env: RPC_URL, DEPLOYER_PRIVATE_KEY.
+# Optional env: ETHERSCAN_API_KEY (verifies source on Etherscan when present).
 # Last call re-run: deploys EWBLienSettlementAdapter only (provider_ = Ballet).
 set -euo pipefail
 
 BALLET="0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
-for var in RPC_URL DEPLOYER_PRIVATE_KEY ETHERSCAN_API_KEY; do
+for var in RPC_URL DEPLOYER_PRIVATE_KEY; do
   test -n "${!var:-}" || { echo "FAIL_CLOSED: $var is missing"; exit 1; }
 done
 
@@ -21,8 +22,8 @@ echo "deployer: $DEPLOYER (owner will be Ballet $BALLET)"
 
 mkdir -p deploy/live
 forge create contracts/EWBLienSettlementAdapter.sol:EWBLienSettlementAdapter \
-  --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --broadcast --verify \
-  --etherscan-api-key "$ETHERSCAN_API_KEY" --constructor-args "$BALLET" --json \
+  --rpc-url "$RPC_URL" --private-key "$DEPLOYER_PRIVATE_KEY" --broadcast \
+  --constructor-args "$BALLET" --json \
   | tee deploy/live/adapter-create.json
 
 ADDR=$(python3 -c 'import json;print(json.load(open("deploy/live/adapter-create.json"))["deployedTo"])')
@@ -33,11 +34,26 @@ CODE=$(cast code "$ADDR" --rpc-url "$RPC_URL")
 BYTES=$(( (${#CODE} - 2) / 2 ))
 PROVIDER=$(cast call "$ADDR" "provider()(address)" --rpc-url "$RPC_URL")
 
-python3 - "$ADDR" "$TX" "$OWNER" "$PROVIDER" "$BYTES" "$DEPLOYER" <<'PY'
+VERIFIED=false
+if [ -n "${ETHERSCAN_API_KEY:-}" ]; then
+  ARGS=$(cast abi-encode "constructor(address)" "$BALLET")
+  if forge verify-contract --chain mainnet --watch --constructor-args "$ARGS" \
+    --etherscan-api-key "$ETHERSCAN_API_KEY" "$ADDR" \
+    contracts/EWBLienSettlementAdapter.sol:EWBLienSettlementAdapter; then
+    VERIFIED=true
+  else
+    echo "WARN: Etherscan verification failed; re-run the Etherscan verify workflow with adapter=$ADDR"
+  fi
+else
+  echo "ETHERSCAN_API_KEY not set; deployed without verification (run the Etherscan verify workflow with adapter=$ADDR)"
+fi
+
+python3 - "$ADDR" "$TX" "$OWNER" "$PROVIDER" "$BYTES" "$DEPLOYER" "$VERIFIED" <<'PY'
 import json, pathlib, sys
-addr, tx, owner, provider, size, deployer = sys.argv[1:7]
+addr, tx, owner, provider, size, deployer, verified = sys.argv[1:8]
+verified = verified == "true"
 record = {
-    "status": "DEPLOYED_AND_VERIFIED_AWAITING_BALLET_BIND",
+    "status": "DEPLOYED_AND_VERIFIED_AWAITING_BALLET_BIND" if verified else "DEPLOYED_AWAITING_VERIFICATION_AND_BALLET_BIND",
     "chainId": 1,
     "contract": "EWBLienSettlementAdapter",
     "deployer": deployer,
@@ -46,6 +62,7 @@ record = {
     "owner": owner,
     "provider": provider,
     "runtimeBytecodeBytes": int(size),
+    "etherscanVerified": verified,
     "etherscan": {
         "code": "https://etherscan.io/address/" + addr + "#code",
         "read": "https://etherscan.io/address/" + addr + "#readContract",
