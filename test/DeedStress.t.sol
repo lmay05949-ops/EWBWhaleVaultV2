@@ -163,7 +163,7 @@ contract DeedStressTest {
         vm.expectRevert(abi.encodeWithSelector(Vault.LockNotExpired.selector, 1, expiry));
         vault.unlockDeedRights(1);
         vm.prank(OWNER);
-        vm.expectRevert(Authority.InvalidState.selector);
+        vm.expectRevert(abi.encodeWithSelector(Authority.InvalidState.selector));
         authority.bindLock(2, keccak256("second bind"));
     }
 
@@ -172,7 +172,7 @@ contract DeedStressTest {
         (, Authority authority,,) = _prepare(0, false, false);
         vm.warp(block.timestamp + 1);
         vm.prank(OWNER);
-        vm.expectRevert(Authority.TermTooShort.selector);
+        vm.expectRevert(abi.encodeWithSelector(Authority.TermTooShort.selector));
         authority.bindLock(1, DEED);
         require(!authority.locked(), "bind failed closed");
     }
