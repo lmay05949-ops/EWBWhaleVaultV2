@@ -11,6 +11,7 @@ interface VmDeedStress {
     function createSelectFork(string calldata urlOrAlias, uint256 blockNumber) external returns (uint256);
     function prank(address sender) external;
     function warp(uint256 timestamp) external;
+    function expectRevert(bytes calldata revertData) external;
 }
 
 interface IStressRegistry {

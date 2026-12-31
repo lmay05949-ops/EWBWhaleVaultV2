@@ -2,6 +2,7 @@ name: Format changed Solidity files
 # Formats the changed .sol files on fix/erc6551-activation-gate with forge fmt
 # (formats the bridge deed gate, the fail-closed release, their tests, the
 # Foundry account and deed-attachment scripts, and the tiered oracle wiring).
+# Triggered again for the live-fork stress suite format pass.
 
 on:
   push:
