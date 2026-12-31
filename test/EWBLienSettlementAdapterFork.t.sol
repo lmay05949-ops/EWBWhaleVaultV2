@@ -10,6 +10,7 @@ interface VmAdapterFork {
     function prank(address sender) external;
     function deal(address account, uint256 newBalance) external;
     function warp(uint256 timestamp) external;
+    function mockCall(address where, bytes calldata data, bytes calldata returnData) external;
 }
 
 interface IAdapterForkToken {
@@ -84,6 +85,30 @@ contract EWBLienSettlementAdapterForkTest {
         (ok,) = address(adapter).call(late);
         require(!ok, "deadline");
         require(IAdapterForkToken(USDC).balanceOf(OWNER) == beforeUsdc, "no USDC movement");
+    }
+
+    function testForkAdapterMintedRightBlocksDrawButNotMaturedRelease() public {
+        if (!_fork()) return;
+        uint256 expiry = _setUpAdapter();
+        require(adapter.enforced(block.timestamp), "deed enforced");
+        // Simulated status change: #761 becomes minted. Status check only, not
+        // an on-chain power over the collection's open mint.
+        vm.mockCall(
+            0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4,
+            abi.encodeWithSelector(0x6352211e, 761),
+            abi.encode(address(this))
+        );
+        (bool m761, bool m871) = adapter.rightsUnminted();
+        require(!m761 && m871 && !adapter.enforced(block.timestamp), "minted status");
+        bytes memory draw = abi.encodeCall(Adapter.drawUSDC, (5 ether, 1_000e6, block.timestamp + 300));
+        vm.prank(OWNER);
+        (bool ok,) = address(adapter).call(draw);
+        require(!ok, "draw blocked while minted");
+        require(adapter.drawnWeth() == 0 && IAdapterForkDebt(WETH_DEBT).balanceOf(address(this)) == 0, "no debt");
+        vm.warp(expiry);
+        vm.prank(OWNER);
+        adapter.release();
+        require(!adapter.locked(), "matured release still allowed");
     }
 
     function testForkAdapterRepayThenReleaseAtMaturity() public {

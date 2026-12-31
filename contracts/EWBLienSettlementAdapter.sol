@@ -105,12 +105,33 @@ contract EWBLienSettlementAdapter {
                 == keccak256(abi.encodeWithSignature("Error(string)", "ERC721: owner query for nonexistent token"));
     }
 
+    function _requireUnminted(uint256 id) private view {
+        (bool ok, bytes memory reason) = NFT.staticcall(abi.encodeWithSelector(0x6352211e, id));
+        if (ok) revert RightMinted(id);
+        if (
+            keccak256(reason)
+                != keccak256(abi.encodeWithSignature("Error(string)", "ERC721: owner query for nonexistent token"))
+        ) revert UnknownOwnerFailure(id);
+    }
+
+    /// @notice Read-only status of the two underlying rights. These are status
+    ///         checks, not an on-chain power over the collection's mint.
+    function rightsUnminted() public view returns (bool rights761Unminted, bool rights871Unminted) {
+        return (_unminted(761), _unminted(871));
+    }
+
+    /// @notice Deed enforcement view: locked, unexpired for minExpiry, and both
+    ///         #761/#871 still unminted.
+    function enforced(uint256 minExpiry) external view returns (bool) {
+        return locked && block.timestamp < expiresAt && expiresAt >= minExpiry && _unminted(761) && _unminted(871);
+    }
+
     /// @notice Bind the deed over unminted rights #761 and #871 for 730+ days.
     function bindDeed(bytes32 id, uint256 expiry) external onlyOwner {
         if (locked || id == bytes32(0)) revert InvalidState();
         if (expiry < block.timestamp + TERM) revert InvalidState();
-        if (!_unminted(761)) revert RightMinted(761);
-        if (!_unminted(871)) revert RightMinted(871);
+        _requireUnminted(761);
+        _requireUnminted(871);
         deedId = id;
         locked = true;
         lockedAt = block.timestamp;
@@ -120,6 +141,8 @@ contract EWBLienSettlementAdapter {
 
     function _validateDraw(uint256 amountWad) private view {
         if (!locked || block.timestamp >= expiresAt) revert Expired();
+        _requireUnminted(761);
+        _requireUnminted(871);
         if (amountWad == 0) revert ZeroAmount();
         if (drawnWeth + amountWad > CAP_WETH) revert CapExceeded(drawnWeth + amountWad, CAP_WETH);
         uint256 allowance_ = IAdapterDebt(WETH_DEBT).borrowAllowance(provider, address(this));
@@ -174,6 +197,10 @@ contract EWBLienSettlementAdapter {
     }
 
     /// @notice Release the deed only after expiry and once WETH debt is zero.
+    ///         Release remains allowed if a right was minted during the term:
+    ///         a third-party mint cannot lock Ballet out of its own release, and
+    ///         draws are already blocked by the unminted check. Status only: the
+    ///         adapter cannot stop the collection's public mint.
     function release() external onlyOwner {
         if (!locked) revert InvalidState();
         if (block.timestamp < expiresAt) revert NotMatured(expiresAt);
