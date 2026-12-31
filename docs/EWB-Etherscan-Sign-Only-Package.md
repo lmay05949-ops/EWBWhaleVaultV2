@@ -40,7 +40,11 @@ All three are indexed in `deploy/verification/etherscan-package.json` (`signOnly
 - **WETH facility (28 steps, nonces 715–742):** `deploy/weth-facility-unsigned-txs.json` — deed steps, bridge deployment, `setRecorder`, bounded `WETH.approve(Pool, 55 WETH)`, `Pool.supply(WETH, 35 WETH, Ballet, 0)`, `WETH_DEBT.approveDelegation(bridge, 20 WETH)`, then four `bridge.drawWETH(5 WETH)` + `Pool.supply(WETH, 5 WETH, Ballet, 0)` leverage tranches (in-contract HF >= 2.0 before and after each draw; projected 5.88 / 3.36 / 2.52 / 2.10, final 2.31 at 84% LT), plus the repay loop.
 - **USDC 100,000 (separate, Pool-only, no fixed nonce):** `deploy/usdc-100k-unsigned-txs.json` — bounded `WETH.approve(Pool, 160 WETH)`, `Pool.supply(WETH, 160 WETH, Ballet, 0)`, `Pool.setUserEMode(0)`, `Pool.borrow(USDC, 100000000000, 2, 0, Ballet)` (`0xa415bcad`). Borrowed USDC lands in Ballet; dev payouts are separate `USDC.transfer` calls. The 500,000 USDC `0xa415bcad` borrow stays a quarantined, unsequenced template; do not merge or broadcast it with the 100k set.
 
-## 5. Pre-sign gates
+## 5. Foundry-built Etherscan verification workflow
+
+After Ballet deploys from the Etherscan UI, run `.github/workflows/etherscan-verify.yml` (Actions → Run workflow) with the deployed `implementation`, `vault`, `authority` and/or `bridge` addresses. It runs `forge build` and `forge verify-contract --chain mainnet --watch` with the ABI-encoded constructor arguments above, submitting source to Etherscan only (no transactions). It requires the owner-configured `ETHERSCAN_API_KEY` secret and fails closed if no address is given. Prefer this or the Standard-Json inputs in `deploy/verification/`; both use the same solc 0.8.19 / optimizer 200 / paris / viaIR false build.
+
+## 6. Pre-sign gates
 
 - Ballet pending nonce read immediately before signing; predicted addresses depend on nonce 715 (deed) and nonce 730 (bridge).
 - `authorizedBorrowingWeth = 0` and `authorizedBorrowingUsdc = 0` until the owner explicitly authorizes the draw steps.
@@ -48,6 +52,6 @@ All three are indexed in `deploy/verification/etherscan-package.json` (`signOnly
 - `fork-preflight` remains owner-blocked on `APPROVED_ACTIVATION_IMPLEMENTATION` until the implementation is deployed; set it only to the deployed address and re-run the activation workflow.
 - Deed-only caveats stay as recorded: H-01 collection mint openness (#761/#871), M-03 oracle floor vs 315/630 ETH declared face, L-01 dynamic step-12 expiry.
 
-## 6. After signing
+## 7. After signing
 
 Record every transaction hash, block and Etherscan link; verify runtime hashes against `deploy/deed-runtime-hashes.json` and `deploy/verification/etherscan-package.json`; keep financial HOLD until the owner explicitly activates financing.

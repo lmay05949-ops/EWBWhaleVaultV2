@@ -1,0 +1,113 @@
+name: Etherscan source verification (Foundry build)
+
+# After Ballet deploys a contract from the Etherscan UI, run this workflow to
+# rebuild the exact source with Foundry and submit it to Etherscan Verify &
+# Publish. Read-only with respect to the chain: verification submits source to
+# Etherscan only, never a transaction. Requires the repository secret
+# ETHERSCAN_API_KEY (owner-configured) and deployed addresses as inputs.
+
+on:
+  workflow_dispatch:
+    inputs:
+      implementation:
+        description: Deployed EWBUnmintedDeedAccount address (optional)
+        required: false
+        default: ""
+      vault:
+        description: Deployed EWBUnmintedRightsVault address (optional)
+        required: false
+        default: ""
+      authority:
+        description: Deployed EWBMintingRightsAuthority address (optional)
+        required: false
+        default: ""
+      bridge:
+        description: Deployed EWBAaveDrawdownBridge address (optional)
+        required: false
+        default: ""
+      provider:
+        description: EWBAaveDrawdownBridge provider constructor argument
+        required: false
+        default: "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
+
+permissions:
+  contents: read
+
+env:
+  ORACLE: "0x5a82a37899219f58cBd21D7F1873554eb5A21bEe"
+  FOUNDRY_EVM_VERSION: "cancun"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Require Etherscan key and at least one address
+        shell: bash
+        env:
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+          IMPL: ${{ inputs.implementation }}
+          VAULT: ${{ inputs.vault }}
+          AUTH: ${{ inputs.authority }}
+          BRIDGE: ${{ inputs.bridge }}
+        run: |
+          set -euo pipefail
+          test -n "${ETHERSCAN_API_KEY:-}" || { echo "FAIL_CLOSED: ETHERSCAN_API_KEY secret is not set"; exit 1; }
+          test -n "$IMPL$VAULT$AUTH$BRIDGE" || { echo "FAIL_CLOSED: provide at least one deployed address input"; exit 1; }
+      - name: Foundry build
+        run: forge build
+      - name: Verify EWBUnmintedDeedAccount
+        if: inputs.implementation != ''
+        shell: bash
+        env:
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+          IMPL: ${{ inputs.implementation }}
+        run: |
+          set -euo pipefail
+          forge verify-contract --chain mainnet --watch "$IMPL" \
+            contracts/EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount
+      - name: Verify EWBUnmintedRightsVault
+        if: inputs.vault != ''
+        shell: bash
+        env:
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+          VAULT: ${{ inputs.vault }}
+        run: |
+          set -euo pipefail
+          ARGS=$(cast abi-encode "constructor(address)" "$ORACLE")
+          forge verify-contract --chain mainnet --watch --constructor-args "$ARGS" "$VAULT" \
+            contracts/EWBUnmintedRightsVault.sol:EWBUnmintedRightsVault
+      - name: Verify EWBMintingRightsAuthority
+        if: inputs.authority != ''
+        shell: bash
+        env:
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+          AUTH: ${{ inputs.authority }}
+          IMPL: ${{ inputs.implementation }}
+          VAULT: ${{ inputs.vault }}
+        run: |
+          set -euo pipefail
+          test -n "$IMPL" && test -n "$VAULT" || { echo "FAIL_CLOSED: implementation and vault inputs required"; exit 1; }
+          ARGS=$(cast abi-encode "constructor(address,address)" "$IMPL" "$VAULT")
+          forge verify-contract --chain mainnet --watch --constructor-args "$ARGS" "$AUTH" \
+            contracts/EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority
+      - name: Verify EWBAaveDrawdownBridge
+        if: inputs.bridge != ''
+        shell: bash
+        env:
+          ETHERSCAN_API_KEY: ${{ secrets.ETHERSCAN_API_KEY }}
+          BRIDGE: ${{ inputs.bridge }}
+          IMPL: ${{ inputs.implementation }}
+          AUTH: ${{ inputs.authority }}
+          PROVIDER: ${{ inputs.provider }}
+        run: |
+          set -euo pipefail
+          test -n "$IMPL" && test -n "$AUTH" || { echo "FAIL_CLOSED: implementation and authority inputs required"; exit 1; }
+          ARGS=$(cast abi-encode "constructor(address,address,address)" "$PROVIDER" "$IMPL" "$AUTH")
+          forge verify-contract --chain mainnet --watch --constructor-args "$ARGS" "$BRIDGE" \
+            contracts/EWBAaveDrawdownBridge.sol:EWBAaveDrawdownBridge
