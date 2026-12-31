@@ -1,0 +1,38 @@
+{
+  "contract": "EWBCreditBridge",
+  "status": "NOT DEPLOYED — awaiting the owner's signature",
+  "chainId": 1,
+  "address": null,
+  "deployedAtBlock": null,
+  "deployTransaction": null,
+  "owner": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "constructor": "no arguments; the deployer becomes owner",
+  "configuration": {
+    "vault": null,
+    "oracle": null,
+    "usdc": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "fundingAddress": null,
+    "ltvBps": null,
+    "maxPerLockUsdc": null,
+    "maxDeviationBps": 500,
+    "termSeconds": 31536000
+  },
+  "verification": {
+    "compiler": "0.8.19",
+    "settings": "optimizer runs 200, viaIR false, evmVersion cancun, metadata ipfs",
+    "sources": ["contracts/EWBCreditBridge.sol"],
+    "package": "credit-bridge/build/standard-json-input.json",
+    "constructorArgs": "none",
+    "license": "MIT"
+  },
+  "round1": {
+    "roundId": null,
+    "loanId": null,
+    "lockId": null,
+    "borrower": null,
+    "principalUsdc": null,
+    "openedAtBlock": null,
+    "transaction": null
+  },
+  "note": "The record is read by credit-bridge/index.html and round/index.html, which prefill the address from it and print Not deployed while it is null. Nothing here is a signature or an approval to send."
+}

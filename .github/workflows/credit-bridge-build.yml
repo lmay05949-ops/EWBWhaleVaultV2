@@ -1,0 +1,72 @@
+name: Credit bridge build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "contracts/EWBCreditBridge.sol"
+      - ".github/workflows/credit-bridge-build.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile EWBCreditBridge and package its verification input
+        run: |
+          set -euo pipefail
+          forge build --force --contracts contracts/EWBCreditBridge.sol
+          mkdir -p credit-bridge/build
+          forge inspect contracts/EWBCreditBridge.sol:EWBCreditBridge bytecode | tr -d '\n' > credit-bridge/build/creation.hex
+          forge inspect contracts/EWBCreditBridge.sol:EWBCreditBridge deployedBytecode | tr -d '\n' > credit-bridge/build/runtime.hex
+          forge inspect contracts/EWBCreditBridge.sol:EWBCreditBridge abi --json > credit-bridge/build/abi.json
+          node - <<'NODE'
+          const fs = require('fs');
+          const source = fs.readFileSync('contracts/EWBCreditBridge.sol', 'utf8');
+          const standard = {
+            language: 'Solidity',
+            sources: { 'contracts/EWBCreditBridge.sol': { content: source } },
+            settings: {
+              optimizer: { enabled: true, runs: 200 },
+              evmVersion: 'cancun',
+              viaIR: false,
+              metadata: { bytecodeHash: 'ipfs' },
+              remappings: [],
+              outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object'] } }
+            }
+          };
+          fs.writeFileSync('credit-bridge/build/standard-json-input.json', JSON.stringify(standard, null, 2));
+          NODE
+          (cd credit-bridge/build && sha256sum creation.hex runtime.hex standard-json-input.json > sha256.txt && cat sha256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: credit-bridge-build
+          path: |
+            credit-bridge/build/creation.hex
+            credit-bridge/build/runtime.hex
+            credit-bridge/build/abi.json
+            credit-bridge/build/standard-json-input.json
+            credit-bridge/build/sha256.txt
+          if-no-files-found: error
+      - name: Publish the bridge build artifacts for the pages
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add credit-bridge/build
+          if git diff --cached --quiet; then
+            echo "artifacts unchanged"
+          else
+            git commit -m "Publish the EWBCreditBridge build artifacts"
+            git push
+          fi

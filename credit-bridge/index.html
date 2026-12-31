@@ -762,6 +762,15 @@
       var q = new URLSearchParams(location.search).get('bridge');
       if (q && /^0x[0-9a-fA-F]{40}$/.test(q)) el('bridge-addr').value = q;
     } catch (e) {}
+    fetch('record.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (rec) {
+      if (!rec) return;
+      if (rec.address && /^0x[0-9a-fA-F]{40}$/.test(rec.address) && !el('bridge-addr').value) {
+        el('bridge-addr').value = rec.address;
+        el('status').textContent = 'Address read from record.json. Press Read bridge to read it at one pinned block. Nothing is sent.';
+      } else if (!rec.address && !el('bridge-addr').value) {
+        el('status').textContent = 'Not deployed: record.json holds no address yet. ' + (rec.status || '') + ' Nothing is sent; these are eth_call reads only.';
+      }
+    }).catch(function () {});
     el('rpc-pill').textContent = 'RPC: ' + RPC;
     el('rpc-pill').className = 'pill';
     el('run').addEventListener('click', run);
