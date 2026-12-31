@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Minimum-functioning Etherscan-only payload: no custom contract deployment,
 // only direct Aave V3 Pool calls signed by Ballet from the Etherscan UI.
-// Default borrow is 10000000000000 USDC base units (10,000,000 USDC).
+// Default borrow is 100000000000 USDC base units (100,000 USDC).
 // Override with BORROW_USDC_UNITS and COLLATERAL_WETH if a different size is
 // required. Signs, deploys and broadcasts nothing.
 
@@ -15,8 +15,8 @@ const POOL = '0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2';
 const LIQUIDATION_THRESHOLD_BPS = 8400;
 const ETH_USD_REFERENCE = 1646.77;
 
-const borrowUnits = BigInt(process.env.BORROW_USDC_UNITS || '10000000000000');
-const collateralWeth = BigInt(process.env.COLLATERAL_WETH || '14750');
+const borrowUnits = BigInt(process.env.BORROW_USDC_UNITS || '100000000000');
+const collateralWeth = BigInt(process.env.COLLATERAL_WETH || '160');
 
 function addressWord(address) {
   return '0'.repeat(24) + address.slice(2).toLowerCase();
