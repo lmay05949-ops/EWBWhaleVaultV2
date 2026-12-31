@@ -1,0 +1,16 @@
+{
+  "schema": "ewb-first-deployment-transaction/v1",
+  "status": "UNSIGNED_READY_FOR_BALLET_AUTHORIZATION",
+  "chainId": 1,
+  "from": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "nonce": 715,
+  "to": null,
+  "value": "0",
+  "data": "deploy/usdc-deed-unsigned-txs.json -> transactions[0].data (creation bytecode, 6176 bytes, sha256 c4088e7e962f2cb25291994fadb298d2f39acb698995d311686267938cab5ded; also deploy/creation-bytecode/EWBUnmintedDeedAccount.hex)",
+  "predictedContractAddress": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+  "gasLimitSuggestion": "1500000",
+  "feeGuidance": "At block 26750569 eth_gasPrice was 0.122 gwei; set maxFeePerGas/maxPriorityFeePerGas at signing (EIP-1559), e.g. maxFeePerGas 0.5 gwei, priority 0.01 gwei. Ballet holds 0.019342 ETH; the whole 29-transaction sequence at this fee level costs roughly 0.002-0.005 ETH.",
+  "signingMechanism": "Ballet signs the raw transaction in their own wallet (hardware/extension) and broadcasts it on Etherscan Broadcast Raw Transaction (https://etherscan.io/pushTx). For CALL steps after deployment use Etherscan Write Contract on the target address. No private key in GitHub, no WalletConnect/REOWN, no extra dashboard.",
+  "nextStepsAfterThisTransaction": "Step 2 (nonce 716) CREATE EWBUnmintedRightsVault(oracle 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe), then steps 3-25 in order from deploy/usdc-deed-unsigned-txs.json; verify all deployed addresses in the tx receipts match the predicted addresses.",
+  "verificationAfterBroadcast": "Run Actions -> Etherscan source verification (Foundry build) with the deployed addresses; or reply here with the receipts and I will run the Foundry verification package and return addresses, tx hashes, Etherscan links, Read/Write pages and eth_getCode confirmation."
+}
