@@ -28,6 +28,7 @@ jobs:
         run: |
           set -euo pipefail
           forge build
+          python3 scripts/check-reproducible-build.py
           python3 scripts/deed-runtime-hashes.py
           python3 scripts/fill-deed-only-unsigned-txs.py
           python3 scripts/verify-deed-hashes.py

@@ -4,7 +4,7 @@ Status: production-ready package for the deed-only 15-step sequence on Ethereum 
 Certificate baseline: commit `526b58b` (branch `fix/erc6551-activation-gate`).
 Financial HOLD active: `DEPLOYMENT_AUTHORIZED=false`, `SIGNING_AUTHORIZED=false`, `BROADCAST_AUTHORIZED=false`, `BORROWING_AUTHORIZED=false`, `AUTHORIZED_BORROWING_WETH=0` until the owner authorizes and signs. Nothing here signs or broadcasts.
 
-Artifacts: `deploy/deed-only-deployment-manifest.json`, `deploy/deed-only-unsigned-txs.json`, `deploy/deed-runtime-hashes.json`, `deploy/creation-bytecode/*.hex`, `scripts/verify-deed-hashes.py`, `scripts/build-lock-deed-calldata.py`.
+Artifacts: `deploy/deed-only-deployment-manifest.json`, `deploy/deed-only-unsigned-txs.json`, `deploy/deed-runtime-hashes.json`, `deploy/creation-bytecode/*.hex`, `scripts/verify-deed-hashes.py`, `scripts/check-reproducible-build.py` (CI runs it before recording hashes), `scripts/build-lock-deed-calldata.py`.
 
 ## Preconditions (check before signing)
 
