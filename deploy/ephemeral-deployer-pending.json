@@ -1,8 +1,8 @@
 {
   "status": "WAITING_FOR_FUNDS",
-  "address": "0x3E738C617a562a1F15C9436D45611fFe620ae11C",
-  "neededWei": 4000000000000000,
-  "neededEth": "0.004000",
-  "generatedAt": "2026-12-31T15:16:44.922077+00:00",
+  "address": "0xfEd65E4c584fe955E553e05f09Fc719fA25a9C64",
+  "neededWei": 2500000000000000,
+  "neededEth": "0.002500",
+  "generatedAt": "2026-12-31T15:35:47.268057+00:00",
   "note": "Ephemeral in-runner deployer for EWBLienSettlementAdapter; send mainnet ETH to this address; the key exists only in the workflow runner and is discarded when the run ends."
 }
