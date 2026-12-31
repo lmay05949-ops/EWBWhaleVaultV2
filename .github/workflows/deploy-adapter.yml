@@ -38,6 +38,7 @@ jobs:
           test -n "${DEPLOYER_PRIVATE_KEY:-}" || { echo "FAIL_CLOSED: DEPLOYER_PRIVATE_KEY secret missing"; exit 1; }
           test -n "${RPC_URL:-}" || { echo "FAIL_CLOSED: RPC secret missing"; exit 1; }
           test -n "${ETHERSCAN_API_KEY:-}" || { echo "FAIL_CLOSED: ETHERSCAN_API_KEY secret missing"; exit 1; }
+          echo "all three secrets present: deploying EWBLienSettlementAdapter"
       - name: Build
         run: forge build
       - name: Deploy and verify EWBLienSettlementAdapter
