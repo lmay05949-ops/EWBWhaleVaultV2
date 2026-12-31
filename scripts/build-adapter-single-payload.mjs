@@ -155,6 +155,28 @@ function main() {
     ],
   };
   writeFileSync('deploy/adapter-single-deploy-unsigned-txs.json', JSON.stringify(payload, null, 2) + '\n');
+  writeFileSync(
+    'deploy/adapter-create-raw-tx.json',
+    JSON.stringify(
+      {
+        schema: 'ewb-adapter-create-raw-transaction/v1',
+        chainId: 1,
+        from: BALLET,
+        to: null,
+        nonce: NONCE,
+        value: '0x0',
+        gas: '0x1e8480',
+        data: '0x' + hex + addrWord(provider),
+        creationBytecodeBytes: bytes.length,
+        creationBytecodeSha256: createHash('sha256').update(bytes).digest('hex'),
+        constructorArgsAbiEncoded: '0x' + addrWord(provider),
+        predictedContractAddress: adapter,
+        note: 'Single EWBLienSettlementAdapter CREATE: bytecode + constructor(address provider_ = Ballet). Sign in Ballet wallet (chain 1, value 0) and broadcast the signed raw tx on https://etherscan.io/pushTx.',
+      },
+      null,
+      2
+    ) + '\n'
+  );
   console.log('single adapter predicted at nonce ' + NONCE + ': ' + adapter);
 }
 
