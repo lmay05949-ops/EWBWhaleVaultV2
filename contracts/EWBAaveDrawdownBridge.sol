@@ -125,6 +125,8 @@ contract EWBAaveDrawdownBridge {
     uint256 public constant DEED_VALUE_ETH = 630 ether;
     uint256 public constant MIN_HEALTH_FACTOR = 2e18;
     uint256 public constant INITIAL_DRAW_LIMIT_WETH = 20 ether;
+    /// @notice Default lifetime cap. Ballet may raise it before any draw
+    ///         (setLifetimeCap), never above the deed's 630 ETH face value.
     uint256 public constant LIFETIME_CAP_WETH = 20 ether;
     uint256 public constant TERM = 730 days;
 
@@ -135,6 +137,7 @@ contract EWBAaveDrawdownBridge {
     uint256 public immutable expiresAt;
 
     uint256 public drawLimit = INITIAL_DRAW_LIMIT_WETH;
+    uint256 public lifetimeCapWeth = LIFETIME_CAP_WETH;
     uint256 public drawnWeth;
 
     uint256 private _status = 1;
@@ -150,6 +153,7 @@ contract EWBAaveDrawdownBridge {
     event UsdcSettled(address indexed to, uint256 amountWethIn, uint256 usdcOut, uint256 minUsdcOut, uint256 deadline);
     event Repaid(address indexed provider, uint256 amountWeth, uint256 wethRepaid);
     event DrawLimitSet(uint256 previousLimit, uint256 newLimit);
+    event LifetimeCapSet(uint256 previousCap, uint256 newCap);
 
     error NotOwner();
     error WrongRoute();
@@ -161,6 +165,7 @@ contract EWBAaveDrawdownBridge {
     error HealthFactorTooLow(uint256 healthFactor);
     error DrawLimitExceeded(uint256 requestedTotal, uint256 limit);
     error LimitAboveCeiling(uint256 newLimit, uint256 ceiling);
+    error DrawAlreadyRecorded(uint256 drawn);
     error BorrowDeltaMismatch(uint256 received, uint256 expected);
     error SettlementDeltaMismatch(uint256 received, uint256 expected);
     error NothingOwed();
@@ -199,12 +204,28 @@ contract EWBAaveDrawdownBridge {
         expiresAt = block.timestamp + TERM;
     }
 
-    /// @notice Lower or raise the WETH draw limit; it can never pass the 20 WETH facility cap.
+    /// @notice Lower or raise the WETH draw limit; it can never pass the
+    ///         lifetime cap.
     function setDrawLimit(uint256 newLimit) external onlyOwner {
         if (newLimit == 0) revert ZeroAmount();
-        if (newLimit > LIFETIME_CAP_WETH) revert LimitAboveCeiling(newLimit, LIFETIME_CAP_WETH);
+        if (newLimit > lifetimeCapWeth) revert LimitAboveCeiling(newLimit, lifetimeCapWeth);
         emit DrawLimitSet(drawLimit, newLimit);
         drawLimit = newLimit;
+    }
+
+    /// @notice Raise the lifetime WETH cap before any draw is recorded. The
+    ///         ceiling is the deed's 630 ETH face value. A new cap below the
+    ///         current draw limit also lowers that limit.
+    function setLifetimeCap(uint256 newCap) external onlyOwner {
+        if (drawnWeth != 0) revert DrawAlreadyRecorded(drawnWeth);
+        if (newCap == 0) revert ZeroAmount();
+        if (newCap > DEED_VALUE_ETH) revert LimitAboveCeiling(newCap, DEED_VALUE_ETH);
+        emit LifetimeCapSet(lifetimeCapWeth, newCap);
+        lifetimeCapWeth = newCap;
+        if (drawLimit > newCap) {
+            emit DrawLimitSet(drawLimit, newCap);
+            drawLimit = newCap;
+        }
     }
 
     /// @notice Borrow WETH against the provider's Aave collateral through its

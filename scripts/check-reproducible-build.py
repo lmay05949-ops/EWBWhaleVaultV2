@@ -25,6 +25,30 @@ def inspect(target, field):
     return bytes.fromhex(value[2:])
 
 
+def immutable_ranges(target):
+    """Fresh constructor-immutable byte ranges from the compiled artifact.
+
+    Printed on a mismatch so the recorded ranges can be corrected from the run
+    that found them; nothing is written here.
+    """
+    contract = target.split(":")[1]
+    source = target.split(":")[0].split("/")[-1]
+    path = pathlib.Path("out") / source / (contract + ".json")
+    if not path.exists():
+        return []
+    artifact = json.loads(path.read_text())
+    refs = artifact.get("deployedBytecode", {}).get("immutableReferences")
+    if refs is None:
+        refs = artifact.get("immutableReferences", {})
+    ranges = []
+    if isinstance(refs, dict):
+        for entries in refs.values():
+            for entry in entries or []:
+                ranges.append([int(entry["start"]), int(entry["length"])])
+    ranges.sort()
+    return ranges
+
+
 def main():
     committed = json.loads(pathlib.Path("deploy/deed-runtime-hashes.json").read_text())
     ok = True
@@ -45,6 +69,14 @@ def main():
                     % (name, key, len(data), exp_bytes, digest, exp_digest)
                 )
                 ok = False
+                if key == "runtime":
+                    print("FRESH %s %s" % (name, json.dumps({
+                        "creationBytes": len(inspect(target, "bytecode")),
+                        "creationSha256": hashlib.sha256(inspect(target, "bytecode")).hexdigest(),
+                        "runtimeBytes": len(data),
+                        "runtimeSha256": digest,
+                        "immutableReferences": immutable_ranges(target),
+                    }, sort_keys=True)))
             else:
                 print("PASS %s %s bytes=%d sha256=%s" % (name, key, len(data), digest))
     if not ok:

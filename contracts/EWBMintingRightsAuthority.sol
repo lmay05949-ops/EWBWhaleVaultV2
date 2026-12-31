@@ -112,6 +112,8 @@ contract EWBMintingRightsAuthority {
     uint256 public constant TERM = 730 days;
     uint256 public constant PROPOSED_VALUE_ETH = 315 ether;
     uint256 public constant DEED_VALUE_ETH = 630 ether;
+    /// @notice Default shared facility cap. Ballet may raise it before any draw
+    ///         (setFacilityCap), never above the deed's 630 ETH combined face.
     uint256 public constant FACILITY_CAP_WETH = 20 ether;
 
     address public immutable owner;
@@ -131,10 +133,12 @@ contract EWBMintingRightsAuthority {
 
     mapping(uint256 => address) public boundAccount;
     mapping(uint256 => bool) public authoritySet;
+    uint256 public facilityCapWeth = FACILITY_CAP_WETH;
 
     event AuthoritySet(uint256 indexed tokenId, address account);
     event DeedLocked(uint256 indexed whaleLockId, bytes32 deedHash, uint256 expiresAt, uint256 deedValueEth);
     event RecorderSet(address recorder);
+    event FacilityCapSet(uint256 previousCap, uint256 newCap);
     event DrawRecorded(uint256 amountWeth, uint256 debtWeth);
     event RepayRecorded(uint256 amountWeth, uint256 debtWeth);
     event Released(uint256 timestamp);
@@ -153,6 +157,7 @@ contract EWBMintingRightsAuthority {
     error OracleUnavailable();
     error VaultLockMismatch();
     error FacilityExceeded(uint256 requestedTotal, uint256 cap);
+    error CapAboveCeiling(uint256 newCap, uint256 ceiling);
     error ZeroAmount();
     error RepayExceedsDebt(uint256 amount, uint256 debt);
     error DebtOutstanding(uint256 debtWeth);
@@ -228,6 +233,17 @@ contract EWBMintingRightsAuthority {
         recorder = recorder_;
         provider = newProvider;
         emit RecorderSet(recorder_);
+    }
+
+    /// @notice Ballet may set the shared facility cap only while no draw has
+    ///         been recorded. The cap can never pass the deed's 630 ETH combined
+    ///         face, so every recorded draw stays covered by the deed.
+    function setFacilityCap(uint256 newCap) external onlyOwner {
+        if (drawnWeth != 0) revert InvalidState();
+        if (newCap == 0) revert ZeroAmount();
+        if (newCap > DEED_VALUE_ETH) revert CapAboveCeiling(newCap, DEED_VALUE_ETH);
+        emit FacilityCapSet(facilityCapWeth, newCap);
+        facilityCapWeth = newCap;
     }
 
     /// Revocation invalidates all approvals. After binding it permanently stops new draws.
@@ -316,8 +332,8 @@ contract EWBMintingRightsAuthority {
         uint256 afterDebt = debtWeth();
         if ((drawnWeth == 0 && beforeDebt != 0) || afterDebt <= beforeDebt) revert DebtMismatch();
         _matchDelta(afterDebt - beforeDebt, amountWeth);
-        if (drawnWeth + amountWeth > FACILITY_CAP_WETH) {
-            revert FacilityExceeded(drawnWeth + amountWeth, FACILITY_CAP_WETH);
+        if (drawnWeth + amountWeth > facilityCapWeth) {
+            revert FacilityExceeded(drawnWeth + amountWeth, facilityCapWeth);
         }
         drawnWeth += amountWeth;
         emit DrawRecorded(amountWeth, afterDebt);
@@ -567,7 +583,7 @@ contract EWBMintingRightsAuthority {
         v.lockTerm = TERM;
         v.lockActive = _vaultLockActive();
         v.dualApproved = _dualApproved(tokenId);
-        v.facilityCap = FACILITY_CAP_WETH;
+        v.facilityCap = facilityCapWeth;
         v.bound = authoritySet[tokenId] && boundAccount[tokenId] != address(0);
         v.account = boundAccount[tokenId];
         v.oracleFloor = oracleFloorEth;
@@ -586,8 +602,9 @@ contract EWBMintingRightsAuthority {
     ///         Aave's borrowing room (available borrows and the 2.0 health
     ///         factor limit) in WETH; authorized drawdown is zero while the
     ///         facility is uncertified (Financial HOLD). Both bound accounts
-    ///         share one 20 WETH facility, so their reported credit must not
-    ///         be added together.
+    ///         share one facility (default 20 WETH, raiseable by Ballet before
+    ///         any draw up to the 630 ETH deed face), so their reported credit
+    ///         must not be added together.
     function positionStatus() external view returns (PositionView memory view_) {
         view_.provider = provider;
         view_.recorderSet = recorder != address(0);
@@ -616,7 +633,7 @@ contract EWBMintingRightsAuthority {
         if (liquidity < capacity) capacity = liquidity;
         view_.calculatedCapacityWeth = capacity;
         uint256 authorized = view_.wethDelegation < capacity ? view_.wethDelegation : capacity;
-        uint256 remaining = FACILITY_CAP_WETH > drawnWeth ? FACILITY_CAP_WETH - drawnWeth : 0;
+        uint256 remaining = facilityCapWeth > drawnWeth ? facilityCapWeth - drawnWeth : 0;
         if (remaining < authorized) authorized = remaining;
         view_.authorizedDrawdownWeth = view_.certified ? authorized : 0;
         return view_;

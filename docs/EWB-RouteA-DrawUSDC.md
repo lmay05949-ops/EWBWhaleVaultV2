@@ -5,8 +5,9 @@ Contract: `contracts/EWBAaveDrawdownBridge.sol` — `drawUSDC(uint256 amountWad,
 
 ## Behaviour
 
-- Preserves the existing deed authority, single recorder architecture, shared 20 WETH cap, 730-day term and minimum health factor 2.0.
+- Preserves the existing deed authority, single recorder architecture, shared facility cap (20 WETH default), 730-day term and minimum health factor 2.0.
 - Same draw gates as `drawWETH`: expiry, nonzero amount, draw limit / lifetime cap, authority recorder == bridge, `enforced(now)`, WETH delegation, collateral > 0, HF >= 2.0 before borrow.
+- Ballet may raise the cap before any draw is recorded: `EWBMintingRightsAuthority.setFacilityCap(uint256)` and `EWBAaveDrawdownBridge.setLifetimeCap(uint256)`. Both refuse a cap above the deed's 630 ETH face and refuse any change once `drawnWeth != 0`; `setDrawLimit` can never pass the lifetime cap, and a lifetime cap set below the current draw limit lowers that limit with it. This is what lets the deed stack carry the over-collateralised 510,000 USDC facility in `docs/EWB-Over-Collateralised-USDC-Facility.md`.
 - Borrows WETH from Aave V3 on behalf of `provider`, verifies received delta, requires HF >= 2.0 after borrow, increments `drawnWeth` and records the draw on `EWBMintingRightsAuthority` (`recordDraw` with WETH debt delta).
 - Restricted swap routing: fixed `SWAP_ROUTER = 0xE592427A0AEce92De3Edee1F18E0157C05861564` (Uniswap V3 SwapRouter), fixed `SWAP_FEE = 500` WETH/USDC pool, fixed WETH→USDC pair, recipient = bridge, exact input, `amountOutMinimum = minUsdcOut`, router deadline = caller deadline. No caller-supplied router/fee/token/route.
 - Verifies actual USDC balance delta and router return >= `minUsdcOut`; transfers the full USDC to Ballet `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf` with balance-delta check. Emits `UsdcSettled`.
