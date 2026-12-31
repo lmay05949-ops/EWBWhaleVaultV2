@@ -74,17 +74,17 @@
     "ewbFloorOracle": "0x5A82A37899219f58cBd21D7F1873554eb5A21bEe"
   },
   "predictedAtNonce715": {
-    "note": "Ballet nonce latest = pending = 715 at block 26,747,136; nonce-714 predictions are superseded. #761 is currently minted to 0x26cada83b2d3ab6c8b4cf8d58a19b074bab29d4c (not Ballet); #871 is unminted. The unminted-right premise and the unsigned transactions must be regenerated before signing.",
+    "note": "Ballet nonce latest = pending = 715 at block 26,747,136; nonce-714 predictions are superseded. Token IDs are decimal: #761 = 0x2f9 and #871 = 0x367; ownerOf reverts for both, so both rights are unminted (0x761 = decimal 1889 is a different, already minted token). The unsigned transactions must be regenerated at nonce 715 before signing.",
     "implementation": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
     "vault": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
     "authority": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
-    "account761": "0x3e1b2BfFC64361cC2c86800bb2D4FC2A1Bd171EA",
-    "account871": "0xb14f1764328997Dd0071803249b5E4d2d650C688"
+    "account761": "0x108d7859f23961f6fe92e1a3023f717ccafe60e3",
+    "account871": "0xc05eb2a3a4341713c1800c7b4fd5777cc1529c8e"
   },
   "unsignedTransactions": "deploy/deed-only-unsigned-txs.json",
   "openItems": [
     "Regenerate deploy/deed-only-unsigned-txs.json at Ballet nonce 715 (old file is nonce 714 and superseded)",
-    "Resolve #761: it is minted to 0x26cada83b2d3ab6c8b4cf8d58a19b074bab29d4c; authority setAuthority(761) requires an unminted right",
+    "Both #761 (0x2f9) and #871 (0x367) are unminted; ownerOf reverts for each (0x761 hex is decimal 1889, not #761)",
     "All seven predicted addresses had 0 code at block 26,747,136; deploy from Ballet and verify runtime hashes against the certificate",
     "independent approval of the exact reviewed commit and hashes",
     "credit bridge deployment and Ballet settlement beneficiary (separate financing milestone)",
