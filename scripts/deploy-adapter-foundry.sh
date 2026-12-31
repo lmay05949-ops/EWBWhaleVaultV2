@@ -6,6 +6,7 @@
 # and Etherscan links.
 #
 # Required env: RPC_URL, DEPLOYER_PRIVATE_KEY, ETHERSCAN_API_KEY.
+# Last call re-run: deploys EWBLienSettlementAdapter only (provider_ = Ballet).
 set -euo pipefail
 
 BALLET="0xc82A59594560A3010F336ebe2e9CC4794DCD46cf"
