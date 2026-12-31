@@ -139,18 +139,19 @@ contract EWBLienSettlementAdapter {
         if (hfAfter < MIN_HF) revert HealthFactorTooLow(hfAfter);
         if (!IAdapterDexToken(WETH).approve(SWAP_ROUTER, amountWad)) revert TransferFailed();
         uint256 usdcBefore = IAdapterDexToken(USDC).balanceOf(address(this));
-        IAdapterRouter(SWAP_ROUTER).exactInputSingle(
-            IAdapterRouter.ExactInputSingleParams({
-                tokenIn: WETH,
-                tokenOut: USDC,
-                fee: SWAP_FEE,
-                recipient: address(this),
-                deadline: deadline,
-                amountIn: amountWad,
-                amountOutMinimum: minUsdcOut,
-                sqrtPriceLimitX96: 0
-            })
-        );
+        IAdapterRouter(SWAP_ROUTER)
+            .exactInputSingle(
+                IAdapterRouter.ExactInputSingleParams({
+                    tokenIn: WETH,
+                    tokenOut: USDC,
+                    fee: SWAP_FEE,
+                    recipient: address(this),
+                    deadline: deadline,
+                    amountIn: amountWad,
+                    amountOutMinimum: minUsdcOut,
+                    sqrtPriceLimitX96: 0
+                })
+            );
         uint256 usdcOut = IAdapterDexToken(USDC).balanceOf(address(this)) - usdcBefore;
         if (usdcOut < minUsdcOut) revert SwapOutputTooLow(usdcOut, minUsdcOut);
         uint256 balletBefore = IAdapterDexToken(USDC).balanceOf(BALLET);
