@@ -58,17 +58,23 @@ Creation data with ABI-encoded constructor arguments is in steps 1, 2, 3 and 16
 of `deploy/usdc-deed-unsigned-txs.json` (`data` field), and the bytecode files
 are `deploy/creation-bytecode/<Contract>.hex`.
 
-Foundry deployment path: `scripts/deploy-wrapper-production.sh` deploys the four
-contracts with `forge create --broadcast --verify`, wires the deed in payload
-order (accounts, approvals, roles, vault lock, deed approvals, `bindLock`,
-`setRecorder`, caps), reads the state back and writes
-`deploy/live-deployment.json` with the addresses, transaction hashes and
-Etherscan links. It runs through `.github/workflows/deploy-and-verify.yml`,
-which fires only when the repository variable `DEPLOY_ENABLED == 'true'` or on
-manual dispatch, and needs the owner secrets `DEPLOYER_PRIVATE_KEY` (Ballet),
-`ETHERSCAN_API_KEY` and `MAINNET_RPC_URL` (or `ALCHEMY_API_KEY`). The signer is
-checked to be Ballet before anything is sent. Without those settings the
-workflow job is skipped and the Etherscan sign-only path below is used.
+Foundry deployment path: `scripts/deploy-wrapper-production.sh` runs with a
+separate production deployment wallet (`DEPLOYER_PRIVATE_KEY`; it need not be
+Ballet). That wallet deploys the four contracts with `forge create --broadcast
+--verify` and creates the two ERC-6551 accounts, checks `owner()` is Ballet on
+vault, authority and bridge, and writes `deploy/live-deployment.json`
+(addresses, tx hashes, Etherscan links), `deploy/live-wiring-unsigned-txs.json`
+and `deploy/live/broadcast.log`. The constructors assign ownership to Ballet
+whatever the deployer, so the 13 owner-only wiring calls (approvals, roles,
+vault lock, deed approvals, `bindLock`, `setRecorder`, caps) are left for
+Ballet to sign in Etherscan from the generated wiring payload. It runs through
+`.github/workflows/deploy-and-verify.yml`, which fires only when the repository
+variable `DEPLOY_ENABLED == 'true'` or on manual dispatch, and needs the owner
+secrets `DEPLOYER_PRIVATE_KEY`, `ETHERSCAN_API_KEY` and `MAINNET_RPC_URL` (or
+`ALCHEMY_API_KEY`). Without those settings the workflow job is skipped and the
+sign-only path below is used; the predicted addresses below assume Ballet is
+the deployer at nonce 715, so a different deployer changes them and the script
+records the actual addresses from the receipts.
 
 ## 4. Unsigned deployment transactions
 
