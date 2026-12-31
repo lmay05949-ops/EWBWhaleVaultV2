@@ -259,6 +259,7 @@ function main() {
       facilityCapWeth: FACILITY_CAP_WETH,
       note:
         'Collateral and debt are both WETH, so the health factor does not move with the ETH/USD price. The bridge enforces HF >= 2.0 before and after every draw, and the 315 WETH cap is half the 630 ETH deed face: the deed face covers the whole debt 2:1.',
+    },
     terms: {
       asset: 'USDC ' + USDC,
       borrowedAsset: 'WETH ' + WETH,
