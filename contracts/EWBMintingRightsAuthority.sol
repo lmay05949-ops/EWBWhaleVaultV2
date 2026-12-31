@@ -202,6 +202,25 @@ contract EWBMintingRightsAuthority {
         emit RecorderSet(recorder_);
     }
 
+    /// @notice Ballet may replace the recorder while no drawdown has ever been
+    ///         recorded (drawnWeth == 0) and both the outgoing and incoming
+    ///         providers owe no WETH debt. Once a draw is recorded the recorder
+    ///         is fixed. This is the recovery path if a wired recorder turns out
+    ///         to be unusable before any financing.
+    function replaceRecorder(address recorder_) external onlyOwner {
+        if (recorder == address(0) || drawnWeth != 0 || debtWeth() != 0) revert InvalidState();
+        if (recorder_.code.length == 0 || IFacilityRecorder(recorder_).authority() != address(this)) {
+            revert InvalidState();
+        }
+        address newProvider = IFacilityRecorder(recorder_).provider();
+        if (newProvider == address(0) || IFacilityDebt(WETH_DEBT).balanceOf(newProvider) != 0) {
+            revert InvalidState();
+        }
+        recorder = recorder_;
+        provider = newProvider;
+        emit RecorderSet(recorder_);
+    }
+
     /// Revocation invalidates all approvals. After binding it permanently stops new draws.
     function setImplementationApproval(address impl, bool approved) external onlyOwner {
         if (impl != implementation || (approved && (impl.code.length == 0 || locked || deedHash != 0))) {
@@ -315,17 +334,26 @@ contract EWBMintingRightsAuthority {
         uint256 debt = debtWeth();
         if (debt != 0) revert DebtOutstanding(debt);
         // The release gate covers outstanding USDC principal as well as WETH
-        // debt and fails closed: a configured recorder must answer
-        // outstandingByLock(whaleLockId) with a full 32-byte word. An unset
-        // recorder, a missing getter, a revert or a short answer blocks release.
-        uint256 lockId = whaleLockId;
+        // debt. With a recorder configured it fails closed: the recorder must
+        // answer outstandingByLock(whaleLockId) with a full 32-byte word, and a
+        // missing getter, revert or short answer blocks release. A deed-only
+        // deployment that never wired a recorder has no facility debt at all
+        // (recorder == 0 implies provider == 0, so debtWeth() is 0 and no draw
+        // could ever be recorded), so its matured zero-debt release succeeds
+        // instead of locking the rights forever. This never weakens the
+        // configured-recorder path.
         address rec = recorder;
-        if (rec == address(0) || lockId == 0) revert UsdcDebtUnreadable(lockId);
-        (bool ok, bytes memory data) =
-            rec.staticcall(abi.encodeWithSelector(IRecorderUsdcDebt.outstandingByLock.selector, lockId));
-        if (!ok || data.length < 32) revert UsdcDebtUnreadable(lockId);
-        uint256 usdcOutstanding = abi.decode(data, (uint256));
-        if (usdcOutstanding != 0) revert UsdcOutstanding(usdcOutstanding);
+        if (rec != address(0)) {
+            uint256 lockId = whaleLockId;
+            if (lockId == 0) revert UsdcDebtUnreadable(lockId);
+            (bool ok, bytes memory data) =
+                rec.staticcall(abi.encodeWithSelector(IRecorderUsdcDebt.outstandingByLock.selector, lockId));
+            if (!ok || data.length < 32) revert UsdcDebtUnreadable(lockId);
+            uint256 usdcOutstanding = abi.decode(data, (uint256));
+            if (usdcOutstanding != 0) revert UsdcOutstanding(usdcOutstanding);
+        } else if (drawnWeth != 0) {
+            revert UsdcDebtUnreadable(whaleLockId);
+        }
         if (block.timestamp < expiresAt) revert NotMatured(expiresAt);
         locked = false;
         emit Released(block.timestamp);

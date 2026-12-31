@@ -83,9 +83,12 @@
   },
   "unsignedTransactions": "deploy/deed-only-unsigned-txs.json",
   "openItems": [
-    "Unsigned transactions regenerated at Ballet nonce 715 (nonce-714 draft superseded)",
+    "Unsigned transactions regenerated at Ballet nonce 715 (nonce-714 draft superseded); steps 1-3 carry full creation calldata filled from the hashed bytecode files",
     "Both #761 (0x2f9) and #871 (0x367) are unminted; ownerOf reverts for each (0x761 hex is decimal 1889, not #761)",
     "All seven predicted addresses had 0 code at block 26,747,136; deploy from Ballet and verify runtime hashes against the certificate",
+    "Deed-only mode has no facility recorder: release() allows matured zero-debt release when recorder == address(0); a configured recorder stays fail-closed and may be replaced only while drawnWeth == 0",
+    "The collection's own mint restriction on #761/#871 is unverified; a third-party mint during the lock ends enforced()",
+    "The live oracle floor (4.29 ETH) is not the declared 315 ETH per-right face; bindLock records them separately",
     "independent approval of the exact reviewed commit and hashes",
     "credit bridge deployment and Ballet settlement beneficiary (separate financing milestone)",
     "funded Aave position (separate; authorized borrowing stays 0 WETH)"

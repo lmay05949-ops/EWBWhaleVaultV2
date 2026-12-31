@@ -24,13 +24,22 @@ treat this as deployment authorization.
 
 ### 2. Fail-closed USDC debt check in `EWBMintingRightsAuthority.release()`
 
-* Release requires expiry, zero WETH debt, a configured recorder with a
-  nonzero bound lock, and a successful staticcall to
-  `recorder.outstandingByLock(whaleLockId)` returning at least 32 bytes.
-* An unset recorder, a missing getter, a revert or a short answer reverts
+* Release requires expiry and zero WETH debt.
+* With a recorder configured, release also requires a nonzero bound lock and a
+  successful staticcall to `recorder.outstandingByLock(whaleLockId)` returning
+  at least 32 bytes. A missing getter, a revert or a short answer reverts
   `UsdcDebtUnreadable(lockId)`; a nonzero answer reverts `UsdcOutstanding`.
-* No fallback path remains that lets release pass while USDC principal is
-  outstanding or unreadable.
+* When no recorder was ever configured (`recorder == address(0)`) the authority
+  is in deed-only mode: no draw can have been recorded (`drawnWeth == 0`) and no
+  WETH provider debt exists (`provider == address(0)`), so the matured
+  zero-debt release succeeds. Previously release reverted forever in a
+  deed-only deployment and left the vault locked past 730 days.
+* `replaceRecorder(address)` lets Ballet replace a recorder only while no draw
+  has been recorded (`drawnWeth == 0`) and neither provider owes WETH debt; once
+  a draw is recorded the recorder is fixed. This is the recovery path if a wired
+  recorder is unusable before financing.
+* No fallback path lets release pass while USDC principal is outstanding or
+  unreadable under a configured recorder.
 
 ### 3. Funding separated from settlement
 
@@ -45,8 +54,11 @@ The Escrow `0x056C4FC994aA6e60212D440bEf5c4C5AEf25630D` is untouched and is not
   `testSetDeedAuthorityRefusesAnotherVault`, `testSetDeedAuthorityIsOneTime`.
 * `test/UnmintedDeed.t.sol`: `testReleaseBlockedByUsdcPrincipal`,
   `testReleaseFailsClosedOnRevertingRecorder`,
-  `testReleaseFailsClosedOnShortAnswer`,
-  `testEnforcedForBindsExactLockAndRights`.
+  `testReleaseFailsClosedOnShortAnswer`, `testEnforcedForBindsExactLockAndRights`,
+  `testReleaseWithoutRecorderSucceedsWhenNoDrawRecorded`.
+* `test/DeedOnlyRelease.t.sol`: full deed-only sequence with no recorder wired
+  (duplicate pledge refused, early unlock/release revert, release at maturity
+  succeeds, vault unlock follows) and `replaceRecorder` before/after a draw.
 * `test/DeedGateMock.sol`: implements `enforcedFor` and a settable bound lock.
 * `test/DualApproval.t.sol`: WETH-only recorder mocks answer
   `outstandingByLock(7) = 0`; release now reverts without that getter.

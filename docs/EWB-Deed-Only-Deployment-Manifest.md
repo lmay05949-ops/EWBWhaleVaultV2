@@ -63,6 +63,27 @@ Machine-readable: `deploy/deed-only-deployment-manifest.json` and
 Then read back `enforced(now)`, `lockState()`, `deedStatus(761/871)`,
 `vault.getLock(1)`.
 
+## Release without a recorder (deed-only)
+
+The 15-step deed-only sequence wires no facility recorder. `EWBMintingRightsAuthority.release()`
+now treats `recorder == address(0)` as deed-only mode: with zero WETH debt
+(`provider == address(0)`), `drawnWeth == 0` and expiry reached, release
+succeeds, after which `EWBUnmintedRightsVault.unlockDeedRights()` can unlock the
+rights. A configured recorder still fails closed on a revert, short answer or
+outstanding USDC. `replaceRecorder()` allows Ballet to replace an unused
+recorder while `drawnWeth == 0`; after the first recorded draw it is fixed.
+
+## Valuation and minting-rights caveats
+
+* The declared face is 315 ETH per right / 630 ETH combined; the live oracle
+  floor is read separately (4.29 ETH at block 26,747,627) and is not a 315 ETH
+  valuation. `bindLock()` only requires a nonzero floor.
+* The deed relies on #761 and #871 staying unminted (`enforced()` checks the
+  collection's nonexistent-token revert). The collection's own mint paths are
+  open (no mint hook or lock restriction in `ExposedWallsBanksy`); a third-party
+  mint of either ID during the lock ends enforcement, and cross-vault pledge
+  prevention outside the new vault is not enforced on chain.
+
 ## Still open
 
 * Green Foundry CI on the final commit whose hashes are recorded.

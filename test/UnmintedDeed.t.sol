@@ -24,6 +24,14 @@ contract UnmintedDeedTest {
         require(deployed.code.length > 0);
     }
 
+    function unminted(uint256 id) internal {
+        vm.mockCallRevert(
+            N,
+            abi.encodeWithSignature("ownerOf(uint256)", id),
+            abi.encodeWithSignature("Error(string)", "ERC721: owner query for nonexistent token")
+        );
+    }
+
     function account(uint256 id) internal returns (TBA result) {
         vm.mockCallRevert(
             N,
@@ -216,6 +224,65 @@ contract UnmintedDeedTest {
         vm.prank(B);
         authority.release();
         require(!authority.locked());
+    }
+
+    /// @notice Deed-only state (no recorder ever wired) releases at maturity
+    ///         with zero debt; the full sequence is exercised in
+    ///         DeedOnlyRelease.t.sol. Here the recorder is explicitly cleared
+    ///         in a fresh authority to prove release no longer reverts.
+    function testReleaseWithoutRecorderSucceedsWhenNoDrawRecorded() public {
+        Authority bare = Authority(
+            deploy("EWBMintingRightsAuthority.sol:EWBMintingRightsAuthority", abi.encode(impl, V))
+        );
+        vm.prank(B);
+        bare.setImplementationApproval(impl, true);
+        require(bare.recorder() == address(0));
+        vm.mockCall(V, abi.encodeWithSignature("getLock(uint256)", 7), abi.encode(ids761_871(), 630 ether, 0, 0, block.timestamp + 731 days, true, "mock"));
+        vm.mockCall(bare.ORACLE(), abi.encodeWithSignature("getFloorPriceETH()"), abi.encode(4.29 ether));
+        vm.mockCall(V, abi.encodeWithSignature("oracle()"), abi.encode(bare.ORACLE()));
+        // Bind requires both bound accounts on the bare authority; mock them as deployed.
+        _bindBare(bare);
+        vm.warp(block.timestamp + 731 days);
+        vm.prank(B);
+        bare.release();
+        require(!bare.locked());
+    }
+
+    function ids761_871() internal pure returns (uint256[] memory ids) {
+        ids = new uint256[](2);
+        ids[0] = 761;
+        ids[1] = 871;
+    }
+
+    function _bindBare(Authority bare) internal {
+        for (uint256 i = 0; i < 2; i++) {
+            uint256 id = i == 0 ? 761 : 871;
+            unminted(id);
+            address proxy = address(uint160(0x20000 + id));
+            vm.etch(
+                proxy,
+                abi.encodePacked(
+                    hex"363d3d373d3d3d363d73",
+                    impl,
+                    hex"5af43d82803e903d91602b57fd5bf3",
+                    abi.encode(bytes32(0), uint256(1), N, id)
+                )
+            );
+            vm.mockCall(
+                R,
+                abi.encodeWithSignature("account(address,bytes32,uint256,address,uint256)", impl, bytes32(0), 1, N, id),
+                abi.encode(proxy)
+            );
+            vm.prank(B);
+            bare.setAuthority(id);
+            vm.prank(B);
+            TBA(payable(proxy)).configureDeedRole(address(bare), B);
+            vm.prank(B);
+            bare.approveDeedByController(DEED, id);
+        }
+        vm.prank(B);
+        bare.bindLock(7, DEED);
+        require(bare.locked() && bare.recorder() == address(0));
     }
 
     function testReleaseFailsClosedOnRevertingRecorder() public {
