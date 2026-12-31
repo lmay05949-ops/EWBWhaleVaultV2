@@ -46,6 +46,10 @@ const contracts = [
   },
 ];
 
+function addressWord(address) {
+  return '0'.repeat(24) + address.slice(2).toLowerCase();
+}
+
 function main() {
   const hashes = JSON.parse(readFileSync('deploy/deed-runtime-hashes.json', 'utf8'));
   const manifest = JSON.parse(readFileSync('deploy/deed-only-deployment-manifest.json', 'utf8'));
@@ -93,6 +97,11 @@ function main() {
       if (!value) throw new Error('missing constructor value for ' + contract.name);
       return { type: arg.type, value, note: arg.note || arg.valueFromKey };
     });
+    let encodedArgs = '0x';
+    for (const arg of constructorArgs) {
+      if (arg.type !== 'address') throw new Error('unsupported constructor type for ' + contract.name);
+      encodedArgs += addressWord(arg.value);
+    }
     let hashesRecord = hashes.contracts[contract.name] || null;
     let creationBytes = hashesRecord ? hashesRecord.creationBytes : null;
     let creationSha256 = hashesRecord ? hashesRecord.creationSha256 : null;
@@ -118,6 +127,7 @@ function main() {
       runtimeBytes,
       runtimeSha256,
       constructorArguments: constructorArgs,
+      constructorArgsAbiEncoded: encodedArgs,
       predictedAddress: predicted[contract.predictedAddressKey] || null,
       etherscanVerificationMethod: 'Solidity (Standard-Json-Input)',
       etherscanUrl: 'https://etherscan.io/verifyContract',
