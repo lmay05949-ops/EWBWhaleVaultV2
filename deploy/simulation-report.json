@@ -1,0 +1,223 @@
+{
+  "schema": "ewb-wrapper-deployment-simulation/v1",
+  "status": "SIMULATED_ON_FORK_ONLY_NOT_BROADCAST",
+  "chainId": 1,
+  "forkBlock": 26750734,
+  "transactions": 29,
+  "allSucceeded": true,
+  "totalGasUsed": 13411439,
+  "balletUsdcDelta": 518877199257,
+  "steps": [
+    {
+      "step": 1,
+      "nonce": 715,
+      "gasUsed": 1380273,
+      "status": "0x1",
+      "balletUsdc": 1324975,
+      "predicted": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+      "deployed": "0xcdb004ae6b70cd45bbb646750502ef659aa79c7f"
+    },
+    {
+      "step": 2,
+      "nonce": 716,
+      "gasUsed": 1187955,
+      "status": "0x1",
+      "balletUsdc": 1324975,
+      "predicted": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "deployed": "0x70878369fd32a215a988b33e30e4200bb4e58ed3"
+    },
+    {
+      "step": 3,
+      "nonce": 717,
+      "gasUsed": 3710783,
+      "status": "0x1",
+      "balletUsdc": 1324975,
+      "predicted": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
+      "deployed": "0xa4a8080a7836902e4e97536137039d2a945ffd85"
+    },
+    {
+      "step": 4,
+      "nonce": 718,
+      "gasUsed": 94941,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 5,
+      "nonce": 719,
+      "gasUsed": 94941,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 6,
+      "nonce": 720,
+      "gasUsed": 97998,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 7,
+      "nonce": 721,
+      "gasUsed": 91375,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 8,
+      "nonce": 722,
+      "gasUsed": 91389,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 9,
+      "nonce": 723,
+      "gasUsed": 123245,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 10,
+      "nonce": 724,
+      "gasUsed": 123319,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 11,
+      "nonce": 725,
+      "gasUsed": 47959,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 12,
+      "nonce": 726,
+      "gasUsed": 419505,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 13,
+      "nonce": 727,
+      "gasUsed": 70463,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 14,
+      "nonce": 728,
+      "gasUsed": 70477,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 15,
+      "nonce": 729,
+      "gasUsed": 290131,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 16,
+      "nonce": 730,
+      "gasUsed": 2800843,
+      "status": "0x1",
+      "balletUsdc": 1324975,
+      "predicted": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
+      "deployed": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce"
+    },
+    {
+      "step": 17,
+      "nonce": 731,
+      "gasUsed": 98182,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 18,
+      "nonce": 732,
+      "gasUsed": 30124,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 19,
+      "nonce": 733,
+      "gasUsed": 32213,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 20,
+      "nonce": 734,
+      "gasUsed": 28964,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 21,
+      "nonce": 735,
+      "gasUsed": 184889,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 22,
+      "nonce": 736,
+      "gasUsed": 38522,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 23,
+      "nonce": 737,
+      "gasUsed": 53714,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 24,
+      "nonce": 738,
+      "gasUsed": 30101,
+      "status": "0x1",
+      "balletUsdc": 1324975
+    },
+    {
+      "step": 25,
+      "nonce": 739,
+      "gasUsed": 617131,
+      "status": "0x1",
+      "balletUsdc": 10273591847
+    },
+    {
+      "step": 26,
+      "nonce": 740,
+      "gasUsed": 30113,
+      "status": "0x1",
+      "balletUsdc": 10273591847
+    },
+    {
+      "step": 27,
+      "nonce": 741,
+      "gasUsed": 615362,
+      "status": "0x1",
+      "balletUsdc": 112742120671
+    },
+    {
+      "step": 28,
+      "nonce": 742,
+      "gasUsed": 30113,
+      "status": "0x1",
+      "balletUsdc": 112742120671
+    },
+    {
+      "step": 29,
+      "nonce": 743,
+      "gasUsed": 926414,
+      "status": "0x1",
+      "balletUsdc": 518878524232
+    }
+  ]
+}
