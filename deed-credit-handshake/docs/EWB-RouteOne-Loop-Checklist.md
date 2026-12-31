@@ -79,7 +79,7 @@ WETH balances, allowance, delegation).
   checks oracle/lock/delegation/HF ≥ 2.0, borrows 10,000 USDC on Ballet and
   forwards it to Ballet atomically.
 - [ ] **9. Verify the result.** Ballet USDC +10,000; USDC variable debt on Ballet
-  = 10,000; aWETH on Ballet ≈ 20; HF ≈ 2.70 at $1,604.67 ETH; wrapper
+  = 10,000; aWETH on Ballet ≈ 20; HF ≈ 2.66 at $1,584.77 ETH (block 26,751,710); wrapper
   `cumulativeDrawn` 10,000 and `remainingFacility` 0; record every tx hash.
 - [ ] **10. Repay (separate, later).** Ballet approves USDC to Aave Pool
   0x8787…A4E2 and calls `repay(USDC, owed, 2, 0xc82A…46cf)` with `owed` = live
@@ -96,10 +96,24 @@ WETH balances, allowance, delegation).
    the sha256 against the extcodehash.
 2. Ballet: USDC +10,000; aWETH ≈ 20; `balanceOf(Ballet)` on `0x72E9…D004` =
    10,000 USDC; wrapper `cumulativeDrawn` 10,000, `remainingFacility` 0,
-   `drawn` true, HF ≈ 2.70. `borrowAllowance(Ballet, W)` is consumed to 0.
-3. Verify both contracts: Etherscan Solidity Standard-Json-Input (0.8.19,
-   optimizer 200, viaIR true, paris, ipfs metadata, GPL-3.0) with the
-   constructor arguments, or `forge verify-contract --verifier sourcify`.
+   `drawn` true, HF ≈ 2.66. `borrowAllowance(Ballet, W)` is consumed to 0.
+3. Verify both contracts — the licences differ, so check each on its own:
+   - Vault `V`: Etherscan → Verify & Publish → Solidity (Standard-Json-Input),
+     paste `standard-json-input.json` from the `fresh-whale-vault-build`
+     artifact (compiler `v0.8.19+commit.7dd6d404`, optimizer 200, viaIR true,
+     evmVersion paris, **GPL-3.0**), constructor argument
+     `0x0000000000000000000000005a82a37899219f58cbd21d7f1873554eb5a21bee`,
+     as in `EWB-Fresh-WhaleVault-Deploy.md`.
+   - Wrapper `W`: same flow with `standard-json-input.json` from the
+     `route-one-unsigned-build` artifact (sha256 `4b6d31d7…662d`), **MIT**.
+     Constructor argument is ABI-encoded
+     `(address V, address 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf,
+     bytes32 extcodehash(V), bytes32 0xacb480097f75fa7290e6eef4227fa551055523d36b968ae5a62a5b844e02fae0)`
+     — four 32-byte words: `0x` + padded `V` + padded Ballet + the vault's
+     `extcodehash` + the `acb480…fae0` word.
+   - Or Sourcify with no web form: `forge verify-contract --verifier sourcify
+     --chain 1 <address> <Contract> --constructor-args <abi-encoded hex>`
+     (vault `EWBWhaleVault`, wrapper `EWBRouteOneFundingWrapper`).
 
 ## Facts that must never be forgotten
 
@@ -109,8 +123,9 @@ WETH balances, allowance, delegation).
    face — not WETH and not Aave collateral.
 3. Aave collateral is the 20 WETH, supplied for Ballet; ~20 aWETH then belongs
    to Ballet's Aave account. Liquidation is Aave's over that collateral.
-4. 20 WETH was chosen deliberately (HF ≈ 2.70, tolerates ~26% ETH drop);
-   the bare minimum was 14.83 WETH for HF 2.0.
+4. 20 WETH was chosen deliberately (HF ≈ 2.66 at block 26,751,710: WETH
+   $1,584.77, USDC $0.99976, liquidation threshold 84%). HF 2.0 holds until ETH
+   is $1,190.20, a 24.9% fall; the bare minimum at that block was ~15.02 WETH.
 5. The wrapper is single-shot 10,000 USDC (`FACILITY_CAP = 10_000e6`).
 6. `bindAndDrawAsBallet` is the only "one signature" step; seven setup
    transactions come before it, each signed by Ballet or the provider.

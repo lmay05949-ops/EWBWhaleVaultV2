@@ -111,12 +111,11 @@ Record the receipt's `contractAddress` as `W`.
 
 6a. `to WETH 0xC02a…6Cc2`, `approve(address,uint256)` selector `0x095ea7b3`,
 spender `W`, **over-collateralised amount: 20 WETH (`20e18`)** — not the bare
-minimum. At the block 26,723,411 Aave prices (WETH $1,604.67, USDC $0.99976,
-liquidation threshold 84%) the 10,000 USDC draw needs 14.8341 WETH for exactly
-HF 2.0; 15 WETH gives only HF 2.022, 16 → 2.157, 18 → 2.427, **20 → 2.697**.
-With 20 WETH the ETH price can fall about 26% before the wrapper's HF ≥ 2.0
-check at draw would fail (Aave liquidation is at HF 1.0). Recompute live on the
-day: `WETH = HF × 10,000 × USDC price / 0.84 / WETH price`. Example data layout:
+minimum. At the block 26,751,710 Aave prices (WETH $1,584.77, USDC $0.99976,
+liquidation threshold 84%) the 10,000 USDC draw needs 15.02 WETH for exactly
+HF 2.0; 20 WETH gives **HF 2.663** and holds HF 2.0 until ETH is $1,190.20,
+a 24.9% fall (Aave liquidation is at HF 1.0). Recompute live on the day:
+`WETH = HF × 10,000 × USDC price / 0.84 / WETH price`. Example data layout:
 `0x095ea7b3` + 32-byte `W` + 32-byte amount.
 
 6b. Compute the EIP-712 digest (read-only):
@@ -151,7 +150,7 @@ HF ≥ 2.0, `borrow(USDC, 10000000000, 2, 0, Ballet)`, transfers 10,000 USDC to
 Ballet. Any failure reverts the whole transaction.
 
 After it mines: Ballet holds 10,000 USDC; its Aave account carries 10,000 USDC
-variable debt and ~20 aWETH (HF ≈ 2.70 at the prices above); `cumulativeDrawn` =
+variable debt and ~20 aWETH (HF ≈ 2.66 at the prices above); `cumulativeDrawn` =
 10,000, `remainingFacility` = 0.
 
 ## On-chain handshake assertions

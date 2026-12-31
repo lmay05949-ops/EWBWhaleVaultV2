@@ -14,7 +14,9 @@ they are current:
 
 - **Provider and collateral.** Ballet `0xc82A…46cf` supplies the WETH itself
   and is accepted as `wethProvider_`. Collateral is fixed at **20 WETH**
-  (HF ≈ 2.697 at block 26,723,411 prices), not the ~14.97 bare minimum.
+  (HF ≈ 2.66 at block 26,751,710 prices: WETH $1,584.77, USDC $0.99976,
+  liquidation threshold 84%; HF 2.0 down to $1,190.20 ETH), not the ~15 WETH
+  bare minimum.
 - **Security.** Whale V1 `0x7048…07529` is not used (`tiersLocked`). Ballet
   deploys a fresh copy of its verified source, then `setTokenTiers([761,871],[0,0])`,
   then `lockMintingRights([761,871], purpose, expiry)` → lock ID 1, face 630 ETH.
