@@ -218,7 +218,9 @@ contract FacilityCapTest {
 
     function testRaisedFacilityCapAllowsDrawsAboveTwentyWeth() public {
         bindDeed();
-        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", address(0x2222)), abi.encode(0));
+        vm.mockCall(
+            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", address(0x2222)), abi.encode(0)
+        );
         vm.prank(B);
         authority.setRecorder(address(recorder));
         // With the default 20 WETH cap a 21 WETH recorded draw is refused.
@@ -238,7 +240,9 @@ contract FacilityCapTest {
 
     function testFacilityCapFrozenAfterFirstDraw() public {
         bindDeed();
-        vm.mockCall(authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", address(0x2222)), abi.encode(0));
+        vm.mockCall(
+            authority.WETH_DEBT(), abi.encodeWithSignature("balanceOf(address)", address(0x2222)), abi.encode(0)
+        );
         vm.prank(B);
         authority.setRecorder(address(recorder));
         vm.mockCall(

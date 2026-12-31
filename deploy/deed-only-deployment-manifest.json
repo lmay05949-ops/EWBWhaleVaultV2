@@ -61,11 +61,11 @@
         "implementation",
         "vault (EWBUnmintedRightsVault)"
       ],
-      "runtimeBytes": 16526,
-      "runtimeSha256": "a8abbc4ab630599694570bd20d2625e66f41c12421bec8d789b34df9b8483ffd",
-      "creationBytes": 17044,
-      "creationSha256": "7a8e506038fde1ceef0b3bc44de64765e34bc3c6f0c49043d04032826328f98e",
-      "hashSource": "reads the floor from the vault oracle (fresh tiered EWBFloorOracleFresh 315/22); verified byte-for-byte by scripts/verify-deed-hashes.py against deploy/creation-bytecode and deploy/runtime-bytecode"
+      "runtimeBytes": 16806,
+      "runtimeSha256": "1b38a924df0e1355dcb05f0fff912c89316b63af4e2c6bd59b467c0e3d6b9ec7",
+      "creationBytes": 17344,
+      "creationSha256": "6336d2cb753d21e5a57283844c4c0e85a1f241d691bb42deea8f71db171cd525",
+      "hashSource": "adds setFacilityCap before the first recorded draw (default 20 WETH, ceiling 630 ETH deed face); verified byte-for-byte by scripts/verify-deed-hashes.py against deploy/creation-bytecode and deploy/runtime-bytecode"
     }
   ],
   "externalDependencies": {

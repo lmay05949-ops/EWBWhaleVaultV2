@@ -48,6 +48,13 @@ cap as a Ballet-settable value frozen before the first draw:
   `drawnWeth != 0` (`DrawAlreadyRecorded`); a cap below the current draw limit
   lowers that limit too, and `setDrawLimit` can never pass the lifetime cap.
 
+Note on the deed ID: the off-chain deed ID is derived with
+`facilityCapWeth = 20e18` (see `deploy/deed-only-unsigned-txs.json`,
+`deedIdDerivation`). The authority stores that hash as given and never
+recomputes it, so raising the cap on chain leaves the deed ID and the vault
+lock untouched; the paper deed should still be amended to record the 315 WETH
+cap, the 800 WETH collateral and the 510,000 USDC payout.
+
 ## Staged tranches
 
 `scripts/build-usdc-deed-payload.mjs` writes `deploy/usdc-deed-unsigned-txs.json`:
