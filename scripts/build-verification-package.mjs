@@ -164,6 +164,7 @@ function main() {
       wethFacility: 'deploy/weth-facility-unsigned-txs.json',
       usdc100k: 'deploy/usdc-100k-unsigned-txs.json',
       minimalEtherscan: 'deploy/minimal-etherscan-unsigned-txs.json',
+      wrapperSignOff: 'deploy/usdc-deed-unsigned-txs.json',
     },
     signOnlySets: [
       {
@@ -190,8 +191,17 @@ function main() {
         signOnly: 'ETHERSCAN_ONLY',
         note: 'no custom contract: bounded WETH approve, supply 160 WETH, setUserEMode(0), borrow 100000000000 USDC to Ballet; separate from sets 1-2; 500k USDC template stays quarantined',
       },
+      {
+        set: 4,
+        name: 'Wrapper sign-off: delegator-delegatee WETH to USDC',
+        file: 'deploy/usdc-deed-unsigned-txs.json',
+        transactions: 25,
+        signOnly: 'ETHERSCAN_ONLY',
+        note: 'Ballet nonces 715-739: deed stack, EWBAaveDrawdownBridge wrapper at nonce 730 with the delegator as immutable provider, setRecorder, facility/lifetime caps 315 WETH, then staged drawUSDC 10,000 / 100,000 / 400,000 USDC minimums (6.18 / 61.74 / 246.94 WETH) swapped and settled to Ballet; the delegator signs its own 4 setup calls (approve, supply 800 WETH, E-Mode 0, approveDelegation 315 WETH) before step 21; rebuild with PROVIDER=0x... once the delegator address is fixed',
+      },
     ],
     guide: 'docs/EWB-Etherscan-Sign-Only-Package.md',
+    wrapperSignOffGuide: 'docs/EWB-Wrapper-Sign-Off.md',
     contracts: entries,
   };
   writeFileSync('deploy/verification/etherscan-package.json', JSON.stringify(packageManifest, null, 2) + '\n');

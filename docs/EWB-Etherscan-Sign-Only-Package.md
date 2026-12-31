@@ -24,13 +24,14 @@ Machine-readable verification package: `deploy/verification/etherscan-package.js
 4. Nonces are sequential because each signed transaction increments Ballet's nonce: do not send unrelated transactions from Ballet during a sequence. The deed-only + WETH bridge sequence is 28 transactions using nonces 715–742 in the order of `deploy/weth-facility-unsigned-txs.json`. The USDC 100k payload (`deploy/usdc-100k-unsigned-txs.json`) is a separate four-call sequence at the pending nonce when signed.
 5. Before each signing prompt, check: network Ethereum Mainnet, target address, function name, argument values, value = 0, nonce, and beneficiary `0xc82A…46cf` where a recipient is encoded.
 
-## 3. The three sign-only sets
+## 3. The sign-only sets
 
 1. **Deed-only activation (15 transactions):** `deploy/deed-only-unsigned-txs.json` — contracts and approvals only, no borrowing.
 2. **WETH facility leverage loop (28 transactions, nonces 715–742):** `deploy/weth-facility-unsigned-txs.json` — extends set 1 with `EWBAaveDrawdownBridge`, recorder, bounded WETH supply/delegation and four gated draw/resupply tranches.
 3. **100,000 USDC direct Aave draw, minimum functioning (4 transactions):** `deploy/minimal-etherscan-unsigned-txs.json` — no custom contract; bounded WETH approve, supply 160 WETH, `setUserEMode(0)`, `borrow(USDC, 100000000000, 2, 0, Ballet)`. Separate from sets 1–2; the 500,000 USDC template stays quarantined.
+4. **Wrapper sign-off — delegator/delegatee WETH to USDC (29 transactions, nonces 715–743):** `deploy/usdc-deed-unsigned-txs.json` — the `EWBAaveDrawdownBridge` wrapper with the deed stack, caps 315 WETH, 800 WETH collateral and staged `drawUSDC` 10,000 / 100,000 / 400,000 USDC minimums settled to Ballet. Sign-off sheet: `docs/EWB-Wrapper-Sign-Off.md`. Only one of sets 2 and 4 is used: both start from nonce 715 and create their contract at nonce 730.
 
-All three are indexed in `deploy/verification/etherscan-package.json` (`signOnlySets`) and signed only from the Etherscan UI.
+Sets 1, 2 and 4 are indexed in `deploy/verification/etherscan-package.json` (`signOnlySets`) and signed only from the Etherscan UI.
 
 ## 4. Payload details
 

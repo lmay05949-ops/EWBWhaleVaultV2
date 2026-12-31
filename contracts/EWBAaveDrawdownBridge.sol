@@ -426,8 +426,20 @@ contract EWBAaveDrawdownBridge {
         return IDrawdownBridgePool(POOL).getUserAccountData(user);
     }
 
-    /// @notice The provider's live WETH variable debt.
+    /// @notice The Aave provider's live WETH variable debt.
     function debt() external view returns (uint256) {
+        return IDrawdownBridgeDebt(WETH_DEBT).balanceOf(provider);
+    }
+
+    /// @notice The authority's recorder release gate: the provider's WETH debt
+    ///         while a draw stands against the bound deed lock, zero once repaid
+    ///         or before any draw. EWBMintingRightsAuthority.release() requires a
+    ///         readable zero here, so the deed cannot be released or unlocked
+    ///         while the loan is open.
+    function outstandingByLock(uint256 lockId_) external view returns (uint256) {
+        if (lockId_ == 0) return 0;
+        (uint256 boundLock,,,,, uint256 drawn,) = IDrawdownBridgeAuthority(authority).lockState();
+        if (boundLock != lockId_ || drawn == 0) return 0;
         return IDrawdownBridgeDebt(WETH_DEBT).balanceOf(provider);
     }
 

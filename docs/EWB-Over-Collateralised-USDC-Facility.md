@@ -69,15 +69,21 @@ Each tranche draws 1 % more WETH than the reference price ($1,636.04) needs, so
 the swap cannot undershoot the tranche minimum; any excess USDC settles to
 Ballet with the rest. Sequence: 15 deed-stack steps (Ballet nonces 715-729,
 from `deploy/deed-only-unsigned-txs.json`), bridge creation at nonce 730 with
-the delegator as `provider`, `setRecorder(bridge)`, `setFacilityCap(315 WETH)`,
-`setLifetimeCap(315 WETH)`, the delegator's own position setup (approve, supply
-800 WETH, E-Mode 0, `approveDelegation(bridge, 315 WETH)`), then per stage
-`setDrawLimit` followed by `drawUSDC(amountWad, minUsdcOut, deadline)`.
+`provider` (Ballet by default; rebuild with `PROVIDER=0x…` for a separate
+delegator), `setRecorder(bridge)`, `setFacilityCap(315 WETH)`,
+`setLifetimeCap(315 WETH)`, the provider's Aave setup (approve, supply
+800 WETH, E-Mode 0, `approveDelegation(bridge, 315 WETH)` — in Ballet's nonce
+chain when Ballet is the provider, otherwise signed by the delegator), then per
+stage `setDrawLimit` followed by `drawUSDC(amountWad, minUsdcOut, deadline)`.
+That is 29 Ballet transactions (nonces 715-743) in the default Ballet-provider
+build. The wrapper answers the authority recorder gate with
+`outstandingByLock`, so the deed cannot be released or unlocked until the WETH
+debt is repaid. See `docs/EWB-Wrapper-Sign-Off.md` for the sign-off sheet.
 
 Only stage 1 (the 10,000 USDC draw) is offered for immediate authorization;
 stages 2 and 3 require fresh authorization after the prior stage is verified on
-chain. The deadline defaults to 2027-07-01T00:00:00Z and is rebuilt with
-`DEADLINE` if signing later.
+chain. The deadline defaults to 2027-07-01T00:00:00Z and the lock expiry to
+2029-03-01; rebuild with `DEADLINE` / `EXPIRY` if signing later.
 
 ## Alternative kept ready
 

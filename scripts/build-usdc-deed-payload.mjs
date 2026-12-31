@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // Unsigned over-collateralised 510,000 USDC facility through the ERC-6551
 // deed stack: the 15-step deed-only sequence, EWBAaveDrawdownBridge deployment
-// at nonce 730 with a separate delegator as the Aave provider, the 630 ETH
-// deed face raising the 20 WETH default cap to 315 WETH (half the face) on
-// both the authority and the bridge, 800 WETH collateral supplied by the
-// delegator, and three deed-validated drawUSDC tranches (10,000 / 100,000 /
-// 400,000 USDC) settled to Ballet. Every draw is checked in-contract for
-// health factor >= 2.0 before and after the borrow and the position stays
-// over-collateralised at all times (800 WETH collateral, 314.86 WETH borrowed,
-// projected HF 2.134, min 749.67 WETH at HF 2.0). Signs, deploys and
-// broadcasts nothing. Writes JSON only.
+// at nonce 730 with Ballet as the Aave provider (PROVIDER may name a separate
+// delegator), the 630 ETH deed face raising the 20 WETH default cap to 315 WETH
+// (half the face) on both the authority and the bridge, 800 WETH collateral
+// supplied to Aave on behalf of the provider, and three deed-validated
+// drawUSDC tranches (10,000 / 100,000 / 400,000 USDC) swapped and settled to
+// Ballet. Every draw is checked in-contract for health factor >= 2.0 before
+// and after the borrow and the position stays over-collateralised at all times
+// (800 WETH collateral, 314.86 WETH borrowed, projected HF 2.134, min 749.67
+// WETH at HF 2.0). Signs, deploys and broadcasts nothing. Writes JSON only.
 //
 // Usage: node scripts/build-usdc-deed-payload.mjs
-// Optional env: PROVIDER (the delegator; defaults to placeholder 0x…0001),
+// Optional env: PROVIDER (the Aave delegator; defaults to Ballet),
+// EXPIRY (lockDeedRights expiry, unix seconds; defaults to 2029-03-01),
 // DEADLINE (unix seconds for drawUSDC; defaults to 2027-07-01T00:00:00Z).
 
 import { createHash } from 'node:crypto';
@@ -31,6 +32,7 @@ const DEED_FACE_ETH = 630;
 const FACILITY_CAP_WETH = 315; // half the 630 ETH deed face: the face covers the debt 2:1
 const COLLATERAL_WETH = 800;
 const ETH_USD_REFERENCE = 1636.04; // live Oracle read at preparation; re-read at signing
+const PURPOSE = 'EWB minting-rights deed: unminted rights 761 and 871, 315 ETH each, 630 ETH combined, 730 days';
 // Raw USDC base units (6 decimals): 10,000 / 100,000 / 400,000 USDC.
 const TRANCHE_USDC_BASE = [10_000_000_000n, 100_000_000_000n, 400_000_000_000n];
 // WETH drawn for each tranche, 1% above the reference price so the swap can
@@ -41,10 +43,12 @@ const TRANCHE_WETH_WEI = [
   246_940_000_000_000_000_000n,
 ];
 const DEFAULT_DEADLINE = 1814400000; // 2027-07-01T00:00:00Z
+const DEFAULT_EXPIRY = 1867017600; // 2029-03-01 (2027-01-01 reference + 790 days)
 
-const provider = (process.env.PROVIDER || '0x0000000000000000000000000000000000000001').toLowerCase();
-const providerIsPlaceholder = !process.env.PROVIDER;
+const provider = (process.env.PROVIDER || BALLET).toLowerCase();
+const providerIsBallet = provider === BALLET.toLowerCase();
 const deadline = BigInt(process.env.DEADLINE || DEFAULT_DEADLINE);
+const expiry = BigInt(process.env.EXPIRY || DEFAULT_EXPIRY);
 
 function addressWord(address) {
   return '0'.repeat(24) + address.slice(2).toLowerCase();
@@ -73,6 +77,26 @@ function createAddress(sender, nonce) {
   const list = Buffer.concat([Buffer.from([0xc0 + payload.length]), payload]);
   const hash = keccak256(new Uint8Array(list));
   return '0x' + Buffer.from(hash.slice(12)).toString('hex');
+}
+
+function lockDeedRightsCalldata(expiresAt) {
+  const selector = selectorFor('lockDeedRights(uint256[],string,uint256)');
+  const purposeBytes = Buffer.from(PURPOSE, 'utf8');
+  const paddedLength = Math.ceil(purposeBytes.length / 32) * 32;
+  const purposePadded = Buffer.alloc(paddedLength);
+  purposeBytes.copy(purposePadded);
+  // head: array offset 0x60, string offset 0xc0, expiresAt
+  return (
+    selector +
+    uintWord(0x60) +
+    uintWord(0xc0) +
+    uintWord(expiresAt) +
+    uintWord(2) +
+    uintWord(761) +
+    uintWord(871) +
+    uintWord(purposeBytes.length) +
+    purposePadded.toString('hex')
+  );
 }
 
 function main() {
@@ -125,7 +149,16 @@ function main() {
     };
   });
 
-  const transactions = deedTxs.transactions.map((t) => ({ ...t }));
+  const transactions = deedTxs.transactions.map((t) => {
+    const tx = { ...t };
+    if (tx.step === 12) {
+      tx.data = lockDeedRightsCalldata(expiry);
+      tx.purpose = PURPOSE;
+      tx.expiresAt = expiry.toString();
+      tx.returns = '1';
+    }
+    return tx;
+  });
   const add = (tx) => {
     transactions.push(tx);
     return tx;
@@ -136,6 +169,7 @@ function main() {
   add({
     step: step++,
     nonce: nonce++,
+    from: 'Ballet',
     to: null,
     call: 'CREATE EWBAaveDrawdownBridge(provider, implementation, authority)',
     args: [provider, predicted.implementation, predicted.authority],
@@ -148,15 +182,17 @@ function main() {
   add({
     step: step++,
     nonce: nonce++,
+    from: 'Ballet',
     to: predicted.authority,
     call: 'setRecorder(bridge)',
     value: '0',
     data: call(setRecorderSelector, addressWord(bridgeAddress)),
-    note: 'requires provider WETH variable debt == 0; enables recordDraw/recordRepay and release gating',
+    note: 'requires provider WETH variable debt == 0; enables recordDraw/recordRepay and the deed-facility cap on draws',
   });
   add({
     step: step++,
     nonce: nonce++,
+    from: 'Ballet',
     to: predicted.authority,
     call: 'setFacilityCap(' + FACILITY_CAP_WETH + ' WETH)',
     value: '0',
@@ -166,12 +202,54 @@ function main() {
   add({
     step: step++,
     nonce: nonce++,
+    from: 'Ballet',
     to: bridgeAddress,
     call: 'setLifetimeCap(' + FACILITY_CAP_WETH + ' WETH)',
     value: '0',
     data: call(setLifetimeCapSelector, uintWord(facilityWei)),
     note: 'same ceiling on the bridge; refused after the first recorded draw',
   });
+
+  const positionSetup = [
+    {
+      to: WETH,
+      call: 'approve(Aave Pool, ' + COLLATERAL_WETH + ' WETH)',
+      data: call(approveSelector, addressWord(POOL), uintWord(collateralWei)),
+      note: 'bounded allowance equal to the collateral',
+    },
+    {
+      to: POOL,
+      call: 'supply(WETH, ' + COLLATERAL_WETH + ' WETH, ' + (providerIsBallet ? 'Ballet' : 'delegator') + ', 0)',
+      data: call(supplySelector, addressWord(WETH), uintWord(collateralWei), addressWord(provider), uintWord(0)),
+    },
+    {
+      to: POOL,
+      call: 'setUserEMode(0)',
+      data: call(eModeSelector, uintWord(0)),
+    },
+    {
+      to: WETH_DEBT,
+      call: 'approveDelegation(bridge, ' + FACILITY_CAP_WETH + ' WETH)',
+      data: call(approveDelegationSelector, addressWord(bridgeAddress), uintWord(facilityWei)),
+      note: 'WETH credit delegation to the bridge on the WETH variable debt token; exact facility cap',
+    },
+  ];
+
+  if (providerIsBallet) {
+    // Ballet is the Aave provider, so the setup calls sit in Ballet's nonce chain.
+    for (const tx of positionSetup) {
+      add({
+        step: step++,
+        nonce: nonce++,
+        from: 'Ballet',
+        to: tx.to,
+        call: tx.call,
+        value: '0',
+        data: tx.data,
+        note: tx.note || 'Aave position setup for the delegator account before any drawUSDC',
+      });
+    }
+  }
 
   let cumulativeWei = 0n;
   const draws = [];
@@ -184,6 +262,7 @@ function main() {
     add({
       step: limitStep,
       nonce: limitNonce,
+      from: 'Ballet',
       to: bridgeAddress,
       call: 'setDrawLimit(' + (Number(cumulativeWei) / 1e18).toFixed(2) + ' WETH)',
       value: '0',
@@ -195,6 +274,7 @@ function main() {
     add({
       step: drawStep,
       nonce: drawNonce,
+      from: 'Ballet',
       to: bridgeAddress,
       call:
         'drawUSDC(' +
@@ -210,7 +290,7 @@ function main() {
       note:
         'borrows ' +
         (Number(weth) / 1e18).toFixed(2) +
-        ' WETH on behalf of the delegator, swaps on the fixed 0.05% WETH/USDC pool with minimum out ' +
+        ' WETH on behalf of the provider, swaps on the fixed 0.05% WETH/USDC pool with minimum out ' +
         usdc.toString() +
         ', settles all USDC to Ballet; reverts atomically on HF < 2.0, slippage or expiry',
     });
@@ -234,7 +314,7 @@ function main() {
 
   const payload = {
     schema: 'ewb-usdc-deed-overcollateralised-unsigned-transactions/v1',
-    status: providerIsPlaceholder ? 'READY_FOR_EXECUTION_REPLACE_DELEGATOR_PLACEHOLDER' : 'READY_FOR_SIGNING',
+    status: 'READY_FOR_ETHERSCAN_SIGNING',
     financialStatus: 'HOLD_ACTIVE',
     signingEnabled: false,
     broadcastEnabled: false,
@@ -244,9 +324,9 @@ function main() {
     sender: BALLET,
     settlementBeneficiary: BALLET,
     collateralProvider: provider,
-    collateralProviderIsPlaceholder: providerIsPlaceholder,
+    collateralProviderIsBallet: providerIsBallet,
     signingMode:
-      'ETHERSCAN_ONLY: Ballet signs the deed stack, bridge creation, cap, limit and draw calls; the delegator signs its own position setup. No private key in repo.',
+      'ETHERSCAN_ONLY: Ballet signs every transaction in sequence (the delegator setup calls too when Ballet is the provider); no private key in repo.',
     overCollateralisationPolicy: {
       rule: 'over-collateralised at all times',
       collateralWeth: COLLATERAL_WETH.toString(),
@@ -273,58 +353,33 @@ function main() {
       totalUsdcDisplay: (Number(totalUsdc) / 1e6).toFixed(6),
       totalWethWei: totalWeth.toString(),
       totalWethDisplay: (Number(totalWeth) / 1e18).toFixed(4),
+      deedLockExpiresAt: expiry.toString(),
       deadline: deadline.toString(),
       tranches,
       collateralSource:
-        'the delegator must hold ' +
+        'the provider must hold ' +
         COLLATERAL_WETH +
         ' WETH before signing; the deed face (630 ETH) is never Aave collateral',
     },
-    providerPositionSetup: [
-      {
-        to: WETH,
-        call: 'approve(Aave Pool, ' + COLLATERAL_WETH + ' WETH)',
-        data: call(approveSelector, addressWord(POOL), uintWord(collateralWei)),
-        sentBy: 'delegator',
-        note: 'bounded allowance equal to the collateral',
-      },
-      {
-        to: POOL,
-        call: 'supply(WETH, ' + COLLATERAL_WETH + ' WETH, delegator, 0)',
-        data: call(supplySelector, addressWord(WETH), uintWord(collateralWei), addressWord(provider), uintWord(0)),
-        sentBy: 'delegator',
-      },
-      {
-        to: POOL,
-        call: 'setUserEMode(0)',
-        data: call(eModeSelector, uintWord(0)),
-        sentBy: 'delegator',
-      },
-      {
-        to: WETH_DEBT,
-        call: 'approveDelegation(bridge, ' + FACILITY_CAP_WETH + ' WETH)',
-        data: call(approveDelegationSelector, addressWord(bridgeAddress), uintWord(facilityWei)),
-        sentBy: 'delegator',
-        note: 'WETH credit delegation to the bridge on the WETH variable debt token; exact facility cap',
-      },
-    ],
-    executionOrder:
-      '1-15 deed stack (Ballet), 16 bridge creation, 17 setRecorder, 18-19 facility caps, delegator position setup before step 21, then each stage: setDrawLimit followed by drawUSDC. Verify after every stage before the next.',
+    providerPositionSetup: providerIsBallet ? [] : positionSetup.map((tx) => ({ ...tx, sentBy: 'delegator' })),
+    executionOrder: providerIsBallet
+      ? '1-15 deed stack, 16 wrapper CREATE (provider Ballet), 17 setRecorder, 18-19 facility caps, 20-23 Ballet Aave setup (approve, supply 800 WETH, E-Mode 0, approveDelegation 315 WETH), then each stage: setDrawLimit followed by drawUSDC. Verify after every stage before the next.'
+      : '1-15 deed stack (Ballet), 16 wrapper CREATE, 17 setRecorder, 18-19 facility caps, delegator setup before the first draw, then each stage: setDrawLimit followed by drawUSDC. Verify after every stage before the next.',
     verificationAfterEachStage: [
       'Ballet USDC balance increased by at least the stage minUsdcOut',
       'authority.drawnWeth() and bridge.drawnWeth() equal the cumulative WETH drawn',
-      'delegator Aave health factor >= 2.0 (projected ' + hfAfterAll.toFixed(4) + ' after all three stages)',
+      'provider Aave health factor >= 2.0 (projected ' + hfAfterAll.toFixed(4) + ' after all three stages)',
       'USDC reserve active, unfrozen and not paused with liquidity >= the stage minimum',
       'latest round data on the fixed 0.05% WETH/USDC pool shows depth for the next stage before signing it',
     ],
     preSignGates: [
-      providerIsPlaceholder
-        ? 'replace placeholder delegator address and rebuild with PROVIDER=0x… (the bridge bakes the delegator into its constructor, so the address must be final before step 16)'
-        : 'delegator address set to ' + provider,
-      're-read Ballet pending nonce at signing; no nonces are claimed',
-      'delegator holds ' + COLLATERAL_WETH + ' WETH and supplies it to Aave before stage 1',
-      'delegator WETH borrowAllowance(delegator, bridge) >= ' + FACILITY_CAP_WETH + ' WETH before stage 1',
-      'deadline ' + deadline.toString() + ' must be in the future when each drawUSDC is signed; rebuild with DEADLINE if not',
+      providerIsBallet
+        ? 'provider set to Ballet ' + BALLET + ' (Ballet signs the setup calls in sequence); rebuild with PROVIDER=0x... for a separate delegator'
+        : 'provider set to ' + provider + ' (separate delegator: its four setup calls must be signed and confirmed before the first drawUSDC)',
+      're-read Ballet pending nonce at signing; predicted addresses assume nonce 715',
+      'provider holds ' + COLLATERAL_WETH + ' WETH before step ' + (providerIsBallet ? '20' : '21'),
+      'provider WETH borrowAllowance(provider, bridge) >= ' + FACILITY_CAP_WETH + ' WETH before the first drawUSDC',
+      'deed lock expiry ' + expiry.toString() + ' and draw deadline ' + deadline.toString() + ' must be in the future; rebuild with EXPIRY / DEADLINE if not',
       'decode each Etherscan prompt: target, selector, WETH amount, USDC minimum, deadline or limit',
     ],
     predicted: {
@@ -356,7 +411,7 @@ function main() {
   };
   writeFileSync('deploy/usdc-deed-unsigned-txs.json', JSON.stringify(payload, null, 2) + '\n');
   console.log('bridge predicted at nonce ' + bridgeNonce + ': ' + bridgeAddress);
-  console.log('wrote deploy/usdc-deed-unsigned-txs.json (' + transactions.length + ' Ballet transactions)');
+  console.log('wrote deploy/usdc-deed-unsigned-txs.json (' + transactions.length + ' Ballet transactions, provider ' + provider + ')');
 }
 
 main();
