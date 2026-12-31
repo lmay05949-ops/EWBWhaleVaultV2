@@ -34,11 +34,13 @@ Machine-readable: `deploy/deed-only-deployment-manifest.json` and
   `scripts/verify-deed-hashes.py` recomputes the sha256 from the committed
   `.hex` files and fails on any disagreement with the manifest.
 * **Unsigned Ballet transactions prepared** (`deploy/deed-only-unsigned-txs.json`),
-  predicted at Ballet nonce 714: implementation `0x699447D8…38df`, vault
-  `0xcDB004aE…9c7f`, authority `0x70878369…8eD3`, accounts `0x9b33D0e2…009C`
-  and `0x2dC2FBa9…6D41`. Calldata is given for every call except
-  `lockDeedRights`, whose `expiresAt` is chosen at signing (≥ now + 730 days,
-  with a small margin).
+  predicted at Ballet nonce 715 (latest = pending = 715 at block 26,747,136;
+  the nonce-714 draft is superseded): implementation `0xcDB004aE…9c7f`, vault
+  `0x70878369…8eD3`, authority `0xA4a8080A…fd85`, accounts `0x108d7859…60e3`
+  and `0xc05eb2a3…9c8e`. Token IDs are decimal: #761 = `0x2f9`, #871 = `0x367`
+  (hex `0x761` is decimal 1889, a different token). Calldata is given for every
+  call except `lockDeedRights`, whose `expiresAt` is chosen at signing
+  (≥ now + 730 days, with a small margin).
 
 ## Dependency order (15 steps, all sent by Ballet, value 0)
 
@@ -65,7 +67,7 @@ Then read back `enforced(now)`, `lockState()`, `deedStatus(761/871)`,
 
 * Green Foundry CI on the final commit whose hashes are recorded.
 * Independent approval of the exact commit and its hashes.
-* Ballet's pending nonce must still be 714 at signing, or the predicted
+* Ballet's pending nonce must still be 715 at signing, or the predicted
   addresses and calldata must be regenerated.
 * Credit bridge deed gate: see `EWB-Bridge-Deed-Gate-Certification.md` — green
   tests, fail-closed USDC release, exact lock binding; funding authorization and

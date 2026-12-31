@@ -83,7 +83,7 @@
   },
   "unsignedTransactions": "deploy/deed-only-unsigned-txs.json",
   "openItems": [
-    "Regenerate deploy/deed-only-unsigned-txs.json at Ballet nonce 715 (old file is nonce 714 and superseded)",
+    "Unsigned transactions regenerated at Ballet nonce 715 (nonce-714 draft superseded)",
     "Both #761 (0x2f9) and #871 (0x367) are unminted; ownerOf reverts for each (0x761 hex is decimal 1889, not #761)",
     "All seven predicted addresses had 0 code at block 26,747,136; deploy from Ballet and verify runtime hashes against the certificate",
     "independent approval of the exact reviewed commit and hashes",

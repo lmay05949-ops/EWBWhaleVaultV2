@@ -7,115 +7,118 @@
   "authorizedBorrowingWeth": "0",
   "chainId": 1,
   "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
-  "nonceAtPreparation": 714,
-  "nonceBlockRead": "read at latest block from PublicNode, 2026-12-30",
-  "warning": "CREATE addresses are predicted from Ballet nonce 714. Re-read the pending nonce at signing: a changed nonce changes every predicted address and every calldata that embeds one. Nothing here is signed or broadcast.",
+  "nonceAtPreparation": 715,
+  "nonceBlockRead": "Ballet nonce latest = pending = 715 (0x2cb), read in the Gate 4 audit at block 26,747,136; supersedes the nonce-714 draft",
+  "warning": "CREATE addresses are predicted from Ballet nonce 715. Re-read the pending nonce at signing: a changed nonce changes every predicted address and every calldata that embeds one. Token IDs are decimal: #761 = 0x2f9 and #871 = 0x367 (hex 0x761 is decimal 1889, a different token). Nothing here is signed or broadcast.",
   "deedId": "0x0f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af",
   "deedIdDerivation": "keccak256(abi.encode(keccak256('EWB_MINTING_RIGHTS_DEED_V1'), chainId=1, controller=0xc82A...46cf, collection=0x0c06...e3A4, rightA=761, rightB=871, facePerRight=315e18, faceCombined=630e18, termSeconds=63072000, facilityCapWeth=20e18))",
   "predicted": {
-    "implementation": "0x699447D81919e2644a98BAeeFF28E8f4C71B38df",
-    "vault": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
-    "authority": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
-    "account761": "0x9b33D0e2957610Aa984cE8Ad5fDA25b802Db009C",
-    "account871": "0x2dC2FBa97D811fd654Acd39590152d8D074f6D41"
+    "implementation": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+    "vault": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+    "authority": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
+    "account761": "0x108d7859f23961f6fe92e1a3023f717ccafe60e3",
+    "account871": "0xc05eb2a3a4341713c1800c7b4fd5777cc1529c8e"
   },
   "transactions": [
     {
       "step": 1,
-      "nonce": 714,
+      "nonce": 715,
       "to": null,
       "call": "CREATE EWBUnmintedDeedAccount()",
       "value": "0",
-      "data": "creation bytecode from `forge inspect contracts/EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount bytecode` (sha256 in deploy/deed-runtime-hashes.json)"
+      "data": "creation bytecode from `forge inspect contracts/EWBUnmintedDeedAccount.sol:EWBUnmintedDeedAccount bytecode` (sha256 in deploy/deed-runtime-hashes.json)",
+      "returns": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f"
     },
     {
       "step": 2,
-      "nonce": 715,
+      "nonce": 716,
       "to": null,
       "call": "CREATE EWBUnmintedRightsVault(address oracle)",
       "args": ["0x5A82A37899219f58cBd21D7F1873554eb5A21bEe"],
       "value": "0",
-      "data": "creation bytecode of EWBUnmintedRightsVault + abi.encode(address oracle)"
+      "data": "creation bytecode of EWBUnmintedRightsVault + abi.encode(address oracle)",
+      "returns": "0x70878369fD32a215a988B33e30e4200bb4E58eD3"
     },
     {
       "step": 3,
-      "nonce": 716,
+      "nonce": 717,
       "to": null,
       "call": "CREATE EWBMintingRightsAuthority(address implementation, address vault)",
-      "args": ["0x699447D81919e2644a98BAeeFF28E8f4C71B38df", "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f"],
+      "args": ["0xcDB004aE6B70CD45bbb646750502EF659aA79c7f", "0x70878369fD32a215a988B33e30e4200bb4E58eD3"],
       "value": "0",
-      "data": "creation bytecode of EWBMintingRightsAuthority + abi.encode(address,address)"
+      "data": "creation bytecode of EWBMintingRightsAuthority + abi.encode(address,address)",
+      "returns": "0xA4a8080A7836902e4E97536137039d2a945ffd85"
     },
     {
       "step": 4,
-      "nonce": 717,
+      "nonce": 718,
       "to": "0x000000006551c19487814612e58FE06813775758",
       "call": "createAccount(implementation, 0x00..00, 1, 0x0c06..e3A4, 761)",
       "value": "0",
-      "data": "0x8a54c52f000000000000000000000000699447d81919e2644a98baeeff28e8f4c71b38df000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000c06d6a17eb208a9bc7bd698eb6f22379209e3a400000000000000000000000000000000000000000000000000000000000002f9",
-      "returns": "0x9b33D0e2957610Aa984cE8Ad5fDA25b802Db009C"
+      "data": "0x8a54c52f000000000000000000000000cdb004ae6b70cd45bbb646750502ef659aa79c7f000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000c06d6a17eb208a9bc7bd698eb6f22379209e3a400000000000000000000000000000000000000000000000000000000000002f9",
+      "returns": "0x108d7859f23961f6fe92e1a3023f717ccafe60e3"
     },
     {
       "step": 5,
-      "nonce": 718,
+      "nonce": 719,
       "to": "0x000000006551c19487814612e58FE06813775758",
       "call": "createAccount(implementation, 0x00..00, 1, 0x0c06..e3A4, 871)",
       "value": "0",
-      "data": "0x8a54c52f000000000000000000000000699447d81919e2644a98baeeff28e8f4c71b38df000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000c06d6a17eb208a9bc7bd698eb6f22379209e3a40000000000000000000000000000000000000000000000000000000000000367",
-      "returns": "0x2dC2FBa97D811fd654Acd39590152d8D074f6D41"
+      "data": "0x8a54c52f000000000000000000000000cdb004ae6b70cd45bbb646750502ef659aa79c7f000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000c06d6a17eb208a9bc7bd698eb6f22379209e3a40000000000000000000000000000000000000000000000000000000000000367",
+      "returns": "0xc05eb2a3a4341713c1800c7b4fd5777cc1529c8e"
     },
     {
       "step": 6,
-      "nonce": 719,
-      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "nonce": 720,
+      "to": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
       "call": "setImplementationApproval(implementation, true)",
       "value": "0",
-      "data": "0xe537b27b000000000000000000000000699447d81919e2644a98baeeff28e8f4c71b38df0000000000000000000000000000000000000000000000000000000000000001"
+      "data": "0xe537b27b000000000000000000000000cdb004ae6b70cd45bbb646750502ef659aa79c7f0000000000000000000000000000000000000000000000000000000000000001"
     },
     {
       "step": 7,
-      "nonce": 720,
-      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "nonce": 721,
+      "to": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
       "call": "setAuthority(761)",
       "value": "0",
       "data": "0xa90b9e7700000000000000000000000000000000000000000000000000000000000002f9"
     },
     {
       "step": 8,
-      "nonce": 721,
-      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "nonce": 722,
+      "to": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
       "call": "setAuthority(871)",
       "value": "0",
       "data": "0xa90b9e770000000000000000000000000000000000000000000000000000000000000367"
     },
     {
       "step": 9,
-      "nonce": 722,
-      "to": "0x9b33D0e2957610Aa984cE8Ad5fDA25b802Db009C",
+      "nonce": 723,
+      "to": "0x108d7859f23961f6fe92e1a3023f717ccafe60e3",
       "call": "configureDeedRole(authority, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)",
       "value": "0",
-      "data": "0xbd023bee00000000000000000000000070878369fd32a215a988b33e30e4200bb4e58ed3000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf"
+      "data": "0xbd023bee000000000000000000000000a4a8080a7836902e4e97536137039d2a945ffd85000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf"
     },
     {
       "step": 10,
-      "nonce": 723,
-      "to": "0x2dC2FBa97D811fd654Acd39590152d8D074f6D41",
+      "nonce": 724,
+      "to": "0xc05eb2a3a4341713c1800c7b4fd5777cc1529c8e",
       "call": "configureDeedRole(authority, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)",
       "value": "0",
-      "data": "0xbd023bee00000000000000000000000070878369fd32a215a988b33e30e4200bb4e58ed3000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf"
+      "data": "0xbd023bee000000000000000000000000a4a8080a7836902e4e97536137039d2a945ffd85000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf"
     },
     {
       "step": 11,
-      "nonce": 724,
-      "to": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+      "nonce": 725,
+      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
       "call": "setDeedAuthority(authority)",
       "value": "0",
-      "data": "0xa3c5dd9600000000000000000000000070878369fd32a215a988b33e30e4200bb4e58ed3"
+      "data": "0xa3c5dd96000000000000000000000000a4a8080a7836902e4e97536137039d2a945ffd85"
     },
     {
       "step": 12,
-      "nonce": 725,
-      "to": "0xcDB004aE6B70CD45bbb646750502EF659aA79c7f",
+      "nonce": 726,
+      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
       "call": "lockDeedRights([761,871], purpose, expiresAt)",
       "purpose": "EWB minting-rights deed: unminted rights 761 and 871, 315 ETH each, 630 ETH combined, 730 days",
       "expiresAt": "signing timestamp + 730 days (63,072,000 s); must be >= block.timestamp + 730 days, so add a small margin for block time",
@@ -124,24 +127,24 @@
     },
     {
       "step": 13,
-      "nonce": 726,
-      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "nonce": 727,
+      "to": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
       "call": "approveDeedByController(deedId, 761)",
       "value": "0",
       "data": "0x7e4943020f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af00000000000000000000000000000000000000000000000000000000000002f9"
     },
     {
       "step": 14,
-      "nonce": 727,
-      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "nonce": 728,
+      "to": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
       "call": "approveDeedByController(deedId, 871)",
       "value": "0",
       "data": "0x7e4943020f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af0000000000000000000000000000000000000000000000000000000000000367"
     },
     {
       "step": 15,
-      "nonce": 728,
-      "to": "0x70878369fD32a215a988B33e30e4200bb4E58eD3",
+      "nonce": 729,
+      "to": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
       "call": "bindLock(1, deedId)",
       "value": "0",
       "data": "0x8dd2e43000000000000000000000000000000000000000000000000000000000000000010f33fe0857a45ce51343d69f5d8e7f91cf598bf3218722ff56fd2f2937eb24af"
@@ -155,7 +158,7 @@
   ],
   "conditions": [
     "certified commit and hashes recorded",
-    "Ballet pending nonce equals 714 at signing; otherwise regenerate",
+    "Ballet pending nonce equals 715 at signing; otherwise regenerate",
     "no borrowing, delegation, asset transfer or broadcast"
   ]
 }
