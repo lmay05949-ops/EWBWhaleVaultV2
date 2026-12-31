@@ -56,6 +56,9 @@ contract EWBRouteOneFundingWrapper {
     uint256 public constant INITIAL_DRAW = 10_000e6;
     uint256 public constant TERM = 730 days;
     uint256 public constant MIN_HF = 2e18;
+    // Section 6c: the only other USDC delegation Ballet may hold is capped.
+    address public constant SECTION_6C_DELEGATEE = 0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D;
+    uint256 public constant SECTION_6C_CAP = 855162000;
 
     bytes32 private constant DOMAIN_TYPEHASH = keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     bytes32 private constant AGREEMENT_TYPEHASH = keccak256("PrivateCreditAgreement(address provider,address beneficiary,uint256 facilityCap,uint256 initialDraw,bytes32 deedHash,bytes32 evidenceHash,bytes32 termsHash,uint256 lockId,uint256 expiresAt,uint256 acceptanceDeadline)");
@@ -99,6 +102,7 @@ contract EWBRouteOneFundingWrapper {
     error InvalidTranche();
     error InvalidSignature();
     error OracleUnavailable();
+    error Section6cCapExceeded();
 
     event DeedBound(bytes32 indexed commitment, uint256 indexed lockId, uint256 expiresAt);
     event CreditAccepted(bytes32 indexed commitment, address indexed provider);
@@ -220,6 +224,10 @@ contract EWBRouteOneFundingWrapper {
         // may grant up to the unused facility cap.
         if (allowance < amount || allowance > remainingFacility() ||
             (provider == BALLET && allowance != amount)) revert MissingAllowance();
+        // Section 6c: any delegation the provider holds to 0x2E4C...2738D must stay
+        // within the 855.162 USDC delegatee-only cap.
+        if (IHandshakeDebt(DEBT).borrowAllowance(provider, SECTION_6C_DELEGATEE) > SECTION_6C_CAP)
+            revert Section6cCapExceeded();
         (uint256 collateral, uint256 debt, uint256 available, uint256 threshold,,uint256 hf) =
             IHandshakePool(POOL).getUserAccountData(provider);
         address oracle = IDeedAddressesProvider(IDeedPool(POOL).ADDRESSES_PROVIDER()).getPriceOracle();

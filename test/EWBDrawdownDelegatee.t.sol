@@ -221,8 +221,12 @@ contract EWBDrawdownDelegateeForkTest {
 
         // Default reserve is zero: the borrowed principal reaches the recipient.
         require(IERC20Like6551(USDC).balanceOf(address(delegatee)) == 5_000e6, "borrow not received");
+        uint256 recipientBefore = IERC20Like6551(USDC).balanceOf(RECIPIENT);
         delegatee.forwardUSDC(5_000e6);
-        require(IERC20Like6551(USDC).balanceOf(RECIPIENT) == 5_000e6, "recipient not paid");
+        require(
+            IERC20Like6551(USDC).balanceOf(RECIPIENT) == recipientBefore + 5_000e6,
+            "recipient not paid"
+        );
 
         // With the USDC forwarded, repayment needs separate funding first.
         vm.expectPartialRevert(EWBDrawdownDelegatee.InsufficientUSDC.selector);
@@ -256,8 +260,12 @@ contract EWBDrawdownDelegateeForkTest {
         vm.prank(aUsdc);
         IERC20Like6551(USDC).transfer(address(delegatee), 100e6);
 
+        uint256 recipientBefore = IERC20Like6551(USDC).balanceOf(RECIPIENT);
         delegatee.forwardUSDC(100e6);
-        require(IERC20Like6551(USDC).balanceOf(RECIPIENT) == 100e6, "recipient not paid");
+        require(
+            IERC20Like6551(USDC).balanceOf(RECIPIENT) == recipientBefore + 100e6,
+            "recipient not paid"
+        );
         require(IERC20Like6551(USDC).balanceOf(address(delegatee)) == 100e6, "reserve spent");
 
         delegatee.repayFor(account, 100e6);

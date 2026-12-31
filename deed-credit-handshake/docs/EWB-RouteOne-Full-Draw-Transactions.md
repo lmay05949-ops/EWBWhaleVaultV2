@@ -135,15 +135,20 @@ variable debt and ~20 aWETH (HF ≈ 2.70 at the prices above); `cumulativeDrawn`
 
 ## On-chain handshake assertions
 
-Beyond the vault, oracle, delegation and capacity checks, the wrapper now
-asserts in `_configuration()` that the Pool's `ADDRESSES_PROVIDER()` equals Aave
-V3 Ethereum `0x2f39d218133AFaB8F2B819B1066c7E434Ad94E9e`, and in `_credit()`
-that the provider's E-Mode is 0 (`getUserEMode(provider) == 0`) and that the
-USDC reserve is active, not frozen, not paused and borrowing-enabled
-(`getConfiguration(USDC)` bits 56/57/58/60 — live at block 26,751,453: active
-1, frozen 0, borrowing 1, paused 0; Ballet E-Mode 0). The 6c delegatee cap
-(855162000 to `0x2E4C…2738D`) is not part of this wrapper: it requires
-`borrowAllowance(Ballet, wrapper) == 10,000,000,000` exactly.
+Beyond the vault, oracle, delegation and capacity checks, the wrapper asserts in
+`_configuration()` that the Pool's `ADDRESSES_PROVIDER()` equals Aave V3
+Ethereum `0x2f39d218133AFaB8F2B819B1066c7E434Ad94E9e`, and in `_credit()` that
+the provider's E-Mode is 0 (`getUserEMode(provider) == 0`), that the USDC reserve
+is active, not frozen, not paused and borrowing-enabled (`getConfiguration(USDC)`
+bits 56/57/58/60 — live at block 26,751,453: active 1, frozen 0, borrowing 1,
+paused 0; Ballet E-Mode 0), and the **Section 6c delegatee-only cap**:
+`borrowAllowance(provider, 0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D) <=
+855162000`, otherwise it reverts `Section6cCapExceeded`. The wrapper's own
+allowance must still equal `10,000,000,000` exactly.
+
+Because Ballet's allowance to `0x2E4C…2738D` read `10,000,000,000` at block
+26,751,499, Ballet must first reduce it with `approveDelegation(0x2E4C…2738D, 855162000)`
+(or 0) on `0x72E9…D004` — an extra Ballet transaction before step 8:
 
 ## 9. Repay (later, Ballet)
 

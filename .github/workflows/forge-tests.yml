@@ -52,6 +52,9 @@ jobs:
           forge test --no-match-path 'test/PR31ActivationForkGate.t.sol' -vvv
         env:
           FORK_RPC_URL: https://ethereum-rpc.publicnode.com
-          MAINNET_RPC_URL: ${{ github.event_name != 'pull_request' && github.ref != 'refs/heads/fix/erc6551-activation-gate' && (secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL || secrets.ARCHIVE_RPC_URL || secrets.ALCHEMY_RPC_URL || secrets.RPC) || '' }}
+          # The archive suites skip unless MAINNET_RPC_URL is an archive endpoint;
+          # the public node needs a personal token for historical state, so only
+          # the head-block FORK_RPC_URL suites run here until an archive secret is set.
+          MAINNET_RPC_URL: ''
       - name: Round loop fork record
         run: if [ -f round-loop-fork-result.json ]; then cat round-loop-fork-result.json; fi
