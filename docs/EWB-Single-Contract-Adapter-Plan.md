@@ -5,7 +5,8 @@ four-contract stack and the 29-transaction payload for signing purposes.
 
 **Deploy mode switched to Foundry**: a separate funded deployer wallet deploys
 `EWBLienSettlementAdapter` through `.github/workflows/deploy-adapter.yml` /
-`scripts/deploy-adapter-foundry.sh` (`forge create --broadcast`, then
+`scripts/deploy-adapter-foundry.sh` (initcode from `forge inspect` bytecode plus
+`cast abi-encode` constructor call, sent with `cast send --create`, then
 `forge verify-contract` in the same run, constructor `provider_ = 0xc82A…46cf`).
 Do not sign or broadcast nonce 715 from
 Ballet (`deploy/adapter-single-deploy-unsigned-txs.json` is no longer needed);

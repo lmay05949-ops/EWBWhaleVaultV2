@@ -2,6 +2,10 @@ name: Deploy EWBLienSettlementAdapter (Foundry)
 
 # Single-contract Foundry deploy (+ Etherscan verification when the key is set)
 # of EWBLienSettlementAdapter. Constructor: provider_ = Ballet; owner = Ballet.
+# The transaction is built as initcode (forge inspect bytecode + cast abi-encode
+# constructor call) and sent with `cast send --create`; verification uses
+# `forge verify-contract`. A preflight step checks the initcode before any
+# ephemeral address is published.
 # RPC: the first candidate that answers chain id 1 is used — ALCHEMY_API_KEY,
 # ALCHEMY_MAINNET_API_KEY, ALCHEMY_MAINNET_RPC_URL, MAINNET_RPC_URL,
 # ETH_RPC_URL, FORK_RPC_URL, then public mainnet endpoints.
@@ -69,6 +73,19 @@ jobs:
             fi
           done
           echo "FAIL_CLOSED: no working mainnet RPC among the candidates"; exit 1
+      - name: Build
+        run: forge build
+      - name: Preflight the deployment initcode (no broadcast)
+        shell: bash
+        run: |
+          set -euo pipefail
+          BYTECODE=$(forge inspect contracts/EWBLienSettlementAdapter.sol:EWBLienSettlementAdapter bytecode)
+          ARGS=$(cast abi-encode "constructor(address)" 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf)
+          echo "creation bytecode bytes: $(( (${#BYTECODE} - 2) / 2 )); constructor args: $ARGS"
+          test "${BYTECODE:0:2}" = "0x" || { echo "FAIL_CLOSED: forge inspect bytecode is not hex"; exit 1; }
+          test ${#BYTECODE} -gt 12000 || { echo "FAIL_CLOSED: creation bytecode too short"; exit 1; }
+          test ${#ARGS} -eq 66 || { echo "FAIL_CLOSED: constructor args are not one ABI-encoded address"; exit 1; }
+          echo "PREFLIGHT_OK: initcode prepared; deployer is not asked for funds before this passes"
       - name: Resolve deployer key
         shell: bash
         run: |
@@ -114,7 +131,7 @@ jobs:
           NEEDED=$(python3 - "$GP" <<'PY'
           import sys
           gp = int(sys.argv[1])
-          print(max(int(1700000 * gp * 2.5), 4000000000000000))
+          print(max(int(1700000 * gp * 2), 2500000000000000))
           PY
           )
           echo "SEND AT LEAST $(cast from-wei "$NEEDED") ETH (mainnet) TO: $ADDR"
@@ -147,8 +164,6 @@ jobs:
             echo "waiting for funds at $ADDR (balance $BAL wei, need $NEEDED wei)"
             sleep 20
           done
-      - name: Build
-        run: forge build
       - name: Deploy and verify EWBLienSettlementAdapter
         run: bash scripts/deploy-adapter-foundry.sh
       - name: Commit the live adapter manifest
@@ -156,7 +171,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git rm -q --ignore-unmatch deploy/ephemeral-deployer-pending.json
-          git add -A deploy/live-adapter.json deploy/live/adapter-create.json deploy/ephemeral-deployer-pending.json 2>/dev/null || true
+          git add -A deploy/live-adapter.json deploy/live/adapter-create.json deploy/live/ephemeral-sweep.json deploy/ephemeral-deployer-pending.json 2>/dev/null || true
           git commit -m "Record live EWBLienSettlementAdapter deployment" || true
           for attempt in 1 2 3; do git push && break || { git pull --rebase --autostash origin "$(git rev-parse --abbrev-ref HEAD)" || true; sleep 3; }; done
       - uses: actions/upload-artifact@v4
