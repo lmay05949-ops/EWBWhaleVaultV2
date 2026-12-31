@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   simulate:
@@ -38,6 +38,15 @@ jobs:
         run: node scripts/build-usdc-deed-payload.mjs
       - name: Simulate the 29-transaction deployment payload on a fork
         run: python3 scripts/simulate-wrapper-fork.py
+      - name: Commit the simulation report
+        if: always()
+        run: |
+          test -f deploy/simulation-report.json || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/simulation-report.json
+          git commit -m "Record the wrapper deployment fork simulation report" || true
+          for attempt in 1 2 3; do git push && break || { git pull --rebase --autostash origin "$(git rev-parse --abbrev-ref HEAD)" || true; sleep 3; }; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

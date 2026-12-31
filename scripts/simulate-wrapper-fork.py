@@ -72,15 +72,17 @@ def main():
         total_gas = 0
         for tx in payload["transactions"]:
             data = tx["data"]
-            if tx.get("to") in (None, ""):
+            is_create = tx.get("to") in (None, "")
+            if is_create:
                 out = run(["cast", "send", "--unlocked", "--from", BALLET, "--rpc-url", LOCAL, "--create", data, "--json"])
             else:
                 out = run(["cast", "send", "--unlocked", "--from", BALLET, "--rpc-url", LOCAL, tx["to"], "--data", data, "--json"])
             receipt = json.loads(out)
             gas_used = int(receipt["gasUsed"], 16) if isinstance(receipt["gasUsed"], str) else int(receipt["gasUsed"])
             total_gas += gas_used
-            entry = {"step": tx["step"], "nonce": tx["nonce"], "gasUsed": gas_used, "status": receipt.get("status")}
-            if tx.get("returns"):
+            ballet_usdc = int(run(["cast", "call", USDC, "balanceOf(address)(uint256)", BALLET, "--rpc-url", LOCAL]).split()[0])
+            entry = {"step": tx["step"], "nonce": tx["nonce"], "gasUsed": gas_used, "status": receipt.get("status"), "balletUsdc": ballet_usdc}
+            if is_create and tx.get("returns"):
                 entry["predicted"] = tx["returns"]
                 entry["deployed"] = receipt.get("contractAddress")
                 if str(receipt.get("contractAddress", "")).lower() != str(tx["returns"]).lower():
