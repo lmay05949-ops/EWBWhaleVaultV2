@@ -1,0 +1,34 @@
+{
+  "schema": "ewb-handshake-artifacts/v1",
+  "compiler": {
+    "solc": "0.8.19",
+    "optimizer": true,
+    "optimizerRuns": 200,
+    "viaIr": true,
+    "evmVersion": "paris"
+  },
+  "note": "Compiled from the current deed-credit-handshake/contracts sources in an isolated Foundry project; supersedes the older hex committed in deed-credit-handshake/verification/.",
+  "artifacts": {
+    "EWBDeedCreditHandshakeUsdc": {
+      "source": "deed-credit-handshake/contracts/EWBDeedCreditHandshake.sol:EWBDeedCreditHandshake",
+      "creationBytes": 16970,
+      "creationSha256": "3b674b6e6a1fdf862f1fbf80861e49f88633cd792ecc05b388bf29dee812c0fb",
+      "runtimeTemplateBytes": 15436,
+      "runtimeTemplateSha256": "9c927b422ff2a71a00a20544fb973174050f849487c2e2c390723d7e8d1d5904"
+    },
+    "EWBRouteOneFundingWrapper": {
+      "source": "deed-credit-handshake/contracts/EWBRouteOneFundingWrapper.sol:EWBRouteOneFundingWrapper",
+      "creationBytes": 18903,
+      "creationSha256": "b19768ab329d5d928391ec29321f47e6ffc0d7b3c948b499d6d311005dd04f27",
+      "runtimeTemplateBytes": 17259,
+      "runtimeTemplateSha256": "d2db49af9aad568b57b2ee6520e21655bb5e8295b4bab1036ccdad0501963c16"
+    },
+    "EWBHandshakeWeth": {
+      "source": "contracts/EWBDeedCreditHandshake.sol:EWBDeedCreditHandshake",
+      "creationBytes": 13611,
+      "creationSha256": "6e5e93d996a5e7434ffb452fdb33e7c254fcae71e25d5fe81ea959beb48a72e2",
+      "runtimeTemplateBytes": 11926,
+      "runtimeTemplateSha256": "d7181e1d718c49b7ccea125dd47f9c9813f26679b61eaf465aa13428f13956ab"
+    }
+  }
+}
