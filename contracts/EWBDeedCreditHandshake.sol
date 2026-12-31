@@ -42,10 +42,7 @@ interface IHandshakeAuthority {
     function recordRepay(uint256 amount, uint256 beforeDebt) external;
     function enforced(uint256 minExpiry) external view returns (bool);
     function whaleLockId() external view returns (uint256);
-    function lockState()
-        external
-        view
-        returns (uint256, uint256, uint256, uint256, uint256, uint256, bytes32);
+    function lockState() external view returns (uint256, uint256, uint256, uint256, uint256, uint256, bytes32);
 }
 
 /// @notice Undeployed non-revolving Route B facility prototype. Checks a specific existing lock and
