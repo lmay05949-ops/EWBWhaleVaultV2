@@ -183,9 +183,9 @@
       "nonce": 732,
       "from": "Ballet",
       "to": "0xA4a8080A7836902e4E97536137039d2a945ffd85",
-      "call": "setFacilityCap(315 WETH)",
+      "call": "setFacilityCap(320 WETH)",
       "value": "0",
-      "data": "0x42adccf60000000000000000000000000000000000000000000000111380cf0ef80c0000",
+      "data": "0x42adccf600000000000000000000000000000000000000000000001158e460913d000000",
       "note": "raises the shared authority cap from the 20 WETH default to half the 630 ETH deed face; refused after the first recorded draw"
     },
     {
@@ -193,9 +193,9 @@
       "nonce": 733,
       "from": "Ballet",
       "to": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
-      "call": "setLifetimeCap(315 WETH)",
+      "call": "setLifetimeCap(320 WETH)",
       "value": "0",
-      "data": "0x999640c70000000000000000000000000000000000000000000000111380cf0ef80c0000",
+      "data": "0x999640c700000000000000000000000000000000000000000000001158e460913d000000",
       "note": "same ceiling on the bridge; refused after the first recorded draw"
     }
   ],
