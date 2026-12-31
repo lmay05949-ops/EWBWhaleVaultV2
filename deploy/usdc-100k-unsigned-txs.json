@@ -330,8 +330,8 @@
       }
     },
     "bridgeCreationBytecode": "deploy/creation-bytecode/EWBAaveDrawdownBridge.hex",
-    "bridgeCreationBytes": 12886,
-    "bridgeCreationSha256": "1c4fb8f65478eb9254aef877ca6f09438dbbc27111a26248d6b3a63eedd996fb",
+    "bridgeCreationBytes": 13287,
+    "bridgeCreationSha256": "23b74c0d8a6883f445fc2234a430f57322511f0afc4e2e4824eb35e3086f7ee6",
     "builder": "scripts/build-usdc-100k-payload.mjs",
     "commitNote": "hash record and bytecode files are checked by scripts/check-reproducible-build.py and scripts/verify-deed-hashes.py in the deed-hashes workflow; see the commit that wrote this file"
   },

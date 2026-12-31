@@ -8,7 +8,8 @@
     "deedOnly": "deploy/deed-only-unsigned-txs.json",
     "wethFacility": "deploy/weth-facility-unsigned-txs.json",
     "usdc100k": "deploy/usdc-100k-unsigned-txs.json",
-    "minimalEtherscan": "deploy/minimal-etherscan-unsigned-txs.json"
+    "minimalEtherscan": "deploy/minimal-etherscan-unsigned-txs.json",
+    "wrapperSignOff": "deploy/usdc-deed-unsigned-txs.json"
   },
   "signOnlySets": [
     {
@@ -34,9 +35,18 @@
       "transactions": 4,
       "signOnly": "ETHERSCAN_ONLY",
       "note": "no custom contract: bounded WETH approve, supply 160 WETH, setUserEMode(0), borrow 100000000000 USDC to Ballet; separate from sets 1-2; 500k USDC template stays quarantined"
+    },
+    {
+      "set": 4,
+      "name": "Wrapper sign-off: delegator-delegatee WETH to USDC",
+      "file": "deploy/usdc-deed-unsigned-txs.json",
+      "transactions": 25,
+      "signOnly": "ETHERSCAN_ONLY",
+      "note": "Ballet nonces 715-739: deed stack, EWBAaveDrawdownBridge wrapper at nonce 730 with the delegator as immutable provider, setRecorder, facility/lifetime caps 315 WETH, then staged drawUSDC 10,000 / 100,000 / 400,000 USDC minimums (6.18 / 61.74 / 246.94 WETH) swapped and settled to Ballet; the delegator signs its own 4 setup calls (approve, supply 800 WETH, E-Mode 0, approveDelegation 315 WETH) before step 21; rebuild with PROVIDER=0x... once the delegator address is fixed"
     }
   ],
   "guide": "docs/EWB-Etherscan-Sign-Only-Package.md",
+  "wrapperSignOffGuide": "docs/EWB-Wrapper-Sign-Off.md",
   "contracts": [
     {
       "name": "EWBUnmintedDeedAccount",
@@ -133,10 +143,10 @@
         "bytecodeHash": "ipfs"
       },
       "creationBytecodeFile": "deploy/creation-bytecode/EWBAaveDrawdownBridge.hex",
-      "creationBytes": 12886,
-      "creationSha256": "1c4fb8f65478eb9254aef877ca6f09438dbbc27111a26248d6b3a63eedd996fb",
-      "runtimeBytes": 12012,
-      "runtimeSha256": "4ee45811db5c85239bc13fefcfe1468fc4217d13bb6efa8fad12cee1d52340b4",
+      "creationBytes": 13287,
+      "creationSha256": "23b74c0d8a6883f445fc2234a430f57322511f0afc4e2e4824eb35e3086f7ee6",
+      "runtimeBytes": 12399,
+      "runtimeSha256": "61bbe282ff942e86ae22828a3f95c073d6d7b3bf5663fed7766c7d826a5cf015",
       "constructorArguments": [
         {
           "type": "address",
