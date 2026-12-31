@@ -25,8 +25,9 @@ Machine-readable: `deploy/deed-only-deployment-manifest.json` and
   `0d477c83…0544`; `EWBMintingRightsAuthority` creation 17344 B `6336d2cb…d525`,
   runtime 16806 B `1b38a924…9ec7` (recomputed after the release fix, the
   recorder-swap USDC continuity guard and the pre-draw facility cap raise);
-  `EWBUnmintedRightsVault` creation 5430 B
-  `b632a7cf…8e59`, runtime 5217 B `86a63881…fa1c`. The vault hash moved with
+  `EWBUnmintedRightsVault` creation 5444 B
+  `e371220f…79a5`, runtime 5231 B `ec07a901…3fce` (recomputed after adding
+  `paused()`, always false, for the handshake vault interface). The vault hash moved with
   `tokenTiers()` for the deed rights and `calculateFaceValue()` for the
   bridge's tiered valuation path; the authority hash moved with reading the
   floor from the vault oracle (fresh tiered `EWBFloorOracleFresh` 315/22).

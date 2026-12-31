@@ -14,13 +14,13 @@
 export const EXPECTED_RUNTIME_SHA256 = Object.freeze({
   EWBUnmintedDeedAccount: '0d477c83367357fcfb62c1a07809fe7a4957b32cc6997d7f40730c27e90a0544',
   EWBMintingRightsAuthority: '1b38a924df0e1355dcb05f0fff912c89316b63af4e2c6bd59b467c0e3d6b9ec7',
-  EWBUnmintedRightsVault: '86a6388186181fee352e07b64dd9140cb240604013b2853468336b889a51fa1c',
+  EWBUnmintedRightsVault: 'ec07a9013d8d897893ada1b8f1185214d2446823f82ef7e0f0c57d82d9e63fce',
 });
 
 export const EXPECTED_RUNTIME_BYTES = Object.freeze({
   EWBUnmintedDeedAccount: 6144,
   EWBMintingRightsAuthority: 16806,
-  EWBUnmintedRightsVault: 5217,
+  EWBUnmintedRightsVault: 5231,
 });
 
 export const IMMUTABLE_RANGES = Object.freeze({
@@ -34,9 +34,9 @@ export const IMMUTABLE_RANGES = Object.freeze({
     [13860, 32], [14341, 32],
   ]),
   EWBUnmintedRightsVault: Object.freeze([
-    [571, 32],
-    [1838, 32],
-    [2679, 32],
+    [601, 32],
+    [1852, 32],
+    [2693, 32],
   ]),
 });
 

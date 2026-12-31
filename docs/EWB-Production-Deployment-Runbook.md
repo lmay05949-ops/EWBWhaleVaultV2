@@ -51,7 +51,7 @@ Order matters: step 12 (vault lock) precedes steps 13–14 (controller approvals
 
 1. Verify deployed runtime equals the certificate:
    - `EWBUnmintedDeedAccount` has no immutables: deployed runtime must equal `deploy/runtime-bytecode/EWBUnmintedDeedAccount.hex` byte for byte; lowercase `0x`-hex text SHA-256 must be `d1f94fcdab6d0ca611eba0b4c38d553f4b2f851df5798d7fc683a4aa6e4a7d45`.
-   - Vault and authority: zero the `immutableReferences` ranges from `deploy/deed-runtime-hashes.json` before comparing with the template runtime SHA-256 (`86a63881…fa1c` / `1b38a924…9ec7`).
+   - Vault and authority: zero the `immutableReferences` ranges from `deploy/deed-runtime-hashes.json` before comparing with the template runtime SHA-256 (`ec07a901…3fce` / `1b38a924…9ec7`).
 2. Update the activation verifier certificate to this implementation: `CERTIFIED_RUNTIME_SHA256` in `scripts/verify-activation-runtime.py` and `scripts/erc6551-activation-review.py`, the constant in `test/PR31ActivationForkGate.t.sol`, and re-pin the block/header to a block at or after the deployment block using an independently sourced hash (e.g. Blockscout).
 3. Set repository variables only with verified values: `APPROVED_ACTIVATION_IMPLEMENTATION` = deployed implementation address; `APPROVED_ACTIVATION_SHA` = reviewed HEAD SHA (required when `ACTIVATION_CERTIFICATION_MODE=production`); `LIVE_*` variables only after the financing setup is deployed and verified.
 4. Re-run `erc6551-activation-gate-ci`.
