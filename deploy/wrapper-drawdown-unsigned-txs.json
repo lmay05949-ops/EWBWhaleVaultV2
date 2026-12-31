@@ -1,0 +1,215 @@
+{
+  "schema": "ewb-wrapper-drawdown-unsigned-transactions/v1",
+  "status": "UNSIGNED_DRAWDOWN_ONLY",
+  "financialStatus": "HOLD_ACTIVE",
+  "chainId": 1,
+  "sender": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "note": "Financial operations only: collateral supply, delegation, draw limits and drawUSDC. Sign only with separate financial authorization; requires the infrastructure already deployed and funded collateral.",
+  "overCollateralisationPolicy": {
+    "rule": "over-collateralised at all times",
+    "collateralWeth": "800",
+    "maxDebtWeth": "314.8600",
+    "projectedHealthFactor": "2.1343",
+    "minCollateralWethAtHf2": "749.6667",
+    "collateralBufferWethAtHf2": "50.3333",
+    "liquidationThresholdBps": 8400,
+    "deedFaceEth": 630,
+    "facilityCapWeth": 315,
+    "note": "Collateral and debt are both WETH, so the health factor does not move with the ETH/USD price. The bridge enforces HF >= 2.0 before and after every draw, and the 315 WETH cap is half the 630 ETH deed face: the deed face covers the whole debt 2:1."
+  },
+  "terms": {
+    "asset": "USDC 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "borrowedAsset": "WETH 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+    "interestRateMode": 2,
+    "referralCode": 0,
+    "onBehalfOf": "0xc82a59594560a3010f336ebe2e9cc4794dcd46cf",
+    "eMode": 0,
+    "termDays": 730,
+    "minimumHealthFactor": "2.0",
+    "totalUsdcBaseUnits": "510000000000",
+    "totalUsdcDisplay": "510000.000000",
+    "totalWethWei": "314860000000000000000",
+    "totalWethDisplay": "314.8600",
+    "deedLockExpiresAt": "1867017600",
+    "deadline": "1814400000",
+    "tranches": [
+      {
+        "tranche": 1,
+        "usdcBaseUnits": "10000000000",
+        "usdcDisplay": "10000.000000",
+        "minUsdcOut": "10000000000",
+        "wethWei": "6180000000000000000",
+        "wethDisplay": "6.1800",
+        "expectedUsdcAtReference": "10110.73",
+        "priceHeadroomBps": 111
+      },
+      {
+        "tranche": 2,
+        "usdcBaseUnits": "100000000000",
+        "usdcDisplay": "100000.000000",
+        "minUsdcOut": "100000000000",
+        "wethWei": "61740000000000000000",
+        "wethDisplay": "61.7400",
+        "expectedUsdcAtReference": "101009.11",
+        "priceHeadroomBps": 101
+      },
+      {
+        "tranche": 3,
+        "usdcBaseUnits": "400000000000",
+        "usdcDisplay": "400000.000000",
+        "minUsdcOut": "400000000000",
+        "wethWei": "246940000000000000000",
+        "wethDisplay": "246.9400",
+        "expectedUsdcAtReference": "404003.72",
+        "priceHeadroomBps": 100
+      }
+    ],
+    "collateralSource": "the provider must hold 800 WETH before signing; the deed face (630 ETH) is never Aave collateral"
+  },
+  "draws": [
+    {
+      "stage": 1,
+      "limitStep": 24,
+      "limitNonce": 738,
+      "drawStep": 25,
+      "drawNonce": 739,
+      "usdcBaseUnits": "10000000000",
+      "minUsdcOut": "10000000000",
+      "wethWei": "6180000000000000000",
+      "wethDisplay": "6.1800",
+      "cumulativeDrawnWeth": "6.1800",
+      "projectedHealthFactorAfter": "108.7379"
+    },
+    {
+      "stage": 2,
+      "limitStep": 26,
+      "limitNonce": 740,
+      "drawStep": 27,
+      "drawNonce": 741,
+      "usdcBaseUnits": "100000000000",
+      "minUsdcOut": "100000000000",
+      "wethWei": "61740000000000000000",
+      "wethDisplay": "61.7400",
+      "cumulativeDrawnWeth": "67.9200",
+      "projectedHealthFactorAfter": "9.8940"
+    },
+    {
+      "stage": 3,
+      "limitStep": 28,
+      "limitNonce": 742,
+      "drawStep": 29,
+      "drawNonce": 743,
+      "usdcBaseUnits": "400000000000",
+      "minUsdcOut": "400000000000",
+      "wethWei": "246940000000000000000",
+      "wethDisplay": "246.9400",
+      "cumulativeDrawnWeth": "314.8600",
+      "projectedHealthFactorAfter": "2.1343"
+    }
+  ],
+  "transactions": [
+    {
+      "step": 20,
+      "nonce": 734,
+      "from": "Ballet",
+      "to": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "call": "approve(Aave Pool, 800 WETH)",
+      "value": "0",
+      "data": "0x095ea7b300000000000000000000000087870bca3f3fd6335c3f4ce8392d69350b4fa4e200000000000000000000000000000000000000000000002b5e3af16b18800000",
+      "note": "bounded allowance equal to the collateral"
+    },
+    {
+      "step": 21,
+      "nonce": 735,
+      "from": "Ballet",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "supply(WETH, 800 WETH, Ballet, 0)",
+      "value": "0",
+      "data": "0x617ba037000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc200000000000000000000000000000000000000000000002b5e3af16b18800000000000000000000000000000c82a59594560a3010f336ebe2e9cc4794dcd46cf0000000000000000000000000000000000000000000000000000000000000000",
+      "note": "Aave position setup for the delegator account before any drawUSDC"
+    },
+    {
+      "step": 22,
+      "nonce": 736,
+      "from": "Ballet",
+      "to": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+      "call": "setUserEMode(0)",
+      "value": "0",
+      "data": "0x28530a470000000000000000000000000000000000000000000000000000000000000000",
+      "note": "Aave position setup for the delegator account before any drawUSDC"
+    },
+    {
+      "step": 23,
+      "nonce": 737,
+      "from": "Ballet",
+      "to": "0xeA51d7853EEFb32b6ee06b1C12E6dcCA88Be0fFE",
+      "call": "approveDelegation(bridge, 315 WETH)",
+      "value": "0",
+      "data": "0xc04a8a100000000000000000000000000cce6d43fef7b3b6b686a09f4e497852c617fbce0000000000000000000000000000000000000000000000111380cf0ef80c0000",
+      "note": "WETH credit delegation to the bridge on the WETH variable debt token; exact facility cap"
+    },
+    {
+      "step": 24,
+      "nonce": 738,
+      "from": "Ballet",
+      "to": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
+      "call": "setDrawLimit(6.18 WETH)",
+      "value": "0",
+      "data": "0xdb5b49d400000000000000000000000000000000000000000000000055c3c541c7ea0000",
+      "note": "stage 1 draw limit: cumulative drawn WETH may not pass this total"
+    },
+    {
+      "step": 25,
+      "nonce": 739,
+      "from": "Ballet",
+      "to": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
+      "call": "drawUSDC(6.18 WETH, 10000000000 USDC min, deadline 1814400000)",
+      "value": "0",
+      "data": "0x5d263eb800000000000000000000000000000000000000000000000055c3c541c7ea000000000000000000000000000000000000000000000000000000000002540be400000000000000000000000000000000000000000000000000000000006c258c00",
+      "requiresAuthorization": "first tranche only",
+      "note": "borrows 6.18 WETH on behalf of the provider, swaps on the fixed 0.05% WETH/USDC pool with minimum out 10000000000, settles all USDC to Ballet; reverts atomically on HF < 2.0, slippage or expiry"
+    },
+    {
+      "step": 26,
+      "nonce": 740,
+      "from": "Ballet",
+      "to": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
+      "call": "setDrawLimit(67.92 WETH)",
+      "value": "0",
+      "data": "0xdb5b49d4000000000000000000000000000000000000000000000003ae945024f8880000",
+      "note": "stage 2 draw limit: cumulative drawn WETH may not pass this total"
+    },
+    {
+      "step": 27,
+      "nonce": 741,
+      "from": "Ballet",
+      "to": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
+      "call": "drawUSDC(61.74 WETH, 100000000000 USDC min, deadline 1814400000)",
+      "value": "0",
+      "data": "0x5d263eb800000000000000000000000000000000000000000000000358d08ae3309e0000000000000000000000000000000000000000000000000000000000174876e800000000000000000000000000000000000000000000000000000000006c258c00",
+      "requiresAuthorization": "fresh authorization after the prior stage is verified",
+      "note": "borrows 61.74 WETH on behalf of the provider, swaps on the fixed 0.05% WETH/USDC pool with minimum out 100000000000, settles all USDC to Ballet; reverts atomically on HF < 2.0, slippage or expiry"
+    },
+    {
+      "step": 28,
+      "nonce": 742,
+      "from": "Ballet",
+      "to": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
+      "call": "setDrawLimit(314.86 WETH)",
+      "value": "0",
+      "data": "0xdb5b49d4000000000000000000000000000000000000000000000011118f6dccdb7e0000",
+      "note": "stage 3 draw limit: cumulative drawn WETH may not pass this total"
+    },
+    {
+      "step": 29,
+      "nonce": 743,
+      "from": "Ballet",
+      "to": "0x0cce6d43fef7b3b6b686a09f4e497852c617fbce",
+      "call": "drawUSDC(246.94 WETH, 400000000000 USDC min, deadline 1814400000)",
+      "value": "0",
+      "data": "0x5d263eb800000000000000000000000000000000000000000000000d62fb1da7e2f600000000000000000000000000000000000000000000000000000000005d21dba000000000000000000000000000000000000000000000000000000000006c258c00",
+      "requiresAuthorization": "fresh authorization after the prior stage is verified",
+      "note": "borrows 246.94 WETH on behalf of the provider, swaps on the fixed 0.05% WETH/USDC pool with minimum out 400000000000, settles all USDC to Ballet; reverts atomically on HF < 2.0, slippage or expiry"
+    }
+  ]
+}
