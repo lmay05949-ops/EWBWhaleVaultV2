@@ -44,6 +44,13 @@ const contracts = [
     ],
     predictedAddressKey: 'bridge',
   },
+  {
+    name: 'EWBLienSettlementAdapter',
+    sourcePath: 'contracts/EWBLienSettlementAdapter.sol:EWBLienSettlementAdapter',
+    sources: ['contracts/EWBLienSettlementAdapter.sol'],
+    constructorArgs: [{ type: 'address', value: '0xc82A59594560A3010F336ebe2e9CC4794DCD46cf', note: 'provider (Ballet default)' }],
+    predictedAddressKey: 'adapter',
+  },
 ];
 
 function addressWord(address) {
@@ -108,7 +115,20 @@ function main() {
     let runtimeBytes = hashesRecord ? hashesRecord.runtimeBytes : null;
     let runtimeSha256 = hashesRecord ? hashesRecord.runtimeSha256 : null;
     const creationFile = 'deploy/creation-bytecode/' + contract.name + '.hex';
-    if (!hashesRecord) {
+    if (!hashesRecord && contract.name === 'EWBLienSettlementAdapter') {
+      const bytecode = execSync('forge inspect ' + contract.sourcePath + ' bytecode', { encoding: 'utf8' }).trim();
+      const runtime = execSync('forge inspect ' + contract.sourcePath + ' deployedBytecode', { encoding: 'utf8' }).trim();
+      const wrappedHex = bytecode.startsWith('0x') ? bytecode : '0x' + bytecode;
+      const lines = [];
+      for (let i = 0; i < wrappedHex.length; i += 120) lines.push(wrappedHex.slice(i, i + 120));
+      writeFileSync(creationFile, lines.join('\n') + '\n');
+      const cbytes = Buffer.from(wrappedHex.slice(2), 'hex');
+      const rbytes = Buffer.from(runtime.replace(/^0x/, ''), 'hex');
+      creationBytes = cbytes.length;
+      creationSha256 = createHash('sha256').update(cbytes).digest('hex');
+      runtimeBytes = rbytes.length;
+      runtimeSha256 = createHash('sha256').update(rbytes).digest('hex');
+    } else if (!hashesRecord) {
       const raw = readFileSync(creationFile, 'utf8').replace(/\s+/g, '');
       const bytes = Buffer.from(raw.replace(/^0x/, ''), 'hex');
       creationBytes = bytes.length;
