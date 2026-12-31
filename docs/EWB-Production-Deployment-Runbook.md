@@ -60,6 +60,21 @@ Order matters: step 12 (vault lock) precedes steps 13–14 (controller approvals
 
 After 730 days with zero WETH debt, Ballet calls `authority.release()`; it succeeds while `recorder == address(0)` and `drawnWeth == 0`. Then Ballet calls `vault.unlockDeedRights(1)`. A recorder configured before maturity makes release require a readable zero `outstandingByLock(whaleLockId)`; `replaceRecorder()` is allowed only while `drawnWeth == 0` and no provider WETH debt exists.
 
+## WETH facility payload (optional leverage loop)
+
+Separate unsigned payload: `deploy/weth-facility-unsigned-txs.json`, built by `scripts/build-weth-facility-payload.mjs` and committed by the `deed-hashes` workflow. It extends the 15 deed steps with:
+
+- step 16: `CREATE EWBAaveDrawdownBridge(provider, implementation, authority)` at nonce 730, predicted bridge `0x0cce6d43fef7b3b6b686a09f4e497852c617fbce`, creation bytecode in `deploy/creation-bytecode/EWBAaveDrawdownBridge.hex` (SHA-256 `d157ae16e7ccc3dfc5b72b659d6f7d697ef5d813bcd3493e7fc9ffde389cc792`), settlement constant Ballet;
+- step 17: `authority.setRecorder(bridge)` (requires provider WETH variable debt 0);
+- step 18: bounded `WETH.approve(Pool, initialCollateral + 20 WETH)`;
+- step 19: `Pool.supply(WETH, 35 WETH, Ballet, 0)` (initial equity);
+- step 20: `WETH_DEBT.approveDelegation(bridge, 20 WETH)`;
+- steps 21–28: four 5 WETH tranches of `bridge.drawWETH(5 WETH)` then `Pool.supply(WETH, 5 WETH, Ballet, 0)`. The bridge enforces HF >= 2.0 before and after each draw, delegation, collateral and the 20 WETH cap; projected HFs after each draw are 5.88, 3.36, 2.52 and 2.10, final 2.31 at the 84% liquidation threshold. `authorizedBorrowingWeth` stays 0 until the owner authorizes signing.
+- Repay loop: send WETH to the bridge, then `repayWETH(amountWeth)`; release stays gated until expiry and zero debt.
+- The 500,000 USDC direct Aave borrow (`selector 0xa415bcad`, template in `separateUsdcBorrowTemplate`) is NOT part of this nonce sequence and must not be broadcast with it.
+
+Provider defaults to Ballet (`PROVIDER` overridable); re-read the pending nonce before signing any step.
+
 ## Known production caveats (documented, not code blockers)
 
 - **H-01**: the collection has no on-chain mint restriction on #761/#871; a third-party mint ends `enforced()`. Enforce contractually or accept the risk in writing before financing.

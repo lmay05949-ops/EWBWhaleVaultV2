@@ -144,10 +144,14 @@ function main() {
     step: 18,
     nonce: nonce++,
     to: WETH,
-    call: 'approve(Aave Pool, max)',
+    call: 'approve(Aave Pool, collateral + 20 WETH bounded allowance)',
     value: '0',
-    data: data(selectorFor('approve(address,uint256)'), addressWord(POOL), uintWord(maxUint)),
-    note: 'one-time unlimited WETH allowance to the Aave Pool for the initial supply and leverage resupplies',
+    data: data(
+      selectorFor('approve(address,uint256)'),
+      addressWord(POOL),
+      uintWord(collateralWei + facilityWei)
+    ),
+    note: 'bounded WETH allowance: initial collateral plus the 20 WETH recycled resupply; nothing extra can be pulled by the Pool',
   });
   add({
     step: 19,
