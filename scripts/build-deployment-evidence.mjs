@@ -52,7 +52,7 @@ function main() {
   mkdirSync('deploy/runtime-bytecode', { recursive: true });
   const contracts = [];
   for (const contract of CONTRACTS) {
-    const abi = execSync('forge inspect ' + contract.target + ' abi', { encoding: 'utf8' }).trim();
+    const abi = execSync('forge inspect ' + contract.target + ' abi --json', { encoding: 'utf8' }).trim();
     if (!abi.startsWith('[')) throw new Error('forge inspect abi is not JSON for ' + contract.name);
     const abiFile = 'deploy/verification/abi/' + contract.name + '.json';
     writeFileSync(abiFile, abi + '\n');
