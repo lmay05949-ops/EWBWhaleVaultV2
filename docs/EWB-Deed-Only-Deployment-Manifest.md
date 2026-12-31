@@ -22,8 +22,8 @@ Machine-readable: `deploy/deed-only-deployment-manifest.json` and
 * **Hashes (EWBWhaleVaultV2 source at `efca6b1`, recorded by
   `deed-runtime-hashes` at `6c1da43`):**
   `EWBUnmintedDeedAccount` creation 6176 B `c4088e7e…5ded`, runtime 6144 B
-  `0d477c83…0544`; `EWBMintingRightsAuthority` creation 16213 B `15596d6d…46d5`,
-  runtime 15702 B `3586d02c…9eea`; `EWBUnmintedRightsVault` creation 5430 B
+  `0d477c83…0544`; `EWBMintingRightsAuthority` creation 16993 B `61ec3ea3…e96e`,
+  runtime 16475 B `dcc53204…777c` (recomputed after the deed-only release fix); `EWBUnmintedRightsVault` creation 5430 B
   `b632a7cf…8e59`, runtime 5217 B `86a63881…fa1c`. The vault hash moved with
   `tokenTiers()` for the deed rights and `calculateFaceValue()` for the
   bridge's tiered valuation path; the authority hash moved with reading the
