@@ -24,7 +24,15 @@ Machine-readable verification package: `deploy/verification/etherscan-package.js
 4. Nonces are sequential because each signed transaction increments Ballet's nonce: do not send unrelated transactions from Ballet during a sequence. The deed-only + WETH bridge sequence is 28 transactions using nonces 715–742 in the order of `deploy/weth-facility-unsigned-txs.json`. The USDC 100k payload (`deploy/usdc-100k-unsigned-txs.json`) is a separate four-call sequence at the pending nonce when signed.
 5. Before each signing prompt, check: network Ethereum Mainnet, target address, function name, argument values, value = 0, nonce, and beneficiary `0xc82A…46cf` where a recipient is encoded.
 
-## 3. Payload files
+## 3. The three sign-only sets
+
+1. **Deed-only activation (15 transactions):** `deploy/deed-only-unsigned-txs.json` — contracts and approvals only, no borrowing.
+2. **WETH facility leverage loop (28 transactions, nonces 715–742):** `deploy/weth-facility-unsigned-txs.json` — extends set 1 with `EWBAaveDrawdownBridge`, recorder, bounded WETH supply/delegation and four gated draw/resupply tranches.
+3. **100,000 USDC direct Aave draw, minimum functioning (4 transactions):** `deploy/minimal-etherscan-unsigned-txs.json` — no custom contract; bounded WETH approve, supply 160 WETH, `setUserEMode(0)`, `borrow(USDC, 100000000000, 2, 0, Ballet)`. Separate from sets 1–2; the 500,000 USDC template stays quarantined.
+
+All three are indexed in `deploy/verification/etherscan-package.json` (`signOnlySets`) and signed only from the Etherscan UI.
+
+## 4. Payload details
 
 - **Minimum functioning (Etherscan only, no custom contract):** `deploy/minimal-etherscan-unsigned-txs.json` — direct Aave V3 Pool calls only: bounded `WETH.approve(Pool, collateral)`, `Pool.supply(WETH, collateral, Ballet, 0)`, `Pool.setUserEMode(0)`, `Pool.borrow(USDC, 100000000000, 2, 0, Ballet)` (`0xa415bcad`, 100,000 USDC; collateral 160 WETH, projected HF 2.21 at the reference price, minimum 144.58 WETH). Override `BORROW_USDC_UNITS`/`COLLATERAL_WETH` in the builder for another size; the approve/supply WETH amount must not exceed the signing wallet's actual WETH balance. Sign the four calls from Etherscan only; no CREATE steps.
 
@@ -32,7 +40,7 @@ Machine-readable verification package: `deploy/verification/etherscan-package.js
 - **WETH facility (28 steps, nonces 715–742):** `deploy/weth-facility-unsigned-txs.json` — deed steps, bridge deployment, `setRecorder`, bounded `WETH.approve(Pool, 55 WETH)`, `Pool.supply(WETH, 35 WETH, Ballet, 0)`, `WETH_DEBT.approveDelegation(bridge, 20 WETH)`, then four `bridge.drawWETH(5 WETH)` + `Pool.supply(WETH, 5 WETH, Ballet, 0)` leverage tranches (in-contract HF >= 2.0 before and after each draw; projected 5.88 / 3.36 / 2.52 / 2.10, final 2.31 at 84% LT), plus the repay loop.
 - **USDC 100,000 (separate, Pool-only, no fixed nonce):** `deploy/usdc-100k-unsigned-txs.json` — bounded `WETH.approve(Pool, 160 WETH)`, `Pool.supply(WETH, 160 WETH, Ballet, 0)`, `Pool.setUserEMode(0)`, `Pool.borrow(USDC, 100000000000, 2, 0, Ballet)` (`0xa415bcad`). Borrowed USDC lands in Ballet; dev payouts are separate `USDC.transfer` calls. The 500,000 USDC `0xa415bcad` borrow stays a quarantined, unsequenced template; do not merge or broadcast it with the 100k set.
 
-## 4. Pre-sign gates
+## 5. Pre-sign gates
 
 - Ballet pending nonce read immediately before signing; predicted addresses depend on nonce 715 (deed) and nonce 730 (bridge).
 - `authorizedBorrowingWeth = 0` and `authorizedBorrowingUsdc = 0` until the owner explicitly authorizes the draw steps.
@@ -40,6 +48,6 @@ Machine-readable verification package: `deploy/verification/etherscan-package.js
 - `fork-preflight` remains owner-blocked on `APPROVED_ACTIVATION_IMPLEMENTATION` until the implementation is deployed; set it only to the deployed address and re-run the activation workflow.
 - Deed-only caveats stay as recorded: H-01 collection mint openness (#761/#871), M-03 oracle floor vs 315/630 ETH declared face, L-01 dynamic step-12 expiry.
 
-## 5. After signing
+## 6. After signing
 
 Record every transaction hash, block and Etherscan link; verify runtime hashes against `deploy/deed-runtime-hashes.json` and `deploy/verification/etherscan-package.json`; keep financial HOLD until the owner explicitly activates financing.
