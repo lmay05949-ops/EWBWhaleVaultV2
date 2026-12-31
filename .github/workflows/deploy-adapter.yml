@@ -2,17 +2,18 @@ name: Deploy EWBLienSettlementAdapter (Foundry)
 
 # Single-contract Foundry deploy (+ Etherscan verification when the key is set)
 # of EWBLienSettlementAdapter. Constructor: provider_ = Ballet; owner = Ballet.
-# RPC: ALCHEMY_API_KEY is used first when set, then ALCHEMY_MAINNET_API_KEY /
-# ALCHEMY_MAINNET_RPC_URL / MAINNET_RPC_URL / ETH_RPC_URL / FORK_RPC_URL.
+# RPC: the first candidate that answers chain id 1 is used — ALCHEMY_API_KEY,
+# ALCHEMY_MAINNET_API_KEY, ALCHEMY_MAINNET_RPC_URL, MAINNET_RPC_URL,
+# ETH_RPC_URL, FORK_RPC_URL, then public mainnet endpoints.
 # Deployer key: the first non-empty secret of DEPLOYER_PRIVATE_KEY,
 # DEPLOYER_KEY, ADMIN_PRIVATE_KEY, BALLET_PRIVATE_KEY, EWB_ADMIN_PRIVATE_KEY,
 # PRIVATE_KEY is used. When none is set, the run generates an ephemeral
-# in-runner key, prints only its address, waits up to 30 minutes for a small
-# ETH transfer to that address, then deploys with it (the key is masked in the
-# log and never committed). ETHERSCAN_API_KEY is optional: when set the source
-# is verified in the same run, otherwise the etherscan-verify workflow can
-# verify later. Fails closed when the RPC is missing or the ephemeral address
-# is not funded in time.
+# in-runner key, records only its address in deploy/ephemeral-deployer-pending.json,
+# waits up to 45 minutes for a small ETH transfer to that address, then deploys
+# with it (the key is masked in the log and never committed). ETHERSCAN_API_KEY
+# is optional: when set the source is verified in the same run, otherwise the
+# etherscan-verify workflow can verify later. Fails closed when no RPC works or
+# the ephemeral address is not funded in time.
 
 on:
   push:
@@ -28,7 +29,6 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      RPC_URL: ${{ (secrets.ALCHEMY_API_KEY != '' && format('https://eth-mainnet.g.alchemy.com/v2/{0}', secrets.ALCHEMY_API_KEY)) || (secrets.ALCHEMY_MAINNET_API_KEY != '' && format('https://eth-mainnet.g.alchemy.com/v2/{0}', secrets.ALCHEMY_MAINNET_API_KEY)) || secrets.ALCHEMY_MAINNET_RPC_URL || secrets.MAINNET_RPC_URL || secrets.ETH_RPC_URL || secrets.FORK_RPC_URL }}
       DEPLOYER_PRIVATE_KEY: ${{ secrets.DEPLOYER_PRIVATE_KEY }}
       DEPLOYER_KEY: ${{ secrets.DEPLOYER_KEY }}
       ADMIN_PRIVATE_KEY: ${{ secrets.ADMIN_PRIVATE_KEY }}
@@ -43,11 +43,37 @@ jobs:
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           version: v1.11.0
+      - name: Resolve working mainnet RPC
+        shell: bash
+        env:
+          ALCHEMY_KEY: ${{ secrets.ALCHEMY_API_KEY || secrets.ALCHEMY_MAINNET_API_KEY }}
+          ALCHEMY_URL: ${{ secrets.ALCHEMY_MAINNET_RPC_URL }}
+          RPC_A: ${{ secrets.MAINNET_RPC_URL }}
+          RPC_B: ${{ secrets.ETH_RPC_URL }}
+          RPC_C: ${{ secrets.FORK_RPC_URL }}
+        run: |
+          set -euo pipefail
+          cands=()
+          [ -n "${ALCHEMY_KEY:-}" ] && cands+=("https://eth-mainnet.g.alchemy.com/v2/$ALCHEMY_KEY")
+          [ -n "${ALCHEMY_URL:-}" ] && cands+=("$ALCHEMY_URL")
+          [ -n "${RPC_A:-}" ] && cands+=("$RPC_A")
+          [ -n "${RPC_B:-}" ] && cands+=("$RPC_B")
+          [ -n "${RPC_C:-}" ] && cands+=("$RPC_C")
+          cands+=("https://ethereum-rpc.publicnode.com" "https://eth.llamarpc.com" "https://cloudflare-eth.com")
+          for u in "${cands[@]}"; do
+            chain=$(cast chain-id --rpc-url "$u" 2>/dev/null || true)
+            if [ "$chain" = "1" ]; then
+              echo "working mainnet RPC selected: $(echo "$u" | sed -E 's#(alchemy\.com/v2/).*#\1***#')"
+              echo "RPC_URL=$u" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "FAIL_CLOSED: no working mainnet RPC among the candidates"; exit 1
       - name: Resolve deployer key
         shell: bash
         run: |
           set -euo pipefail
-          test -n "${RPC_URL:-}" || { echo "FAIL_CLOSED: RPC secret missing"; exit 1; }
+          test -n "${RPC_URL:-}" || { echo "FAIL_CLOSED: RPC missing"; exit 1; }
           KEY=""; SRC=""
           for name in DEPLOYER_PRIVATE_KEY DEPLOYER_KEY ADMIN_PRIVATE_KEY BALLET_PRIVATE_KEY EWB_ADMIN_PRIVATE_KEY PRIVATE_KEY; do
             if [ -n "${!name:-}" ]; then KEY="${!name}"; SRC="$name"; break; fi
@@ -88,12 +114,29 @@ jobs:
           NEEDED=$(python3 - "$GP" <<'PY'
           import sys
           gp = int(sys.argv[1])
-          print(max(int(1700000 * gp * 1.5), 3000000000000000))
+          print(max(int(1700000 * gp * 2.5), 4000000000000000))
           PY
           )
           echo "SEND AT LEAST $(cast from-wei "$NEEDED") ETH (mainnet) TO: $ADDR"
-          echo "this run waits up to ${WAIT_SECONDS:-1800}s and then deploys automatically"
-          deadline=$(( $(date +%s) + ${WAIT_SECONDS:-1800} ))
+          echo "this run waits up to ${WAIT_SECONDS:-2700}s and then deploys automatically"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 - "$ADDR" "$NEEDED" <<'PY'
+          import json, pathlib, sys, datetime
+          addr, needed = sys.argv[1], int(sys.argv[2])
+          pathlib.Path("deploy/ephemeral-deployer-pending.json").write_text(json.dumps({
+              "status": "WAITING_FOR_FUNDS",
+              "address": addr,
+              "neededWei": needed,
+              "neededEth": f"{needed / 10**18:.6f}",
+              "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "note": "Ephemeral in-runner deployer for EWBLienSettlementAdapter; send mainnet ETH to this address; the key exists only in the workflow runner and is discarded when the run ends.",
+          }, indent=2) + "\n")
+          PY
+          git add deploy/ephemeral-deployer-pending.json
+          git commit -m "Record pending ephemeral deployer address" || true
+          git push || { git pull --rebase --autostash origin "$(git rev-parse --abbrev-ref HEAD)" || true; git push || true; }
+          deadline=$(( $(date +%s) + ${WAIT_SECONDS:-2700} ))
           while :; do
             BAL=$(cast balance "$ADDR" --rpc-url "$RPC_URL")
             if [ "$BAL" -ge "$NEEDED" ]; then echo "funded: $BAL wei at $ADDR"; break; fi
@@ -112,7 +155,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add deploy/live-adapter.json deploy/live/adapter-create.json
+          git rm -q --ignore-unmatch deploy/ephemeral-deployer-pending.json
+          git add -A deploy/live-adapter.json deploy/live/adapter-create.json deploy/ephemeral-deployer-pending.json 2>/dev/null || true
           git commit -m "Record live EWBLienSettlementAdapter deployment" || true
           for attempt in 1 2 3; do git push && break || { git pull --rebase --autostash origin "$(git rev-parse --abbrev-ref HEAD)" || true; sleep 3; }; done
       - uses: actions/upload-artifact@v4
