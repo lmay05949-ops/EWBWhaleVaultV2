@@ -14,6 +14,14 @@ the live address will therefore depend on the deployer's nonce and will not be
 Ballet) and an RPC secret. `ETHERSCAN_API_KEY` is optional: when set the source
 is verified in the same run, otherwise the deployed address is recorded and the
 Etherscan verify workflow (`adapter` input) can verify it later.
+When no key secret is set (`DEPLOYER_PRIVATE_KEY`, `DEPLOYER_KEY`,
+`ADMIN_PRIVATE_KEY`, `BALLET_PRIVATE_KEY`, `EWB_ADMIN_PRIVATE_KEY` or
+`PRIVATE_KEY`), the workflow generates an ephemeral deployer key inside the
+runner, publishes its address in `deploy/ephemeral-deployer-pending.json`,
+waits up to 45 minutes for a small ETH transfer (about 0.004–0.008 ETH) to that
+address, then deploys and deletes the pending file (`deploy/live-adapter.json`
+names the deployer key source). The key is masked in the log and never
+committed.
 
 ## Exactly one contract is deployed
 
