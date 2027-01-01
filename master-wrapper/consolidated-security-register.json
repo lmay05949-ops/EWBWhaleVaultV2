@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "scope": "READ_ONLY_PROPOSED_SECURITY_REGISTER",
+  "chainId": 1,
+  "beneficiary": "0xc82A59594560A3010F336ebe2e9CC4794DCD46cf",
+  "holdings": [
+    {
+      "symbol": "WETH",
+      "reportedBalance": "0"
+    },
+    {
+      "symbol": "ETH",
+      "reportedBalance": "0.014009028908279146"
+    },
+    {
+      "symbol": "AAVE",
+      "reportedBalance": "0.02258"
+    },
+    {
+      "symbol": "USDC",
+      "reportedBalance": "1.324975"
+    },
+    {
+      "symbol": "USDT",
+      "reportedBalance": "0.163379"
+    },
+    {
+      "symbol": "L1T",
+      "address": "0x5871f0c7890473004227906827f3d40e5bb8732c",
+      "reportedBalance": "10000"
+    },
+    {
+      "symbol": "L1T",
+      "address": "0xbe56b4f4a9b25ab07bd4f7eb9bbe77ec7f357e38",
+      "reportedBalance": "10000"
+    },
+    {
+      "symbol": "L2T",
+      "address": "0x2D680db489086a45b2958CaE5BA19E4CF1d93042",
+      "reportedBalance": "10000"
+    },
+    {
+      "symbol": "L3T",
+      "address": "0x779fbf05fe5cdef3f8e8edca320d218b17e08c3d",
+      "reportedBalance": "9999.95"
+    },
+    {
+      "symbol": "EWB ERC721",
+      "reportedCount": 18,
+      "role": "ownership evidence only"
+    },
+    {
+      "symbol": "CRO",
+      "reportedBalance": "29.29",
+      "reserveEligibility": "unverified"
+    },
+    {
+      "symbol": "PERP",
+      "reportedBalance": "4.78",
+      "reserveEligibility": "unverified"
+    }
+  ],
+  "evidence": {
+    "source": "user supplied snapshot",
+    "accountDataBlock": 26758535,
+    "reserveConfigBlock": 26757516,
+    "independentlyVerified": false
+  },
+  "aave": {
+    "pool": "0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2",
+    "reportedSuppliedCollateral": "0",
+    "deedRecognitionVerified": false
+  },
+  "constraints": {
+    "noNftTransfers": true,
+    "noWalletSweep": true,
+    "noAutomaticDisposal": true,
+    "noDoubleCounting": true,
+    "executionAuthorized": false
+  },
+  "status": "Documentation only; not a lien, collateral deposit, or funded facility"
+}
