@@ -62,17 +62,17 @@
   },
   {
     "inputs": [],
+    "name": "DelegationMissing",
+    "type": "error"
+  },
+  {
+    "inputs": [],
     "name": "HealthFactorTooLow",
     "type": "error"
   },
   {
     "inputs": [],
     "name": "InsufficientCapacity",
-    "type": "error"
-  },
-  {
-    "inputs": [],
-    "name": "InvalidProof",
     "type": "error"
   },
   {
@@ -222,19 +222,6 @@
   {
     "inputs": [],
     "name": "BALLET",
-    "outputs": [
-      {
-        "internalType": "address",
-        "name": "",
-        "type": "address"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "CIRCLE_USDC",
     "outputs": [
       {
         "internalType": "address",
@@ -504,12 +491,12 @@
     "outputs": [
       {
         "internalType": "uint256",
-        "name": "usdcOwed",
+        "name": "",
         "type": "uint256"
       },
       {
         "internalType": "uint256",
-        "name": "wethOwed",
+        "name": "",
         "type": "uint256"
       }
     ],
@@ -519,6 +506,32 @@
   {
     "inputs": [],
     "name": "outstanding18",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "owedUsdc",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "owedWeth",
     "outputs": [
       {
         "internalType": "uint256",
@@ -647,32 +660,6 @@
         "internalType": "bytes32",
         "name": "",
         "type": "bytes32"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "totalBorrowedUsdc",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
-      }
-    ],
-    "stateMutability": "view",
-    "type": "function"
-  },
-  {
-    "inputs": [],
-    "name": "totalBorrowedWeth",
-    "outputs": [
-      {
-        "internalType": "uint256",
-        "name": "",
-        "type": "uint256"
       }
     ],
     "stateMutability": "view",
