@@ -3,6 +3,10 @@ pragma solidity ^0.8.19;
 
 import "../deed-credit-handshake/contracts/EWBAaveWethDelegation.sol";
 
+interface VmDelegation {
+    function prank(address sender) external;
+}
+
 contract MockWethD {
     mapping(address => uint256) public balanceOf;
     function mint(address to, uint256 amount) external { balanceOf[to] += amount; }
@@ -67,6 +71,7 @@ contract MockNftD {
 }
 
 contract EWBAaveWethDelegationTest {
+    VmDelegation constant vm = VmDelegation(address(uint160(uint256(keccak256("hevm cheat code")))));
     address constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address constant CREDITOR = address(0xC0FFEE);
 
@@ -90,8 +95,14 @@ contract EWBAaveWethDelegationTest {
         weth.mint(aWeth, 100 ether);
     }
 
+    function _accept() internal {
+        vm.prank(CREDITOR);
+        h.acceptDeed(bytes32(uint256(7)));
+    }
+
     function testDrawRequiresAcceptance() public {
         bool reverted;
+        vm.prank(BALLET);
         try h.draw(1 ether) { } catch { reverted = true; }
         require(reverted, "draw before acceptance must revert");
     }
@@ -103,10 +114,11 @@ contract EWBAaveWethDelegationTest {
     }
 
     function testCreditorAcceptsAndBalletDraws() public {
-        h.acceptDeed(bytes32(uint256(7)));
+        _accept();
         require(h.accepted(), "accepted");
         debt.set(CREDITOR, address(h), 5 ether);
         uint256 beforeBallet = weth.balanceOf(BALLET);
+        vm.prank(BALLET);
         h.draw(2 ether);
         require(weth.balanceOf(BALLET) == beforeBallet + 2 ether, "Ballet forwarded");
         require(debt.borrowAllowance(CREDITOR, address(h)) == 3 ether, "allowance consumed");
@@ -114,17 +126,19 @@ contract EWBAaveWethDelegationTest {
     }
 
     function testDrawRevertsWithoutDelegation() public {
-        h.acceptDeed(bytes32(uint256(7)));
+        _accept();
         bool reverted;
+        vm.prank(BALLET);
         try h.draw(1 ether) { } catch { reverted = true; }
         require(reverted, "no delegation must revert");
     }
 
     function testDrawRevertsOnLowHealthFactor() public {
-        h.acceptDeed(bytes32(uint256(7)));
+        _accept();
         debt.set(CREDITOR, address(h), 5 ether);
         pool.setHf(1.4e18);
         bool reverted;
+        vm.prank(BALLET);
         try h.draw(1 ether) { } catch { reverted = true; }
         require(reverted, "hf 1.4 must revert");
     }
@@ -132,7 +146,16 @@ contract EWBAaveWethDelegationTest {
     function testBadLockRevertsSecurity() public {
         vault.setFace(1 ether);
         bool reverted;
+        vm.prank(CREDITOR);
         try h.acceptDeed(bytes32(uint256(7))) { } catch { reverted = true; }
         require(reverted, "wrong face must revert");
+    }
+
+    function testReadinessView() public {
+        _accept();
+        debt.set(CREDITOR, address(h), 5 ether);
+        (bool ready, uint256 allowance, uint256 liquidity, uint256 hf,, bytes32 deed) = h.readiness();
+        require(ready, "ready");
+        require(allowance == 5 ether && liquidity == 100 ether && hf == 2e18 && deed == bytes32(uint256(7)), "reads");
     }
 }
