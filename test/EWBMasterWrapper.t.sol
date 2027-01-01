@@ -9,6 +9,7 @@ contract MockUsdcMW {
     mapping(address => uint256) public balanceOf;
     mapping(address => mapping(address => uint256)) public allowance;
     function mint(address to, uint256 a) external { balanceOf[to] += a; }
+    function setAllowance(address owner, address spender, uint256 a) external { allowance[owner][spender] = a; }
     function approve(address s, uint256 a) external returns (bool) { allowance[msg.sender][s] = a; return true; }
     function transfer(address to, uint256 a) external returns (bool) { balanceOf[msg.sender] -= a; balanceOf[to] += a; return true; }
     function transferFrom(address f, address t, uint256 a) external returns (bool) {
@@ -25,7 +26,7 @@ contract MockOracleMW {
     uint256 public manualFloorSetAt = block.timestamp; uint256 public manualFloorMaxAge = 7 days; bool public useManualFloor = true;
     function getFloorPriceETH() external view returns (uint256) { return floor; }
     function getETHUSDPrice() external view returns (uint256) { return ethUsd; }
-    function setStale() external { manualFloorSetAt = block.timestamp - 8 days; }
+    function setStale() external { manualFloorSetAt = 0; }
 }
 contract MockVaultMW {
     uint256 public face = 630 ether; bool public active = true;
@@ -84,8 +85,8 @@ contract EWBMasterWrapperTest {
         require(usdc.balanceOf(BALLET) == 10_000e6, "forwarded");
         require(w.outstanding() == 10_000e6 && !w.releaseAllowed(), "debt recorded");
         usdc.mint(BALLET, 10_000e6);
+        usdc.setAllowance(BALLET, address(w), 10_000e6);
         vm.startPrank(BALLET);
-        usdc.approve(address(w), 10_000e6);
         w.repay(4_000e6);
         require(w.outstanding() == 6_000e6 && !w.releaseAllowed(), "partial");
         w.repay(6_000e6);
