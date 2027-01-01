@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {discover,manifest,rpc} from './rwa-anchor.mjs';
+import {discover as discoverRaw,manifest,rpc} from './rwa-anchor.mjs';
+const discover=(read,m=manifest)=>discoverRaw(read,m,()=>256);
 const w=n=>BigInt(n).toString(16).padStart(64,'0');
 const a=s=>s.slice(2).padStart(64,'0');
 function mock({wrongOwner=false,wrongChain=false,inactive=false,expired=false,badBinding=false,malformed=false}={}) {
@@ -32,3 +33,6 @@ test('write RPC forbidden',async()=>assert.rejects(rpc('eth_sendTransaction',[])
 test('expired lock fails at block timestamp',async()=>assert.equal((await discover(mock({expired:true}))).lockVerified,false));
 test('wrong deed binding fails',async()=>assert.equal((await discover(mock({badBinding:true}))).deedVerified,false));
 test('malformed ABI fails',async()=>assert.rejects(discover(mock({malformed:true})),/Malformed ABI/));
+
+test('malformed manifest address rejected before RPC',async()=>assert.rejects(discover(()=>{throw Error('unexpected RPC')},{...manifest,whaleVault:'0x123'}),/Invalid manifest address/));
+test('stale block rejected',async()=>assert.rejects(discoverRaw(mock(),manifest,()=>1000),/Stale or future block/));
