@@ -15,7 +15,7 @@ Status: **NOT DEPLOYED.** No mainnet address exists; nothing signed or sent.
 | 7 | `whale_` | `0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08` (WhaleVault V2, lock 2) |
 | 8 | `nft_` | `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4` (EWB ERC-721) |
 | 9 | `deedAccount_` | `0xF5e0704FA954BD2c99f85D42dD7a5c3d37856a0e` (ERC-6551 account #636 — **confirmed on chain**: ERC-6551 Registry `0x000000006551c19487814612e58FE06813775758` tx `0x81a28da8e2cd468c4df3fc65831462533b088db3afe4229f7ee7b0002a88090c` block 26,754,592; `token()` = (1, `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4`, 636), `owner()` = `0xc82A59594560A3010F336ebe2e9CC4794DCD46cf`, code = 348-byte proxy to `AccountV3Upgradable` `0x55266d75D1a14E4572138116aF39863Ed6596E7F`) |
-| 10 | `creditor_` | **to be named** — the lender, not Ballet; only this address can call `acceptDeed`, `markDefault`, `liquidateDeed` |
+| 10 | `creditor_` | **to be named** — the deed controller; only this address can call `acceptDeed`, `markDefault`, `liquidateDeed`. May be Ballet itself (self-administered deed); the Aave Pool cannot be used because it cannot send these calls |
 
 ## Artifacts (produced by `master-wrapper-build` workflow)
 

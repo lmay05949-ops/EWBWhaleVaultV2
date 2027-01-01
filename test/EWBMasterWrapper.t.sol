@@ -219,6 +219,17 @@ contract EWBMasterWrapperTest {
         vm.prank(BALLET); w.releaseDeed();
         bool r; vm.prank(BALLET); try w.borrowUsdc(1_000e6) { } catch { r = true; } require(r, "no draw after release");
     }
+    function testBalletCanBeCreditor() public {
+        EWBMasterWrapper w2 = new EWBMasterWrapper(address(pool), address(usdc), address(uDebt), address(weth), address(wDebt), address(oracle), address(vault), address(nft), address(acct), BALLET);
+        (bytes32 root, ) = _root();
+        vm.prank(BALLET); w2.acceptDeed(bytes32(uint256(8)), root);
+        require(w2.deedAccepted() && w2.creditor() == BALLET, "self-administered");
+    }
+    function testZeroCreditorReverts() public {
+        bool r;
+        try new EWBMasterWrapper(address(pool), address(usdc), address(uDebt), address(weth), address(wDebt), address(oracle), address(vault), address(nft), address(acct), address(0)) { } catch { r = true; }
+        require(r, "zero creditor");
+    }
     function testRepayCapsAtLiveDebt() public {
         _accept();
         uDebt.set(BALLET, address(w), 10_000e6);

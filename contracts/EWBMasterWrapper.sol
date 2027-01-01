@@ -116,7 +116,7 @@ contract EWBMasterWrapper {
         if (
             pool_ == address(0) || usdc_ == address(0) || usdcDebt_ == address(0) || weth_ == address(0)
                 || wethDebt_ == address(0) || oracle_ == address(0) || whale_ == address(0) || nft_ == address(0)
-                || deedAccount_ == address(0) || creditor_ == address(0) || creditor_ == BALLET
+                || deedAccount_ == address(0) || creditor_ == address(0)
         ) revert Configuration();
         if (IEWBMasterDebt(usdcDebt_).POOL() != pool_ || IEWBMasterDebt(usdcDebt_).UNDERLYING_ASSET_ADDRESS() != usdc_) {
             revert Configuration();

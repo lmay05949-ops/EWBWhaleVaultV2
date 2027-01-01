@@ -34,10 +34,10 @@ contract name `contracts/EWBMasterWrapper.sol:EWBMasterWrapper`.
 | 7 | `whale_` | `0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08` |
 | 8 | `nft_` | `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4` |
 | 9 | `deedAccount_` | `0xF5e0704FA954BD2c99f85D42dD7a5c3d37856a0e` |
-| 10 | `creditor_` | **to be named** — the lender; not Ballet, not the Aave Pool |
+| 10 | `creditor_` | **to be named** — the deed controller; may be Ballet for a self-administered deed; not the Aave Pool (it cannot call `acceptDeed`) |
 
-The constructor reverts `Configuration()` if any argument is zero, if
-`creditor_` is Ballet, or if either debt token's `POOL()` or
+The constructor reverts `Configuration()` if any argument is zero, or if either
+debt token's `POOL()` or
 `UNDERLYING_ASSET_ADDRESS()` does not match.
 
 ## Remix steps

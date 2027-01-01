@@ -10,7 +10,7 @@ Status: **nothing deployed, nothing signed.** Source audited at commit `d159da1`
 | --- | --- | --- |
 | Ballet's Aave V3 account: $0 collateral, $0 debt, $0 capacity | **Confirmed.** | Their direct `getUserAccountData(Ballet)` read via Alchemy. Corroborated here without an RPC key: Blockscout's token-balance list for Ballet shows no aWETH (`0x4d5F…14E8`), no aUSDC (`0x98C2…6F5C`), no USDC/WETH variable debt token, and 0 WETH; 1.324975 USDC, ~0.0143 ETH. At the time of writing Blockscout's JSON-RPC endpoint was rate-limited ("Too many requests"), so `eth_call` could not be re-run from here. |
 | Wrapper deployment package exists | **Confirmed.** | `master-wrapper/DEPLOY-PARAMETERS.md`, `master-wrapper/build/`, `master-wrapper-build.yml`. |
-| 9 of 10 constructor addresses identified, creditor missing | **Confirmed.** `creditor_` is the only empty slot; the constructor reverts `Configuration()` if it is zero or Ballet, so the Aave Pool cannot fill it. | `EWBMasterWrapper.sol:118`. |
+| 9 of 10 constructor addresses identified, creditor missing | **Confirmed.** `creditor_` is the only empty slot; the constructor reverts `Configuration()` if it is zero. Ballet is now accepted as `creditor_` (self-administered deed), so one wallet can run the whole flow. The Aave Pool cannot fill it — it has no way to call `acceptDeed`. | `EWBMasterWrapper.sol:118`. |
 | Mainnet deployment unconfirmed | **Confirmed.** No address exists. `0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738` is the **Route One** wrapper (`EWBRouteOneFundingWrapper`), a different contract. | deploy sheet. |
 | Funded Aave position: zero | **Confirmed.** Same row as the first. | — |
 | "Existing source defects remain a principal blocker" | **Not supported by this review** of the drawdown path (§3). Two enforcement gaps exist, neither blocks a draw (§5). | — |
@@ -54,7 +54,7 @@ exist, `borrowUsdc` executes.
 
 | # | Step | Who signs | Call | State today |
 | --- | --- | --- | --- | --- |
-| 1 | Name the creditor | owner decision | — | **missing** — blocks the constructor |
+| 1 | Name the creditor | owner decision | — | **open** — for a self-administered deed set it to Ballet; otherwise name the lender's address |
 | 2 | Deploy `EWBMasterWrapper` | Ballet | 10 args from `DEPLOY-PARAMETERS.md`; artifact evmVersion `paris` | not sent |
 | 3 | Accept the deed | creditor | `acceptDeed(0x36313309a16912a3c87783e3fa178114e30e3ced6e7e3913385e376f05fb3252, rightsRoot)` selector `0x3fb54fe3` | needs `rightsRoot` — pending the 10 excluded IDs over the 9,309 rights |
 | 4 | Supply collateral **to Ballet's own Aave account** | Ballet (or anyone, on Ballet's behalf) | `Pool.supply(WETH, amount, Ballet, 0)` selector `0x617ba037` | Ballet holds **0 WETH** and ~0.0143 ETH |
