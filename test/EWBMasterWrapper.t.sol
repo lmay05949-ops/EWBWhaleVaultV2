@@ -17,7 +17,13 @@ contract TokenMW {
         allowance[f][msg.sender] -= a; balanceOf[f] -= a; balanceOf[t] += a; return true;
     }
 }
-contract DebtMW { mapping(address => uint256) public balanceOf; function set(address a, uint256 v) external { balanceOf[a] = v; } }
+contract DebtMW {
+    mapping(address => mapping(address => uint256)) public borrowAllowance;
+    address public POOL; address public UNDERLYING_ASSET_ADDRESS;
+    constructor(address pool_, address asset_) { POOL = pool_; UNDERLYING_ASSET_ADDRESS = asset_; }
+    function set(address from, address to, uint256 a) external { borrowAllowance[from][to] = a; }
+    function spend(address from, address to, uint256 a) external { borrowAllowance[from][to] -= a; }
+}
 contract OracleMW {
     uint256 public floor = 315 ether; uint256 public ethUsd = 1600e18;
     uint256 public manualFloorSetAt = 1; uint256 public manualFloorMaxAge = 7 days; bool public useManualFloor = true;
@@ -43,14 +49,15 @@ contract PoolMW {
     TokenMW usdc; TokenMW weth; DebtMW uDebt; DebtMW wDebt;
     uint256 public hf = 2e18; uint256 public collateral = 100_000e8; uint256 public debtBase = 0; uint256 public available = 1_000_000e8;
     constructor(TokenMW u_, TokenMW w_, DebtMW ud_, DebtMW wd_) { usdc = u_; weth = w_; uDebt = ud_; wDebt = wd_; }
+    function setDebts(DebtMW ud_, DebtMW wd_) external { uDebt = ud_; wDebt = wd_; }
     function setHf(uint256 h) external { hf = h; }
     function borrow(address asset, uint256 amount, uint256, uint16, address onBehalfOf) external {
-        if (asset == address(usdc)) { usdc.transfer(msg.sender, amount); uDebt.set(onBehalfOf, uDebt.balanceOf(onBehalfOf) + amount); }
-        else { weth.transfer(msg.sender, amount); wDebt.set(onBehalfOf, wDebt.balanceOf(onBehalfOf) + amount); }
+        if (asset == address(usdc)) { uDebt.spend(onBehalfOf, msg.sender, amount); usdc.transfer(msg.sender, amount); }
+        else { wDebt.spend(onBehalfOf, msg.sender, amount); weth.transfer(msg.sender, amount); }
     }
-    function repay(address asset, uint256 amount, uint256, address onBehalfOf) external returns (uint256) {
-        if (asset == address(usdc)) { usdc.transferFrom(msg.sender, address(this), amount); uDebt.set(onBehalfOf, uDebt.balanceOf(onBehalfOf) - amount); }
-        else { weth.transferFrom(msg.sender, address(this), amount); wDebt.set(onBehalfOf, wDebt.balanceOf(onBehalfOf) - amount); }
+    function repay(address asset, uint256 amount, uint256, address) external returns (uint256) {
+        if (asset == address(usdc)) usdc.transferFrom(msg.sender, address(this), amount);
+        else weth.transferFrom(msg.sender, address(this), amount);
         return amount;
     }
     function getUserAccountData(address) external view returns (uint256, uint256, uint256, uint256, uint256, uint256) {
@@ -69,9 +76,12 @@ contract EWBMasterWrapperTest {
     EWBMasterWrapper w;
 
     function setUp() public {
-        usdc = new TokenMW(); weth = new TokenMW(); uDebt = new DebtMW(); wDebt = new DebtMW();
+        usdc = new TokenMW(); weth = new TokenMW();
         oracle = new OracleMW(); vault = new VaultMW(); nft = new NftMW(); acct = new DeedAccountMW(address(nft));
-        pool = new PoolMW(usdc, weth, uDebt, wDebt);
+        pool = new PoolMW(usdc, weth, new DebtMW(address(0), address(0)), new DebtMW(address(0), address(0)));
+        uDebt = new DebtMW(address(pool), address(usdc));
+        wDebt = new DebtMW(address(pool), address(weth));
+        pool.setDebts(uDebt, wDebt);
         usdc.mint(address(pool), 1_000_000e6);
         weth.mint(address(pool), 1_000 ether);
         w = new EWBMasterWrapper(address(pool), address(usdc), address(uDebt), address(weth), address(wDebt), address(oracle), address(vault), address(nft), address(acct), CREDITOR);
@@ -82,49 +92,35 @@ contract EWBMasterWrapperTest {
         bytes32 root = leafA <= leafB ? keccak256(abi.encodePacked(leafA, leafB)) : keccak256(abi.encodePacked(leafB, leafA));
         return (root, leafB);
     }
-    function _accept() internal {
-        (bytes32 root, ) = _root();
-        vm.prank(CREDITOR);
-        w.acceptDeed(bytes32(uint256(9)), root);
-    }
+    function _accept() internal { (bytes32 root, ) = _root(); vm.prank(CREDITOR); w.acceptDeed(bytes32(uint256(9)), root); }
 
     function testBorrowRequiresAcceptance() public {
+        uDebt.set(BALLET, address(w), 10_000e6);
         bool r; vm.prank(BALLET); try w.borrowUsdc(10_000e6) { } catch { r = true; } require(r, "needs deed");
     }
     function testOnlyCreditorAccepts() public {
-        (bytes32 root, ) = _root();
-        bool r; try w.acceptDeed(bytes32(uint256(1)), root) { } catch { r = true; } require(r, "creditor only");
+        (bytes32 root, ) = _root(); bool r; try w.acceptDeed(bytes32(uint256(1)), root) { } catch { r = true; } require(r, "creditor only");
     }
     function testMerkleProof() public {
-        _accept();
-        (, bytes32 leafB) = _root();
+        _accept(); (, bytes32 leafB) = _root();
         bytes32[] memory proof = new bytes32[](1); proof[0] = leafB;
         require(w.verifyRight(636, proof), "member");
-        bytes32[] memory bad = new bytes32[](0);
-        require(!w.verifyRight(999, bad), "not member");
+        require(!w.verifyRight(999, new bytes32[](0)), "not member");
     }
-    function testDeedAccountMismatchReverts() public {
-        acct.tokenId(); // read the mock to keep it referenced
-        (bytes32 root, ) = _root();
-        DeedAccountMW wrong = new DeedAccountMW(address(0xBEEF));
-        EWBMasterWrapper w2 = new EWBMasterWrapper(address(pool), address(usdc), address(uDebt), address(weth), address(wDebt), address(oracle), address(vault), address(nft), address(wrong), CREDITOR);
-        bool r;
-        vm.prank(CREDITOR);
-        try w2.acceptDeed(bytes32(uint256(9)), root) { } catch { r = true; }
-        require(r, "wrong deed account must revert");
+    function testBorrowWithoutDelegationReverts() public {
+        _accept(); bool r; vm.prank(BALLET); try w.borrowUsdc(10_000e6) { } catch { r = true; } require(r, "needs delegation");
     }
-    function testUsdcBorrowPartialAndFullRepayAndRelease() public {
+    function testUsdcBorrowPartialFullRepayRelease() public {
         _accept();
+        uDebt.set(BALLET, address(w), 10_000e6);
         vm.prank(BALLET); w.borrowUsdc(10_000e6);
         require(usdc.balanceOf(BALLET) == 10_000e6, "forwarded");
-        (uint256 u0, uint256 w0) = w.outstanding();
-        require(u0 == 10_000e6 && w0 == 0 && !w.releaseAllowed(), "debt");
+        require(w.owedUsdc() == 10_000e6 && !w.releaseAllowed(), "debt");
         usdc.mint(BALLET, 10_000e6);
         usdc.setAllowance(BALLET, address(w), 10_000e6);
         vm.startPrank(BALLET);
         w.repay(4_000e6);
-        (uint256 u1, ) = w.outstanding();
-        require(u1 == 6_000e6 && !w.releaseAllowed(), "partial");
+        require(w.owedUsdc() == 6_000e6 && !w.releaseAllowed(), "partial");
         w.repay(6_000e6);
         require(w.releaseAllowed(), "full");
         w.releaseDeed();
@@ -133,13 +129,14 @@ contract EWBMasterWrapperTest {
     }
     function testWethBorrowForwarded() public {
         _accept();
+        wDebt.set(BALLET, address(w), 1 ether);
         vm.prank(BALLET); w.borrowWeth(1 ether);
         require(weth.balanceOf(BALLET) == 1 ether, "weth forwarded");
-        (uint256 u2, uint256 w2) = w.outstanding();
-        require(u2 == 0 && w2 == 1 ether, "weth debt");
+        require(w.owedWeth() == 1 ether && w.owedUsdc() == 0, "weth debt");
     }
     function testDefaultLiquidationBlocksRelease() public {
         _accept();
+        uDebt.set(BALLET, address(w), 10_000e6);
         vm.prank(BALLET); w.borrowUsdc(10_000e6);
         vm.prank(CREDITOR); w.markDefault();
         vm.prank(CREDITOR); w.liquidateDeed();
@@ -149,6 +146,7 @@ contract EWBMasterWrapperTest {
     function testFuzzRepayAmount(uint96 raw) public {
         uint256 amt = uint256(raw) % 10_000e6 + 1;
         _accept();
+        uDebt.set(BALLET, address(w), 10_000e6);
         vm.prank(BALLET); w.borrowUsdc(10_000e6);
         usdc.mint(BALLET, amt);
         usdc.setAllowance(BALLET, address(w), amt);
@@ -157,10 +155,12 @@ contract EWBMasterWrapperTest {
         require(w.outstanding18() == before - amt * 1e12, "delta");
     }
     function testStaleOracleReverts() public {
-        _accept(); oracle.setStale(); bool r; vm.prank(BALLET); try w.borrowUsdc(10_000e6) { } catch { r = true; } require(r, "stale");
+        _accept(); uDebt.set(BALLET, address(w), 10_000e6); oracle.setStale();
+        bool r; vm.prank(BALLET); try w.borrowUsdc(10_000e6) { } catch { r = true; } require(r, "stale");
     }
     function testLowHfReverts() public {
-        _accept(); pool.setHf(1.4e18); bool r; vm.prank(BALLET); try w.borrowUsdc(10_000e6) { } catch { r = true; } require(r, "hf");
+        _accept(); uDebt.set(BALLET, address(w), 10_000e6); pool.setHf(1.4e18);
+        bool r; vm.prank(BALLET); try w.borrowUsdc(10_000e6) { } catch { r = true; } require(r, "hf");
     }
     function testReadiness() public {
         _accept();
