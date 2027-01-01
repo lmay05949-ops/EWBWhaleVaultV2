@@ -1,0 +1,36 @@
+# EWBMasterWrapper — constructor parameters for mainnet deployment
+
+Status: **NOT DEPLOYED.** No mainnet address exists; nothing signed or sent.
+
+## Constructor (10 arguments, in order)
+
+| # | Argument | Mainnet value |
+| --- | --- | --- |
+| 1 | `pool_` | `0x87870Bca3F3fD6335C3F4ce8392D69350B4fA4E2` (Aave V3 Pool) |
+| 2 | `usdc_` | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` (Circle USDC) |
+| 3 | `usdcDebt_` | `0x72E95b8931767C79bA4EeE721354d6E99a61D004` (USDC variable debt token) |
+| 4 | `weth_` | `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` (WETH) |
+| 5 | `wethDebt_` | `0xeA51d7853EEFb32b6ee06b1C12E6dcCA88Be0fFE` (WETH variable debt token) |
+| 6 | `oracle_` | `0x5a82a37899219f58cBd21D7F1873554eb5A21bEe` (EWBGorillaOracle) |
+| 7 | `whale_` | `0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08` (WhaleVault V2, lock 2) |
+| 8 | `nft_` | `0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4` (EWB ERC-721) |
+| 9 | `deedAccount_` | `0xF5e0704FA954BD2c99f85D42dD7a5c3d37856a0e` (ERC-6551 account #636 per the owner's record — confirm on chain: its `token()` must read chainid 1 / NFT / 636 and `owner()` Ballet) |
+| 10 | `creditor_` | **to be named** — the lender, not Ballet; only this address can call `acceptDeed`, `markDefault`, `liquidateDeed` |
+
+## Artifacts (produced by `master-wrapper-build` workflow)
+
+`master-wrapper/build/abi.json`, `creation.hex`, `runtime-template.hex`,
+`standard-json-input.json`, `sha256.txt` — 0.8.19, optimizer 200, viaIR false,
+evmVersion cancun, ipfs.
+
+## Deployment steps
+
+1. Deploy `EWBMasterWrapper` from Ballet (or the creditor, but Ballet pays gas)
+   with the ten arguments above; record the receipt address.
+2. Creditor calls `acceptDeed(deedHash, rightsRoot)` — deed hash
+   `0x36313309a16912a3c87783e3fa178114e30e3ced6e7e3913385e376f05fb3252`,
+   rights root computed over the secured rights.
+3. Supply real WETH/USDC to Aave on behalf of the wrapper account; only then do
+   `borrowUsdc` / `borrowWeth` pass the HF 1.5 and capacity checks.
+4. Verify with Etherscan Standard-Json-Input (`standard-json-input.json`) and
+   ABI-encoded constructor arguments.
