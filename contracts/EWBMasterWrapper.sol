@@ -44,7 +44,7 @@ interface IEWBMasterNft {
 ///         claims they are.
 contract EWBMasterWrapper {
     address public constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
-    address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
+    address public constant CIRCLE_USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address public constant L1T_A = 0x5871F0C7890473004227906827F3D40e5Bb8732C;
     address public constant L1T_B = 0xbe56B4f4A9B25aB07bD4F7EB9bBE77ec7f357e38;
     address public constant L2T = 0x2D680db489086a45b2958CaE5BA19E4CF1d93042;
@@ -58,6 +58,7 @@ contract EWBMasterWrapper {
     uint256 public constant MAX_DRAW = 10_000e6;
 
     address public immutable pool;
+    address public immutable usdc;
     address public immutable usdcDebt;
     address public immutable oracle;
     address public immutable whale;
@@ -84,12 +85,13 @@ contract EWBMasterWrapper {
     error Settlement();
     error Reentrant();
 
-    constructor(address pool_, address usdcDebt_, address oracle_, address whale_, address nft_, address creditor_) {
+    constructor(address pool_, address usdc_, address usdcDebt_, address oracle_, address whale_, address nft_, address creditor_) {
         if (
-            pool_ == address(0) || usdcDebt_ == address(0) || oracle_ == address(0) || whale_ == address(0)
-                || nft_ == address(0) || creditor_ == address(0) || creditor_ == BALLET
+            pool_ == address(0) || usdc_ == address(0) || usdcDebt_ == address(0) || oracle_ == address(0)
+                || whale_ == address(0) || nft_ == address(0) || creditor_ == address(0) || creditor_ == BALLET
         ) revert Configuration();
         pool = pool_;
+        usdc = usdc_;
         usdcDebt = usdcDebt_;
         oracle = oracle_;
         whale = whale_;
@@ -121,15 +123,15 @@ contract EWBMasterWrapper {
         if (collateral == 0 || threshold == 0 || threshold > 10_000) revert InsufficientCapacity();
         if (available < amount) revert InsufficientCapacity();
         if (collateral * threshold < (debt + amount) * 15_000) revert InsufficientCapacity();
-        if (((IEWBMasterPool(pool).getConfiguration(USDC) >> 57) & 1) == 1) revert InsufficientCapacity();
+        if (((IEWBMasterPool(pool).getConfiguration(usdc) >> 57) & 1) == 1) revert InsufficientCapacity();
 
         entered = true;
-        uint256 beforeBallet = IEWBMasterErc20(USDC).balanceOf(BALLET);
-        IEWBMasterPool(pool).borrow(USDC, amount, 2, 0, address(this));
-        if (IEWBMasterErc20(USDC).balanceOf(address(this)) < amount) revert Settlement();
+        uint256 beforeBallet = IEWBMasterErc20(usdc).balanceOf(BALLET);
+        IEWBMasterPool(pool).borrow(usdc, amount, 2, 0, address(this));
+        if (IEWBMasterErc20(usdc).balanceOf(address(this)) < amount) revert Settlement();
         (, , , , , uint256 hfAfter) = IEWBMasterPool(pool).getUserAccountData(address(this));
         if (hfAfter < MIN_HF) revert HealthFactorTooLow();
-        if (!IEWBMasterErc20(USDC).transfer(BALLET, amount) || IEWBMasterErc20(USDC).balanceOf(BALLET) != beforeBallet + amount) {
+        if (!IEWBMasterErc20(usdc).transfer(BALLET, amount) || IEWBMasterErc20(usdc).balanceOf(BALLET) != beforeBallet + amount) {
             revert Settlement();
         }
         totalBorrowed += amount;
@@ -145,9 +147,9 @@ contract EWBMasterWrapper {
         uint256 owed = IEWBMasterErc20(usdcDebt).balanceOf(address(this));
         if (owed == 0) revert InvalidState();
         uint256 pay = amount > owed ? owed : amount;
-        if (!IEWBMasterErc20(USDC).transferFrom(BALLET, address(this), pay)) revert Settlement();
-        IEWBMasterErc20(USDC).approve(pool, pay);
-        IEWBMasterPool(pool).repay(USDC, pay, 2, address(this));
+        if (!IEWBMasterErc20(usdc).transferFrom(BALLET, address(this), pay)) revert Settlement();
+        IEWBMasterErc20(usdc).approve(pool, pay);
+        IEWBMasterPool(pool).repay(usdc, pay, 2, address(this));
         totalRepaid += pay;
         emit Repaid(pay, IEWBMasterErc20(usdcDebt).balanceOf(address(this)));
     }

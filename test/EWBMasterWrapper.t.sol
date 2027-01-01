@@ -69,7 +69,7 @@ contract EWBMasterWrapperTest {
         usdc = new MockUsdcMW(); debt = new MockDebtMW(); oracle = new MockOracleMW(); vault = new MockVaultMW(); nft = new MockNftMW();
         pool = new MockPoolMW(usdc, debt);
         usdc.mint(address(pool), 1_000_000e6);
-        w = new EWBMasterWrapper(address(pool), address(debt), address(oracle), address(vault), address(nft), CREDITOR);
+        w = new EWBMasterWrapper(address(pool), address(usdc), address(debt), address(oracle), address(vault), address(nft), CREDITOR);
     }
     function _accept() internal { vm.prank(CREDITOR); w.acceptDeed(bytes32(uint256(9))); }
 
