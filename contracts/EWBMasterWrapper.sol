@@ -153,7 +153,7 @@ contract EWBMasterWrapper {
         _security();
         _oracle();
         uint256 drawBase = amount * 100;
-        _capacity(drawBase);
+        _capacity(drawBase, usdc);
         entered = true;
         _borrow(usdc, amount);
         totalBorrowedUsdc += amount;
@@ -168,7 +168,7 @@ contract EWBMasterWrapper {
         _oracle();
         uint256 ethUsd = IEWBMasterOracle(oracle).getETHUSDPrice();
         uint256 drawBase = (amount * ethUsd) / 1e28;
-        _capacity(drawBase);
+        _capacity(drawBase, weth);
         entered = true;
         _borrow(weth, amount);
         totalBorrowedWeth += amount;
@@ -190,7 +190,7 @@ contract EWBMasterWrapper {
     /// @notice The creditor marks the loan in default while debt stands.
     function markDefault() external {
         if (msg.sender != creditor) revert Unauthorized();
-        if (defaulted || outstanding() == 0) revert InvalidState();
+        if (defaulted || outstanding18() == 0) revert InvalidState();
         defaulted = true;
         emit DefaultMarked(msg.sender);
     }
@@ -198,7 +198,7 @@ contract EWBMasterWrapper {
     /// @notice The creditor liquidates the deed security while defaulted debt stands.
     function liquidateDeed() external {
         if (msg.sender != creditor) revert Unauthorized();
-        if (!defaulted || liquidated || released || outstanding() == 0) revert InvalidState();
+        if (!defaulted || liquidated || released || outstanding18() == 0) revert InvalidState();
         liquidated = true;
         emit Liquidated(msg.sender);
     }
@@ -213,11 +213,18 @@ contract EWBMasterWrapper {
     }
 
     function releaseAllowed() public view returns (bool) {
-        return deedAccepted && !liquidated && !released && outstanding() == 0;
+        (uint256 u, uint256 w) = outstanding();
+        return deedAccepted && !liquidated && !released && u == 0 && w == 0;
     }
 
-    function outstanding() public view returns (uint256) {
-        return IEWBMasterErc20(usdcDebt).balanceOf(address(this)) + IEWBMasterErc20(wethDebt).balanceOf(address(this));
+    function outstanding() public view returns (uint256 usdcOwed, uint256 wethOwed) {
+        usdcOwed = IEWBMasterErc20(usdcDebt).balanceOf(address(this));
+        wethOwed = IEWBMasterErc20(wethDebt).balanceOf(address(this));
+    }
+
+    function outstanding18() public view returns (uint256) {
+        (uint256 u, uint256 w) = outstanding();
+        return u * 1e12 + w;
     }
 
     function readiness()
@@ -229,7 +236,7 @@ contract EWBMasterWrapper {
         hf = hfNow;
         floorETH = IEWBMasterOracle(oracle).getFloorPriceETH();
         ethUsd = IEWBMasterOracle(oracle).getETHUSDPrice();
-        owed = outstanding();
+        owed = outstanding18();
         deed = deedHash;
         ready = deedAccepted && rightsRoot != bytes32(0) && collateral != 0 && available != 0 && hf >= MIN_HF
             && floorETH > 0 && ethUsd > 0;
@@ -260,14 +267,18 @@ contract EWBMasterWrapper {
         emit Repaid(asset, pay);
     }
 
-    function _capacity(uint256 drawBase) private view {
-        (uint256 collateral, uint256 debt, uint256 available,, uint256 threshold, uint256 hfBefore) =
+    function _capacity(uint256 drawBase, address asset) private view {
+        (uint256 collateral, uint256 debt, uint256 available, uint256 threshold, , uint256 hfBefore) =
             IEWBMasterPool(pool).getUserAccountData(address(this));
         if (hfBefore < MIN_HF) revert HealthFactorTooLow();
         if (collateral == 0 || threshold == 0 || threshold > 10_000) revert InsufficientCapacity();
         if (available < drawBase) revert InsufficientCapacity();
         if (collateral * threshold < (debt + drawBase) * 15_000) revert InsufficientCapacity();
-        if (((IEWBMasterPool(pool).getConfiguration(usdc) >> 57) & 1) == 1) revert InsufficientCapacity();
+        uint256 cfg = IEWBMasterPool(pool).getConfiguration(asset);
+        if (((cfg >> 56) & 1) == 0) revert InsufficientCapacity();
+        if (((cfg >> 57) & 1) == 1) revert InsufficientCapacity();
+        if (((cfg >> 58) & 1) == 0) revert InsufficientCapacity();
+        if (((cfg >> 60) & 1) == 1) revert InsufficientCapacity();
     }
 
     function _security() private view {

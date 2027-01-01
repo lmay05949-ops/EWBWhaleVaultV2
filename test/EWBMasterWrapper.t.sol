@@ -56,7 +56,7 @@ contract PoolMW {
     function getUserAccountData(address) external view returns (uint256, uint256, uint256, uint256, uint256, uint256) {
         return (collateral, debtBase, available, 8400, 8400, hf);
     }
-    function getConfiguration(address) external pure returns (uint256) { return 0; }
+    function getConfiguration(address) external pure returns (uint256) { return (uint256(1) << 56) | (uint256(1) << 58); }
 }
 
 contract EWBMasterWrapperTest {
@@ -117,12 +117,14 @@ contract EWBMasterWrapperTest {
         _accept();
         vm.prank(BALLET); w.borrowUsdc(10_000e6);
         require(usdc.balanceOf(BALLET) == 10_000e6, "forwarded");
-        require(w.outstanding() == 10_000e6 && !w.releaseAllowed(), "debt");
+        (uint256 u0, uint256 w0) = w.outstanding();
+        require(u0 == 10_000e6 && w0 == 0 && !w.releaseAllowed(), "debt");
         usdc.mint(BALLET, 10_000e6);
         usdc.setAllowance(BALLET, address(w), 10_000e6);
         vm.startPrank(BALLET);
         w.repay(4_000e6);
-        require(w.outstanding() == 6_000e6 && !w.releaseAllowed(), "partial");
+        (uint256 u1, ) = w.outstanding();
+        require(u1 == 6_000e6 && !w.releaseAllowed(), "partial");
         w.repay(6_000e6);
         require(w.releaseAllowed(), "full");
         w.releaseDeed();
@@ -133,7 +135,8 @@ contract EWBMasterWrapperTest {
         _accept();
         vm.prank(BALLET); w.borrowWeth(1 ether);
         require(weth.balanceOf(BALLET) == 1 ether, "weth forwarded");
-        require(w.outstanding() == 1 ether, "weth debt");
+        (uint256 u2, uint256 w2) = w.outstanding();
+        require(u2 == 0 && w2 == 1 ether, "weth debt");
     }
     function testDefaultLiquidationBlocksRelease() public {
         _accept();
@@ -149,9 +152,9 @@ contract EWBMasterWrapperTest {
         vm.prank(BALLET); w.borrowUsdc(10_000e6);
         usdc.mint(BALLET, amt);
         usdc.setAllowance(BALLET, address(w), amt);
-        uint256 before = w.outstanding();
+        uint256 before = w.outstanding18();
         vm.prank(BALLET); w.repay(amt);
-        require(w.outstanding() == before - amt, "delta");
+        require(w.outstanding18() == before - amt * 1e12, "delta");
     }
     function testStaleOracleReverts() public {
         _accept(); oracle.setStale(); bool r; vm.prank(BALLET); try w.borrowUsdc(10_000e6) { } catch { r = true; } require(r, "stale");
