@@ -27,7 +27,7 @@ jobs:
           npm init -y >/dev/null
           npm install --save-exact hardhat@2.26.3 >/dev/null
           cat > hardhat.config.js <<'EOF'
-          module.exports = { solidity: { version: "0.8.19", settings: { optimizer: { enabled: true, runs: 200 }, viaIR: false, evmVersion: "cancun" } } };
+          module.exports = { solidity: { version: "0.8.19", settings: { optimizer: { enabled: true, runs: 200 }, viaIR: false, evmVersion: "paris" } } };
           EOF
           npx hardhat compile
           node -e 'const fs=require("fs");const a=require("./artifacts/contracts/EWBMasterWrapper.sol/EWBMasterWrapper.json");fs.writeFileSync("abi.json",JSON.stringify(a.abi,null,2));fs.writeFileSync("creation.hex",a.bytecode);fs.writeFileSync("runtime-template.hex",a.deployedBytecode);const d=require("./artifacts/contracts/EWBMasterWrapper.sol/EWBMasterWrapper.dbg.json");const p=require("path").resolve("artifacts/contracts/EWBMasterWrapper.sol",d.buildInfo);fs.writeFileSync("standard-json-input.json",JSON.stringify(JSON.parse(fs.readFileSync(p)).input,null,2));'

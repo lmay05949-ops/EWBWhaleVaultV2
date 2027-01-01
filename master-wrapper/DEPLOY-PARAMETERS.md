@@ -21,7 +21,9 @@ Status: **NOT DEPLOYED.** No mainnet address exists; nothing signed or sent.
 
 `master-wrapper/build/abi.json`, `creation.hex`, `runtime-template.hex`,
 `standard-json-input.json`, `sha256.txt` — 0.8.19, optimizer 200, viaIR false,
-evmVersion cancun, ipfs.
+evmVersion `paris` (solc 0.8.19 has no cancun target), ipfs metadata. Deploy the
+artifacts' bytecode, not a cancun-targeted build, so the verified source matches
+what is on chain.
 
 ## Deployment steps
 
