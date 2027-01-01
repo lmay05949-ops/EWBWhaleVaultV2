@@ -209,6 +209,16 @@ contract EWBMasterWrapperTest {
         vm.prank(BALLET); w.repay(type(uint256).max);
         require(w.releaseAllowed(), "settled");
     }
+    function testBorrowBlockedAfterRelease() public {
+        _accept();
+        uDebt.set(BALLET, address(w), 20_000e6);
+        vm.prank(BALLET); w.borrowUsdc(10_000e6);
+        usdc.mint(BALLET, 10_000e6);
+        usdc.setAllowance(BALLET, address(w), 10_000e6);
+        vm.prank(BALLET); w.repay(10_000e6);
+        vm.prank(BALLET); w.releaseDeed();
+        bool r; vm.prank(BALLET); try w.borrowUsdc(1_000e6) { } catch { r = true; } require(r, "no draw after release");
+    }
     function testRepayCapsAtLiveDebt() public {
         _accept();
         uDebt.set(BALLET, address(w), 10_000e6);

@@ -75,9 +75,10 @@ only thing that stays put.
 
 ## 5. Enforcement gaps found and fixed in this build
 
-1. **Borrow after default.** `borrowUsdc`/`borrowWeth` now revert once the
-   creditor has called `markDefault()`; `markDefault` itself requires the deed
-   to have been accepted.
+1. **Borrow after default or release.** `borrowUsdc`/`borrowWeth` now revert
+   once the creditor has called `markDefault()` or the deed has been released;
+   `markDefault` itself requires the deed to have been accepted and not
+   released.
 2. **Principal-only accounting.** `owedUsdc`/`owedWeth` are still the wrapper's
    principal record, but repayment now caps at Ballet's live variable debt,
    accepts `type(uint256).max` to settle principal plus interest, credits only

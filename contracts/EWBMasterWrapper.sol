@@ -157,10 +157,11 @@ contract EWBMasterWrapper {
 
     /// @notice Ballet draws USDC borrowed on Ballet's own Aave account under the
     ///         delegation Ballet granted to this wrapper; forwarded to Ballet.
-    ///         No new draw once the creditor has marked default.
+    ///         No new draw once the creditor has marked default or the deed has
+    ///         been released.
     function borrowUsdc(uint256 amount) external {
         if (msg.sender != BALLET) revert Unauthorized();
-        if (entered || !deedAccepted || defaulted || liquidated || amount == 0 || amount > MAX_USDC_DRAW) {
+        if (entered || !deedAccepted || defaulted || liquidated || released || amount == 0 || amount > MAX_USDC_DRAW) {
             revert InvalidState();
         }
         _security();
@@ -174,7 +175,7 @@ contract EWBMasterWrapper {
     /// @notice Ballet draws WETH on Ballet's own Aave account under delegation.
     function borrowWeth(uint256 amount) external {
         if (msg.sender != BALLET) revert Unauthorized();
-        if (entered || !deedAccepted || defaulted || liquidated || amount == 0) revert InvalidState();
+        if (entered || !deedAccepted || defaulted || liquidated || released || amount == 0) revert InvalidState();
         _security();
         _oracle();
         uint256 drawBase = (amount * IEWBMasterOracle(oracle).getETHUSDPrice()) / 1e28;
@@ -215,7 +216,7 @@ contract EWBMasterWrapper {
 
     function markDefault() external {
         if (msg.sender != creditor) revert Unauthorized();
-        if (!deedAccepted || defaulted || (owedUsdc == 0 && owedWeth == 0)) revert InvalidState();
+        if (!deedAccepted || defaulted || released || (owedUsdc == 0 && owedWeth == 0)) revert InvalidState();
         defaulted = true;
         emit DefaultMarked(msg.sender);
     }

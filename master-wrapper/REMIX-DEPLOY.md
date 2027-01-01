@@ -89,7 +89,8 @@ so it cannot stand in for `EWBMasterWrapper`.
 
 ## Changes in this build
 
-- Borrows revert after `markDefault()`; `markDefault` requires an accepted deed.
+- Borrows revert after `markDefault()` and after the deed is released;
+  `markDefault` requires an accepted, unreleased deed.
 - `repay`/`repayWeth` cap at Ballet's live variable debt, accept
   `type(uint256).max` to settle interest, and refund any excess.
 - `releaseAllowed()` also requires Ballet's live USDC and WETH variable debt to
