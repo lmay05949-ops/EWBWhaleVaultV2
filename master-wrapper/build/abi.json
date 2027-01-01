@@ -454,6 +454,24 @@
   },
   {
     "inputs": [],
+    "name": "liveDebt",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "usdcOnBallet",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "wethOnBallet",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "markDefault",
     "outputs": [],
     "stateMutability": "nonpayable",
