@@ -11,7 +11,11 @@ const words = hex => {
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 export async function rpc(method, params) {
   if (!['eth_chainId','eth_blockNumber','eth_getBlockByNumber','eth_call'].includes(method)) throw Error('Read-only RPC');
-  const response = await fetch(process.env.MAINNET_RPC_URL || 'https://ethereum-rpc.publicnode.com', {
+  const endpoint = process.env.ALCHEMY_MAINNET_RPC_URL || process.env.MAINNET_RPC_URL || (process.env.ALCHEMY_API_KEY ? 'https://eth-mainnet.g.alchemy.com/v2/'+process.env.ALCHEMY_API_KEY : '');
+  if (!endpoint) throw Error('Authenticated Alchemy RPC required');
+  const url = new URL(endpoint);
+  if (url.protocol !== 'https:' || url.hostname !== 'eth-mainnet.g.alchemy.com' || !/^\/v2\/[^/]+$/.test(url.pathname)) throw Error('Authenticated Alchemy Mainnet RPC required');
+  const response = await fetch(url, {
     method:'POST', headers:{'Content-Type':'application/json'},
     body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}), signal:AbortSignal.timeout(20000)
   });
@@ -20,13 +24,18 @@ export async function rpc(method, params) {
   if (body.id !== 1 || body.error || body.result == null) throw Error('RPC read failed');
   return body.result;
 }
-export async function discover(read=rpc, m=manifest) {
+export async function discover(read=rpc, m=manifest, now=()=>Math.floor(Date.now()/1000)) {
   if (m.website !== 'https://app.aave.com/' || m.chainId !== 1 || m.scope !== 'RWA_ANCHOR_ONLY') throw Error('Invalid anchor configuration');
-  if (BigInt(await read('eth_chainId',[])) !== 1n) throw Error('Wrong network');
+  for (const key of ['owner','collection','rightsVault','deedAccount','whaleVault']) {
+    if (!/^0x[0-9a-f]{40}$/i.test(m[key])) throw Error('Invalid manifest address: '+key);
+  }
+  if (BigInt(await read('eth_chainId',[]) ) !== 1n) throw Error('Wrong network');
   const block = await read('eth_blockNumber',[]);
   if (!/^0x[0-9a-f]+$/i.test(block)) throw Error('Invalid block');
   const header = await read('eth_getBlockByNumber',[block,false]);
   if (!header || header.number !== block || !/^0x[0-9a-f]{64}$/i.test(header.hash) || !/^0x[0-9a-f]+$/i.test(header.timestamp)) throw Error('Invalid block header');
+  const age = now()-Number(BigInt(header.timestamp));
+  if (!Number.isSafeInteger(age) || age < -30 || age > 300) throw Error('Stale or future block');
   const call = async (to,data) => words(await read('eth_call',[{to,data},block]));
   const owner = m.owner.toLowerCase();
   const tokens = await Promise.all(m.tokenIds.map(async id => ({id,owner:address((await call(m.collection,'0x6352211e'+word(id)))[0])})));
