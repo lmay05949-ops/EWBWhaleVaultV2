@@ -37,7 +37,7 @@ contract MockPoolD {
     address public aWeth;
     uint256 public hf = 2e18;
     uint256 public hfAfter = 2e18;
-    uint256 public collateral = 1000e18;
+    uint256 public collateral = 100_000e8;
     uint256 public debtBase = 0;
     uint256 public available = 1_000_000e8;
     constructor(MockWethD w_, MockDebtD d_, address a_) { weth = w_; debt = d_; aWeth = a_; }

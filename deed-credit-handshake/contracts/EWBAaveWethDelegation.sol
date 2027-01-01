@@ -134,7 +134,7 @@ contract EWBAaveWethDelegation {
 
         uint256 price = IAavePriceOracle(aaveOracle).getAssetPrice(weth);
         if (price == 0) revert InsufficientCapacity();
-        uint256 drawBase = (amount * price + 1e8 - 1) / 1e8;
+        uint256 drawBase = (amount * price + 1e18 - 1) / 1e18;
         if (available < drawBase || collateral * threshold < (debt + drawBase) * 15_000) revert InsufficientCapacity();
 
         entered = true;
