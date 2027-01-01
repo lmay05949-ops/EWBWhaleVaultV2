@@ -66,6 +66,7 @@ contract EWBMasterWrapper {
     address public immutable creditor;
 
     bytes32 public deedHash;
+    bytes32 public rightsRoot;
     bool public deedAccepted;
     uint256 public totalBorrowed;
     uint256 public totalRepaid;
@@ -100,11 +101,12 @@ contract EWBMasterWrapper {
     }
 
     /// @notice The creditor accepts the consolidated deed on chain.
-    function acceptDeed(bytes32 deedHash_) external {
+    function acceptDeed(bytes32 deedHash_, bytes32 rightsRoot_) external {
         if (msg.sender != creditor) revert Unauthorized();
-        if (deedHash_ == bytes32(0) || deedAccepted) revert InvalidState();
+        if (deedHash_ == bytes32(0) || rightsRoot_ == bytes32(0) || deedAccepted) revert InvalidState();
         _security();
         deedHash = deedHash_;
+        rightsRoot = rightsRoot_;
         deedAccepted = true;
         emit DeedAccepted(creditor, deedHash_, RIGHTS);
     }
@@ -121,8 +123,10 @@ contract EWBMasterWrapper {
             IEWBMasterPool(pool).getUserAccountData(address(this));
         if (hfBefore < MIN_HF) revert HealthFactorTooLow();
         if (collateral == 0 || threshold == 0 || threshold > 10_000) revert InsufficientCapacity();
-        if (available < amount) revert InsufficientCapacity();
-        if (collateral * threshold < (debt + amount) * 15_000) revert InsufficientCapacity();
+        // Aave base currency is 8 decimals; the USDC principal is 6.
+        uint256 drawBase = amount * 100;
+        if (available < drawBase) revert InsufficientCapacity();
+        if (collateral * threshold < (debt + drawBase) * 15_000) revert InsufficientCapacity();
         if (((IEWBMasterPool(pool).getConfiguration(usdc) >> 57) & 1) == 1) revert InsufficientCapacity();
 
         entered = true;
@@ -169,12 +173,12 @@ contract EWBMasterWrapper {
         view
         returns (bool ready, uint256 hf, uint256 floorETH, uint256 ethUsd, uint256 owed, bytes32 deed)
     {
-        (,,,,, hf) = IEWBMasterPool(pool).getUserAccountData(address(this));
+        (uint256 collateral, , uint256 available, , , uint256 hf) = IEWBMasterPool(pool).getUserAccountData(address(this));
         floorETH = IEWBMasterOracle(oracle).getFloorPriceETH();
         ethUsd = IEWBMasterOracle(oracle).getETHUSDPrice();
         owed = IEWBMasterErc20(usdcDebt).balanceOf(address(this));
         deed = deedHash;
-        ready = deedAccepted && hf >= MIN_HF && floorETH > 0 && ethUsd > 0;
+        ready = deedAccepted && rightsRoot != bytes32(0) && collateral != 0 && available != 0 && hf >= MIN_HF && floorETH > 0 && ethUsd > 0;
     }
 
     function _security() private view {

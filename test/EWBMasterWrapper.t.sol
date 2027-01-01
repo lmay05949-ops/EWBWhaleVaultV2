@@ -71,13 +71,13 @@ contract EWBMasterWrapperTest {
         usdc.mint(address(pool), 1_000_000e6);
         w = new EWBMasterWrapper(address(pool), address(usdc), address(debt), address(oracle), address(vault), address(nft), CREDITOR);
     }
-    function _accept() internal { vm.prank(CREDITOR); w.acceptDeed(bytes32(uint256(9))); }
+    function _accept() internal { vm.prank(CREDITOR); w.acceptDeed(bytes32(uint256(9)), bytes32(uint256(10))); }
 
     function testBorrowRequiresAcceptance() public {
         bool r; vm.prank(BALLET); try w.borrowUsdc(10_000e6) { } catch { r = true; } require(r, "needs deed");
     }
     function testOnlyCreditorAccepts() public {
-        bool r; try w.acceptDeed(bytes32(uint256(1))) { } catch { r = true; } require(r, "creditor only");
+        bool r; try w.acceptDeed(bytes32(uint256(1)), bytes32(uint256(2))) { } catch { r = true; } require(r, "creditor only");
     }
     function testBorrowForwardsToBallet() public {
         _accept();
