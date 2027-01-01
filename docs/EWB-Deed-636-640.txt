@@ -1,0 +1,73 @@
+EWB MINTING-RIGHTS SECURITY DEED
+Reference: EWB-DEED-636-640-v1
+Status: PROPOSED - not signed, not accepted by any lender, no funds committed
+
+PARTIES
+
+Owner and Chargor:
+  Ballet wallet
+  0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
+
+Beneficiary and proposed settlement address:
+  Ballet wallet
+  0xc82A59594560A3010F336ebe2e9CC4794DCD46cf
+
+RECITALS
+
+A. The Owner holds the right to mint token IDs 636 and 640 of the EWB NFT
+   collection at 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4 on Ethereum Mainnet
+   (chain ID 1).
+B. Tokens 636 and 640 are recorded as locked minting rights in the WhaleVault V2
+   contract at 0x7B9fe9a6965F6b4878821eE2bBeE84C641639A08.
+C. The ERC-6551 token-bound account for token ID 636 is the deed account for
+   this pledge, created through the canonical ERC-6551 registry at
+   0x000000006551c19487814612e58FE06813775758.
+D. The Owner proposes a lending facility of 50 WETH against this pledge.
+
+1. OWNER
+
+   The Owner is Ballet wallet, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf.
+
+2. DEED ACCOUNT (ERC-6551)
+
+   The deed account is the ERC-6551 account bound to token ID 636 of the EWB
+   NFT collection 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4 on chain ID 1,
+   derived through the canonical ERC-6551 registry
+   0x000000006551c19487814612e58FE06813775758 with salt zero.
+
+3. RIGHTS PLEDGED
+
+   The minting rights associated with token IDs 636 and 640 of the EWB NFT
+   collection 0x0c06d6A17eb208A9BC7Bd698Eb6f22379209e3A4.
+
+4. RECORDED COMBINED FACE VALUE
+
+   630 ETH (six hundred and thirty ether), being the combined recorded face value
+   of the rights referenced in clause 3. The recorded face value is a valuation
+   recorded in the WhaleVault; it is not ETH or WETH held, is not withdrawable
+   cryptocurrency, and is not a guarantee by any third party.
+
+5. PROPOSED LENDING FACILITY
+
+   50 WETH (fifty wrapped ether). No lender has yet committed to this facility
+   and no funds are yet held by or for the Owner.
+
+6. COMMITMENT PERIOD
+
+   No fixed expiry. This pledge continues until released or discharged in
+   accordance with the agreement between the Owner and the lender, or the
+   applicable deed security terms.
+
+7. SETTLEMENT BENEFICIARY
+
+   Ballet wallet, 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf.
+
+8. STATUS
+
+   This document is a proposal for the parties to sign. Until it is signed by the
+   Owner and accepted by a lender, and until any facility is actually funded on
+   chain, it creates no security interest, no debt and no obligation to lend.
+   The cryptographic hash of this document identifies the exact text referenced;
+   it does not by itself prove lender acceptance or funded borrowing capacity.
+
+END OF DEED EWB-DEED-636-640-v1
