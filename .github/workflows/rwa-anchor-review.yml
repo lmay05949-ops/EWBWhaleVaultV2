@@ -1,0 +1,17 @@
+name: RWA anchor review
+on:
+  push:
+    branches: [review/rwa-anchor-ballet-20270101]
+  pull_request:
+    paths: ['master-wrapper/rwa-*', '.github/workflows/rwa-anchor-review.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test master-wrapper/rwa-anchor.test.mjs
