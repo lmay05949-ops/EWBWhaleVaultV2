@@ -49,13 +49,13 @@ contract EWBRouteOneFundingWrapper {
     address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
     address public constant DEBT = 0x72E95b8931767C79bA4EeE721354d6E99a61D004;
     address public constant ORACLE = 0x5a82a37899219f58cBd21D7F1873554eb5A21bEe;
-    uint256 public constant RIGHT_A = 761;
-    uint256 public constant RIGHT_B = 871;
+    uint256 public constant RIGHT_A = 636;
+    uint256 public constant RIGHT_B = 640;
     uint256 public constant FACE = 630 ether;
     uint256 public constant FACILITY_CAP = 10_000e6;
     uint256 public constant INITIAL_DRAW = 10_000e6;
     uint256 public constant TERM = 730 days;
-    uint256 public constant MIN_HF = 2e18;
+    uint256 public constant MIN_HF = 1.5e18;
     // Section 6c: the only other USDC delegation Ballet may hold is capped.
     address public constant SECTION_6C_DELEGATEE = 0x2E4C26B33Ae96823e1C37cDbCB28dF0169A2738D;
     uint256 public constant SECTION_6C_CAP = 855162000;
@@ -133,9 +133,10 @@ contract EWBRouteOneFundingWrapper {
     }
 
     function _right(uint256 id, uint256 idOfLock) private view {
-        (bool ok, bytes memory reason) = NFT.staticcall(abi.encodeWithSignature("ownerOf(uint256)", id));
-        if (ok || keccak256(reason) != keccak256(abi.encodeWithSignature("Error(string)",
-            "ERC721: owner query for nonexistent token"))) revert InvalidSecurity();
+        (bool ok, bytes memory data) = NFT.staticcall(abi.encodeWithSignature("ownerOf(uint256)", id));
+        if (!ok || data.length < 32) revert InvalidSecurity();
+        address holder = abi.decode(data, (address));
+        if (holder != BALLET) revert InvalidSecurity();
         (uint8 tier, bool assigned) = IDeedWhaleVault(WHALE).tokenTiers(id);
         if (!assigned || tier != 0 || !IDeedWhaleVault(WHALE).isMintingRightLocked(id) ||
             IDeedWhaleVault(WHALE).tokenIdToLockId(id) != idOfLock) revert InvalidSecurity();
@@ -158,7 +159,7 @@ contract EWBRouteOneFundingWrapper {
         _right(RIGHT_B, idOfLock);
         (uint256[] memory ids, uint256 face,,,uint256 lockExpiry,bool active,) =
             IDeedWhaleVault(WHALE).getLock(idOfLock);
-        if (!active || lockExpiry < expiry || face != FACE || ids.length != 2) revert InvalidSecurity();
+        if (!active || (lockExpiry != 0 && lockExpiry < expiry) || face != FACE || ids.length != 2) revert InvalidSecurity();
         if (!((ids[0] == RIGHT_A && ids[1] == RIGHT_B) ||
               (ids[0] == RIGHT_B && ids[1] == RIGHT_A))) revert InvalidSecurity();
     }
@@ -242,7 +243,7 @@ contract EWBRouteOneFundingWrapper {
         // No EWB LTV or price-based book coverage gate. Aave capacity and
         // the separately specified projected health factor still apply.
         uint256 drawBase = (amount * price + 999_999) / 1e6;
-        if (available < drawBase || collateral * threshold < (debt + drawBase) * 20_000)
+        if (available < drawBase || collateral * threshold < (debt + drawBase) * 15_000)
             revert InsufficientCapacity();
     }
 
