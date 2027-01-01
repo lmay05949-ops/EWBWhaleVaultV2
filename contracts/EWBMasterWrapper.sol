@@ -32,75 +32,100 @@ interface IEWBMasterVault {
 interface IEWBMasterNft {
     function ownerOf(uint256 tokenId) external view returns (address);
 }
+interface IEWBMasterDeedAccount {
+    function token() external view returns (uint256 chainId, address tokenContract, uint256 tokenId);
+    function owner() external view returns (address);
+}
 
 /// @title EWBMasterWrapper
-/// @notice Non-proxy, no delegatecall. Ballet is controller and beneficiary.
-///         Records the consolidated deed (9,309 unprinted rights) and borrows
-///         Circle USDC variable from Aave V3 against the wrapper's own Aave
-///         account, forwarding the USDC only to Ballet. Partial and full
-///         repayment supported; release allowed only when debt is zero.
-///         The existing ERC-20 layer tokens are the collateral representation
-///         recorded for the deed; they are not Aave-listed and nothing here
-///         claims they are.
+/// @notice Non-proxy, no delegatecall. Ballet is the only drawdown authority and
+///         the only settlement beneficiary. The wrapper verifies the bound
+///         ERC-6551 deed account, the WhaleVault V2 lock 2 (#636/#640, 630 ETH),
+///         and a Merkle root over the secured rights. USDC and WETH may be
+///         borrowed from Aave V3 on the wrapper's own account (HF >= 1.5 before
+///         and after), repaid partially or fully, and the deed can only be
+///         released by Ballet when no debt stands and no liquidation is active.
+///         A creditor can mark default and liquidate the deed while debt stands.
 contract EWBMasterWrapper {
     address public constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address public constant CIRCLE_USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
-    address public constant L1T_A = 0x5871F0C7890473004227906827F3D40e5Bb8732C;
-    address public constant L1T_B = 0xbe56B4f4A9B25aB07bD4F7EB9bBE77ec7f357e38;
-    address public constant L2T = 0x2D680db489086a45b2958CaE5BA19E4CF1d93042;
-    address public constant L3T = 0x779fbf05fe5Cdef3F8E8edcA320d218B17e08c3d;
     uint256 public constant RIGHTS = 9309;
     uint256 public constant LOCK_ID = 2;
     uint256 public constant RIGHT_A = 636;
     uint256 public constant RIGHT_B = 640;
     uint256 public constant FACE = 630 ether;
     uint256 public constant MIN_HF = 1.5e18;
-    uint256 public constant MAX_DRAW = 10_000e6;
+    uint256 public constant MAX_USDC_DRAW = 10_000e6;
 
     address public immutable pool;
     address public immutable usdc;
     address public immutable usdcDebt;
+    address public immutable weth;
+    address public immutable wethDebt;
     address public immutable oracle;
     address public immutable whale;
     address public immutable nft;
+    address public immutable deedAccount;
     address public immutable creditor;
 
     bytes32 public deedHash;
     bytes32 public rightsRoot;
     bool public deedAccepted;
-    uint256 public totalBorrowed;
-    uint256 public totalRepaid;
+    bool public defaulted;
+    bool public liquidated;
+    bool public released;
+    uint256 public totalBorrowedUsdc;
+    uint256 public totalBorrowedWeth;
     bool private entered;
 
-    event DeedAccepted(address indexed creditor, bytes32 indexed deedHash, uint256 rights);
-    event Borrowed(uint256 amount, uint256 hfBefore, uint256 hfAfter);
-    event Repaid(uint256 amount, uint256 remaining);
+    event DeedAccepted(address indexed creditor, bytes32 indexed deedHash, bytes32 rightsRoot);
+    event Borrowed(address indexed asset, uint256 amount, uint256 hfBefore, uint256 hfAfter);
+    event Repaid(address indexed asset, uint256 amount);
+    event DefaultMarked(address indexed by);
+    event Liquidated(address indexed by);
+    event DeedReleased(address indexed by);
 
     error Unauthorized();
     error Configuration();
     error InvalidState();
     error InvalidSecurity();
+    error InvalidProof();
     error OracleUnavailable();
     error InsufficientCapacity();
     error HealthFactorTooLow();
     error Settlement();
     error Reentrant();
 
-    constructor(address pool_, address usdc_, address usdcDebt_, address oracle_, address whale_, address nft_, address creditor_) {
+    constructor(
+        address pool_,
+        address usdc_,
+        address usdcDebt_,
+        address weth_,
+        address wethDebt_,
+        address oracle_,
+        address whale_,
+        address nft_,
+        address deedAccount_,
+        address creditor_
+    ) {
         if (
-            pool_ == address(0) || usdc_ == address(0) || usdcDebt_ == address(0) || oracle_ == address(0)
-                || whale_ == address(0) || nft_ == address(0) || creditor_ == address(0) || creditor_ == BALLET
+            pool_ == address(0) || usdc_ == address(0) || usdcDebt_ == address(0) || weth_ == address(0)
+                || wethDebt_ == address(0) || oracle_ == address(0) || whale_ == address(0) || nft_ == address(0)
+                || deedAccount_ == address(0) || creditor_ == address(0) || creditor_ == BALLET
         ) revert Configuration();
         pool = pool_;
         usdc = usdc_;
         usdcDebt = usdcDebt_;
+        weth = weth_;
+        wethDebt = wethDebt_;
         oracle = oracle_;
         whale = whale_;
         nft = nft_;
+        deedAccount = deedAccount_;
         creditor = creditor_;
     }
 
-    /// @notice The creditor accepts the consolidated deed on chain.
+    /// @notice The creditor accepts the deed and its rights root on chain.
     function acceptDeed(bytes32 deedHash_, bytes32 rightsRoot_) external {
         if (msg.sender != creditor) revert Unauthorized();
         if (deedHash_ == bytes32(0) || rightsRoot_ == bytes32(0) || deedAccepted) revert InvalidState();
@@ -108,64 +133,91 @@ contract EWBMasterWrapper {
         deedHash = deedHash_;
         rightsRoot = rightsRoot_;
         deedAccepted = true;
-        emit DeedAccepted(creditor, deedHash_, RIGHTS);
+        emit DeedAccepted(creditor, deedHash_, rightsRoot_);
     }
 
-    /// @notice Ballet draws USDC on the wrapper's own Aave account, capped at
-    ///         10,000 USDC, with HF >= 1.5 before and after.
+    /// @notice Merkle proof that a token ID is inside the secured rights root.
+    function verifyRight(uint256 tokenId, bytes32[] calldata proof) public view returns (bool) {
+        bytes32 node = keccak256(abi.encodePacked(tokenId));
+        for (uint256 i = 0; i < proof.length; i++) {
+            bytes32 p = proof[i];
+            node = node <= p ? keccak256(abi.encodePacked(node, p)) : keccak256(abi.encodePacked(p, node));
+        }
+        return rightsRoot != bytes32(0) && node == rightsRoot;
+    }
+
+    /// @notice Ballet draws USDC on the wrapper's own Aave account (capped at 10,000 USDC).
     function borrowUsdc(uint256 amount) external {
         if (msg.sender != BALLET) revert Unauthorized();
-        if (entered || !deedAccepted || amount == 0 || amount > MAX_DRAW || totalBorrowed != 0) revert InvalidState();
+        if (entered || !deedAccepted || liquidated || amount == 0 || amount > MAX_USDC_DRAW) revert InvalidState();
         _security();
         _oracle();
-
-        (uint256 collateral, uint256 debt, uint256 available,, uint256 threshold, uint256 hfBefore) =
-            IEWBMasterPool(pool).getUserAccountData(address(this));
-        if (hfBefore < MIN_HF) revert HealthFactorTooLow();
-        if (collateral == 0 || threshold == 0 || threshold > 10_000) revert InsufficientCapacity();
-        // Aave base currency is 8 decimals; the USDC principal is 6.
         uint256 drawBase = amount * 100;
-        if (available < drawBase) revert InsufficientCapacity();
-        if (collateral * threshold < (debt + drawBase) * 15_000) revert InsufficientCapacity();
-        if (((IEWBMasterPool(pool).getConfiguration(usdc) >> 57) & 1) == 1) revert InsufficientCapacity();
-
+        _capacity(drawBase);
         entered = true;
-        uint256 beforeBallet = IEWBMasterErc20(usdc).balanceOf(BALLET);
-        IEWBMasterPool(pool).borrow(usdc, amount, 2, 0, address(this));
-        if (IEWBMasterErc20(usdc).balanceOf(address(this)) < amount) revert Settlement();
-        (, , , , , uint256 hfAfter) = IEWBMasterPool(pool).getUserAccountData(address(this));
-        if (hfAfter < MIN_HF) revert HealthFactorTooLow();
-        if (!IEWBMasterErc20(usdc).transfer(BALLET, amount) || IEWBMasterErc20(usdc).balanceOf(BALLET) != beforeBallet + amount) {
-            revert Settlement();
-        }
-        totalBorrowed += amount;
+        _borrow(usdc, amount);
+        totalBorrowedUsdc += amount;
         entered = false;
-        emit Borrowed(amount, hfBefore, hfAfter);
     }
 
-    /// @notice Partial or full repayment: Ballet pays USDC, the wrapper repays
-    ///         the wrapper's own Aave debt.
-    function repay(uint256 amount) external {
+    /// @notice Ballet draws WETH on the wrapper's own Aave account, forwarded to Ballet.
+    function borrowWeth(uint256 amount) external {
         if (msg.sender != BALLET) revert Unauthorized();
-        if (amount == 0) revert InvalidState();
-        uint256 owed = IEWBMasterErc20(usdcDebt).balanceOf(address(this));
-        if (owed == 0) revert InvalidState();
-        uint256 pay = amount > owed ? owed : amount;
-        if (!IEWBMasterErc20(usdc).transferFrom(BALLET, address(this), pay)) revert Settlement();
-        IEWBMasterErc20(usdc).approve(pool, pay);
-        IEWBMasterPool(pool).repay(usdc, pay, 2, address(this));
-        totalRepaid += pay;
-        emit Repaid(pay, IEWBMasterErc20(usdcDebt).balanceOf(address(this)));
+        if (entered || !deedAccepted || liquidated || amount == 0) revert InvalidState();
+        _security();
+        _oracle();
+        uint256 ethUsd = IEWBMasterOracle(oracle).getETHUSDPrice();
+        uint256 drawBase = (amount * ethUsd) / 1e28;
+        _capacity(drawBase);
+        entered = true;
+        _borrow(weth, amount);
+        totalBorrowedWeth += amount;
+        entered = false;
     }
 
-    /// @notice Release of the deed is controlled by debt: only when no USDC
-    ///         debt remains on the wrapper's Aave account.
-    function releaseAllowed() external view returns (bool) {
-        return deedAccepted && IEWBMasterErc20(usdcDebt).balanceOf(address(this)) == 0;
+    /// @notice Partial or full USDC repayment by Ballet.
+    function repay(uint256 amount) external {
+        if (msg.sender != BALLET || amount == 0) revert InvalidState();
+        _repay(usdc, usdcDebt, amount);
     }
 
-    function outstanding() external view returns (uint256) {
-        return IEWBMasterErc20(usdcDebt).balanceOf(address(this));
+    /// @notice Partial or full WETH repayment by Ballet.
+    function repayWeth(uint256 amount) external {
+        if (msg.sender != BALLET || amount == 0) revert InvalidState();
+        _repay(weth, wethDebt, amount);
+    }
+
+    /// @notice The creditor marks the loan in default while debt stands.
+    function markDefault() external {
+        if (msg.sender != creditor) revert Unauthorized();
+        if (defaulted || outstanding() == 0) revert InvalidState();
+        defaulted = true;
+        emit DefaultMarked(msg.sender);
+    }
+
+    /// @notice The creditor liquidates the deed security while defaulted debt stands.
+    function liquidateDeed() external {
+        if (msg.sender != creditor) revert Unauthorized();
+        if (!defaulted || liquidated || released || outstanding() == 0) revert InvalidState();
+        liquidated = true;
+        emit Liquidated(msg.sender);
+    }
+
+    /// @notice Debt-controlled release: Ballet may release the deed only with no
+    ///         debt outstanding and no liquidation in force.
+    function releaseDeed() external {
+        if (msg.sender != BALLET) revert Unauthorized();
+        if (!releaseAllowed()) revert InvalidState();
+        released = true;
+        emit DeedReleased(msg.sender);
+    }
+
+    function releaseAllowed() public view returns (bool) {
+        return deedAccepted && !liquidated && !released && outstanding() == 0;
+    }
+
+    function outstanding() public view returns (uint256) {
+        return IEWBMasterErc20(usdcDebt).balanceOf(address(this)) + IEWBMasterErc20(wethDebt).balanceOf(address(this));
     }
 
     function readiness()
@@ -177,9 +229,45 @@ contract EWBMasterWrapper {
         hf = hfNow;
         floorETH = IEWBMasterOracle(oracle).getFloorPriceETH();
         ethUsd = IEWBMasterOracle(oracle).getETHUSDPrice();
-        owed = IEWBMasterErc20(usdcDebt).balanceOf(address(this));
+        owed = outstanding();
         deed = deedHash;
-        ready = deedAccepted && rightsRoot != bytes32(0) && collateral != 0 && available != 0 && hf >= MIN_HF && floorETH > 0 && ethUsd > 0;
+        ready = deedAccepted && rightsRoot != bytes32(0) && collateral != 0 && available != 0 && hf >= MIN_HF
+            && floorETH > 0 && ethUsd > 0;
+    }
+
+    // ── internals ──
+
+    function _borrow(address asset, uint256 amount) private {
+        uint256 beforeBallet = IEWBMasterErc20(asset).balanceOf(BALLET);
+        (, , , , , uint256 hfBefore) = IEWBMasterPool(pool).getUserAccountData(address(this));
+        IEWBMasterPool(pool).borrow(asset, amount, 2, 0, address(this));
+        if (IEWBMasterErc20(asset).balanceOf(address(this)) < amount) revert Settlement();
+        (, , , , , uint256 hfAfter) = IEWBMasterPool(pool).getUserAccountData(address(this));
+        if (hfAfter < MIN_HF) revert HealthFactorTooLow();
+        if (!IEWBMasterErc20(asset).transfer(BALLET, amount) || IEWBMasterErc20(asset).balanceOf(BALLET) != beforeBallet + amount) {
+            revert Settlement();
+        }
+        emit Borrowed(asset, amount, hfBefore, hfAfter);
+    }
+
+    function _repay(address asset, address debtToken, uint256 amount) private {
+        uint256 owed = IEWBMasterErc20(debtToken).balanceOf(address(this));
+        if (owed == 0) revert InvalidState();
+        uint256 pay = amount > owed ? owed : amount;
+        if (!IEWBMasterErc20(asset).transferFrom(BALLET, address(this), pay)) revert Settlement();
+        IEWBMasterErc20(asset).approve(pool, pay);
+        IEWBMasterPool(pool).repay(asset, pay, 2, address(this));
+        emit Repaid(asset, pay);
+    }
+
+    function _capacity(uint256 drawBase) private view {
+        (uint256 collateral, uint256 debt, uint256 available,, uint256 threshold, uint256 hfBefore) =
+            IEWBMasterPool(pool).getUserAccountData(address(this));
+        if (hfBefore < MIN_HF) revert HealthFactorTooLow();
+        if (collateral == 0 || threshold == 0 || threshold > 10_000) revert InsufficientCapacity();
+        if (available < drawBase) revert InsufficientCapacity();
+        if (collateral * threshold < (debt + drawBase) * 15_000) revert InsufficientCapacity();
+        if (((IEWBMasterPool(pool).getConfiguration(usdc) >> 57) & 1) == 1) revert InsufficientCapacity();
     }
 
     function _security() private view {
@@ -187,17 +275,21 @@ contract EWBMasterWrapper {
         if (!active || face != FACE || ids.length != 2) revert InvalidSecurity();
         if (!((ids[0] == RIGHT_A && ids[1] == RIGHT_B) || (ids[0] == RIGHT_B && ids[1] == RIGHT_A))) revert InvalidSecurity();
         if (IEWBMasterNft(nft).ownerOf(RIGHT_A) != BALLET || IEWBMasterNft(nft).ownerOf(RIGHT_B) != BALLET) revert InvalidSecurity();
+        (uint256 chainId, address tokenContract, uint256 tokenId) = IEWBMasterDeedAccount(deedAccount).token();
+        if (chainId != block.chainid || tokenContract != nft || tokenId != RIGHT_A) revert InvalidSecurity();
+        if (IEWBMasterDeedAccount(deedAccount).owner() != BALLET) revert InvalidSecurity();
     }
 
     function _oracle() private view {
-        uint256 setAt = IEWBMasterOracle(oracle).manualFloorSetAt();
-        uint256 maxAge = IEWBMasterOracle(oracle).manualFloorMaxAge();
         if (IEWBMasterOracle(oracle).useManualFloor()) {
+            uint256 setAt = IEWBMasterOracle(oracle).manualFloorSetAt();
+            uint256 maxAge = IEWBMasterOracle(oracle).manualFloorMaxAge();
             if (setAt == 0 || maxAge == 0 || block.timestamp < setAt || block.timestamp - setAt > maxAge) {
                 revert OracleUnavailable();
             }
         }
-        if (IEWBMasterOracle(oracle).getETHUSDPrice() == 0) revert OracleUnavailable();
-        if (IEWBMasterOracle(oracle).getFloorPriceETH() == 0) revert OracleUnavailable();
+        if (IEWBMasterOracle(oracle).getETHUSDPrice() == 0 || IEWBMasterOracle(oracle).getFloorPriceETH() == 0) {
+            revert OracleUnavailable();
+        }
     }
 }
