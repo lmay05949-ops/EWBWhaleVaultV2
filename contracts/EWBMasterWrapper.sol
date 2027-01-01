@@ -18,6 +18,7 @@ interface IEWBMasterErc20 {
 }
 interface IEWBMasterDebt {
     function borrowAllowance(address from, address to) external view returns (uint256);
+    function balanceOf(address account) external view returns (uint256);
     function POOL() external view returns (address);
     function UNDERLYING_ASSET_ADDRESS() external view returns (address);
 }
@@ -156,9 +157,12 @@ contract EWBMasterWrapper {
 
     /// @notice Ballet draws USDC borrowed on Ballet's own Aave account under the
     ///         delegation Ballet granted to this wrapper; forwarded to Ballet.
+    ///         No new draw once the creditor has marked default.
     function borrowUsdc(uint256 amount) external {
         if (msg.sender != BALLET) revert Unauthorized();
-        if (entered || !deedAccepted || liquidated || amount == 0 || amount > MAX_USDC_DRAW) revert InvalidState();
+        if (entered || !deedAccepted || defaulted || liquidated || amount == 0 || amount > MAX_USDC_DRAW) {
+            revert InvalidState();
+        }
         _security();
         _oracle();
         entered = true;
@@ -170,7 +174,7 @@ contract EWBMasterWrapper {
     /// @notice Ballet draws WETH on Ballet's own Aave account under delegation.
     function borrowWeth(uint256 amount) external {
         if (msg.sender != BALLET) revert Unauthorized();
-        if (entered || !deedAccepted || liquidated || amount == 0) revert InvalidState();
+        if (entered || !deedAccepted || defaulted || liquidated || amount == 0) revert InvalidState();
         _security();
         _oracle();
         uint256 drawBase = (amount * IEWBMasterOracle(oracle).getETHUSDPrice()) / 1e28;
@@ -180,23 +184,38 @@ contract EWBMasterWrapper {
         entered = false;
     }
 
+    /// @notice Ballet repays its own Aave USDC debt through the wrapper. The
+    ///         amount is capped at the live variable debt and may be
+    ///         `type(uint256).max` to settle it whole, interest included.
     function repay(uint256 amount) external {
-        if (msg.sender != BALLET || amount == 0 || owedUsdc == 0) revert InvalidState();
-        uint256 pay = amount > owedUsdc ? owedUsdc : amount;
-        _repay(usdc, pay);
-        owedUsdc -= pay;
+        if (msg.sender != BALLET || amount == 0) revert InvalidState();
+        uint256 debt = IEWBMasterDebt(usdcDebt).balanceOf(BALLET);
+        if (debt == 0) revert InvalidState();
+        uint256 pay = amount > debt ? debt : amount;
+        uint256 repaid = _repay(usdc, pay);
+        if (repaid >= owedUsdc || IEWBMasterDebt(usdcDebt).balanceOf(BALLET) == 0) {
+            owedUsdc = 0;
+        } else {
+            owedUsdc -= repaid;
+        }
     }
 
     function repayWeth(uint256 amount) external {
-        if (msg.sender != BALLET || amount == 0 || owedWeth == 0) revert InvalidState();
-        uint256 pay = amount > owedWeth ? owedWeth : amount;
-        _repay(weth, pay);
-        owedWeth -= pay;
+        if (msg.sender != BALLET || amount == 0) revert InvalidState();
+        uint256 debt = IEWBMasterDebt(wethDebt).balanceOf(BALLET);
+        if (debt == 0) revert InvalidState();
+        uint256 pay = amount > debt ? debt : amount;
+        uint256 repaid = _repay(weth, pay);
+        if (repaid >= owedWeth || IEWBMasterDebt(wethDebt).balanceOf(BALLET) == 0) {
+            owedWeth = 0;
+        } else {
+            owedWeth -= repaid;
+        }
     }
 
     function markDefault() external {
         if (msg.sender != creditor) revert Unauthorized();
-        if (defaulted || (owedUsdc == 0 && owedWeth == 0)) revert InvalidState();
+        if (!deedAccepted || defaulted || (owedUsdc == 0 && owedWeth == 0)) revert InvalidState();
         defaulted = true;
         emit DefaultMarked(msg.sender);
     }
@@ -208,15 +227,32 @@ contract EWBMasterWrapper {
         emit Liquidated(msg.sender);
     }
 
+    /// @notice Ballet releases the deed only with no debt, no default and no
+    ///         liquidation; the creditor may also release after a default.
     function releaseDeed() external {
-        if (msg.sender != BALLET) revert Unauthorized();
-        if (!releaseAllowed()) revert InvalidState();
+        if (msg.sender != BALLET && msg.sender != creditor) revert Unauthorized();
+        if (!_canRelease(msg.sender == creditor)) revert InvalidState();
         released = true;
         emit DeedReleased(msg.sender);
     }
 
     function releaseAllowed() public view returns (bool) {
-        return deedAccepted && !liquidated && !released && owedUsdc == 0 && owedWeth == 0;
+        return _canRelease(false);
+    }
+
+    function _canRelease(bool creditorWaivesDefault) private view returns (bool) {
+        if (!deedAccepted || liquidated || released) return false;
+        if (owedUsdc != 0 || owedWeth != 0) return false;
+        if (IEWBMasterDebt(usdcDebt).balanceOf(BALLET) != 0 || IEWBMasterDebt(wethDebt).balanceOf(BALLET) != 0) {
+            return false;
+        }
+        return !defaulted || creditorWaivesDefault;
+    }
+
+    /// @notice Ballet's live Aave variable debt for the two assets, interest
+    ///         included. The deed stays held while either is non-zero.
+    function liveDebt() external view returns (uint256 usdcOnBallet, uint256 wethOnBallet) {
+        return (IEWBMasterDebt(usdcDebt).balanceOf(BALLET), IEWBMasterDebt(wethDebt).balanceOf(BALLET));
     }
 
     function outstanding() public view returns (uint256, uint256) {
@@ -238,8 +274,8 @@ contract EWBMasterWrapper {
         ethUsd = IEWBMasterOracle(oracle).getETHUSDPrice();
         owed = outstanding18();
         deed = deedHash;
-        ready = deedAccepted && rightsRoot != bytes32(0) && collateral != 0 && available != 0 && hf >= MIN_HF
-            && floorETH > 0 && ethUsd > 0;
+        ready = deedAccepted && rightsRoot != bytes32(0) && !defaulted && !liquidated && !released && collateral != 0
+            && available != 0 && hf >= MIN_HF && floorETH > 0 && ethUsd > 0;
     }
 
     // ── internals ──
@@ -270,11 +306,13 @@ contract EWBMasterWrapper {
         emit Borrowed(asset, amount, hfBefore, hfAfter);
     }
 
-    function _repay(address asset, uint256 pay) private {
+    function _repay(address asset, uint256 pay) private returns (uint256) {
         if (!IEWBMasterErc20(asset).transferFrom(BALLET, address(this), pay)) revert Settlement();
         IEWBMasterErc20(asset).approve(pool, pay);
-        IEWBMasterPool(pool).repay(asset, pay, 2, BALLET);
-        emit Repaid(asset, pay);
+        uint256 repaid = IEWBMasterPool(pool).repay(asset, pay, 2, BALLET);
+        if (repaid < pay && !IEWBMasterErc20(asset).transfer(BALLET, pay - repaid)) revert Settlement();
+        emit Repaid(asset, repaid);
+        return repaid;
     }
 
     function _security() private view {

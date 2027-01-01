@@ -19,10 +19,13 @@ contract TokenMW {
 }
 contract DebtMW {
     mapping(address => mapping(address => uint256)) public borrowAllowance;
+    mapping(address => uint256) public balanceOf;
     address public POOL; address public UNDERLYING_ASSET_ADDRESS;
     constructor(address pool_, address asset_) { POOL = pool_; UNDERLYING_ASSET_ADDRESS = asset_; }
     function set(address from, address to, uint256 a) external { borrowAllowance[from][to] = a; }
-    function spend(address from, address to, uint256 a) external { borrowAllowance[from][to] -= a; }
+    function spend(address from, address to, uint256 a) external { borrowAllowance[from][to] -= a; balanceOf[from] += a; }
+    function burn(address from, uint256 a) external { balanceOf[from] -= a; }
+    function addInterest(address user, uint256 a) external { balanceOf[user] += a; }
 }
 contract OracleMW {
     uint256 public floor = 315 ether; uint256 public ethUsd = 1600e18;
@@ -55,10 +58,14 @@ contract PoolMW {
         if (asset == address(usdc)) { uDebt.spend(onBehalfOf, msg.sender, amount); usdc.transfer(msg.sender, amount); }
         else { wDebt.spend(onBehalfOf, msg.sender, amount); weth.transfer(msg.sender, amount); }
     }
-    function repay(address asset, uint256 amount, uint256, address) external returns (uint256) {
-        if (asset == address(usdc)) usdc.transferFrom(msg.sender, address(this), amount);
-        else weth.transferFrom(msg.sender, address(this), amount);
-        return amount;
+    function repay(address asset, uint256 amount, uint256, address onBehalfOf) external returns (uint256) {
+        DebtMW d = asset == address(usdc) ? uDebt : wDebt;
+        uint256 debt = d.balanceOf(onBehalfOf);
+        uint256 pay = amount > debt ? debt : amount;
+        if (asset == address(usdc)) usdc.transferFrom(msg.sender, address(this), pay);
+        else weth.transferFrom(msg.sender, address(this), pay);
+        d.burn(onBehalfOf, pay);
+        return pay;
     }
     function getUserAccountData(address) external view returns (uint256, uint256, uint256, uint256, uint256, uint256) {
         return (collateral, debtBase, available, 8400, 8400, hf);
@@ -166,5 +173,50 @@ contract EWBMasterWrapperTest {
         _accept();
         (bool ready, uint256 hf, uint256 floorETH, uint256 ethUsd,, bytes32 deed) = w.readiness();
         require(ready && hf == 2e18 && floorETH == 315 ether && ethUsd == 1600e18 && deed == bytes32(uint256(9)), "readiness");
+    }
+    function testBorrowBlockedAfterDefault() public {
+        _accept();
+        uDebt.set(BALLET, address(w), 20_000e6);
+        vm.prank(BALLET); w.borrowUsdc(10_000e6);
+        vm.prank(CREDITOR); w.markDefault();
+        bool r; vm.prank(BALLET); try w.borrowUsdc(1_000e6) { } catch { r = true; } require(r, "no draw after default");
+    }
+    function testCreditorReleasesAfterDefault() public {
+        _accept();
+        uDebt.set(BALLET, address(w), 10_000e6);
+        vm.prank(BALLET); w.borrowUsdc(10_000e6);
+        vm.prank(CREDITOR); w.markDefault();
+        usdc.mint(BALLET, 10_000e6);
+        usdc.setAllowance(BALLET, address(w), 10_000e6);
+        vm.prank(BALLET); w.repay(10_000e6);
+        require(!w.releaseAllowed(), "ballet blocked by default");
+        bool r; vm.prank(BALLET); try w.releaseDeed() { } catch { r = true; } require(r, "ballet cannot release");
+        vm.prank(CREDITOR); w.releaseDeed();
+        require(w.released(), "creditor released");
+    }
+    function testInterestBlocksReleaseUntilRepaid() public {
+        _accept();
+        uDebt.set(BALLET, address(w), 10_000e6);
+        vm.prank(BALLET); w.borrowUsdc(10_000e6);
+        uDebt.addInterest(BALLET, 100e6);
+        usdc.mint(BALLET, 10_100e6);
+        usdc.setAllowance(BALLET, address(w), 10_100e6);
+        vm.prank(BALLET); w.repay(10_000e6);
+        require(w.owedUsdc() == 0, "principal cleared");
+        require(!w.releaseAllowed(), "interest still owed");
+        (uint256 liveUsdc,) = w.liveDebt();
+        require(liveUsdc == 100e6, "live interest");
+        vm.prank(BALLET); w.repay(type(uint256).max);
+        require(w.releaseAllowed(), "settled");
+    }
+    function testRepayCapsAtLiveDebt() public {
+        _accept();
+        uDebt.set(BALLET, address(w), 10_000e6);
+        vm.prank(BALLET); w.borrowUsdc(10_000e6);
+        usdc.mint(BALLET, 12_000e6);
+        usdc.setAllowance(BALLET, address(w), 12_000e6);
+        vm.prank(BALLET); w.repay(12_000e6);
+        require(usdc.balanceOf(BALLET) == 12_000e6, "only the debt was pulled");
+        require(w.owedUsdc() == 0 && w.releaseAllowed(), "settled");
     }
 }

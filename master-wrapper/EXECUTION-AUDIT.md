@@ -73,19 +73,24 @@ so the aTokens belong to Ballet and Ballet can withdraw them at any time. The
 wrapper cannot lock them. The deed (enforced by the flags in the wrapper) is the
 only thing that stays put.
 
-## 5. Enforcement gaps found (not changed; each needs a source edit and a
-re-run of `master-wrapper-build`)
+## 5. Enforcement gaps found and fixed in this build
 
-1. **Borrow after default.** `borrowUsdc`/`borrowWeth` check `liquidated` but not
-   `defaulted`, so after `markDefault()` and before `liquidateDeed()` Ballet can
-   still draw more. One-condition fix.
-2. **Principal-only accounting.** `owedUsdc`/`owedWeth` count what the wrapper
-   drew, not interest, so `releaseAllowed()` can be true while Aave interest
-   debt remains; and `repay` ignores the amount `Pool.repay` actually took
-   (`paybackAmount`), so a repayment larger than the debt would leave the excess
-   in the wrapper with no sweep function.
-3. **Liquidation is a flag.** `liquidateDeed()` records the event; no function
+1. **Borrow after default.** `borrowUsdc`/`borrowWeth` now revert once the
+   creditor has called `markDefault()`; `markDefault` itself requires the deed
+   to have been accepted.
+2. **Principal-only accounting.** `owedUsdc`/`owedWeth` are still the wrapper's
+   principal record, but repayment now caps at Ballet's live variable debt,
+   accepts `type(uint256).max` to settle principal plus interest, credits only
+   what Aave actually took, and refunds any excess to Ballet. `releaseAllowed()`
+   additionally requires Ballet's live USDC and WETH variable debt to be zero,
+   so accrued interest blocks release until it is repaid. `liveDebt()` exposes
+   both debt balances.
+3. **Release after default.** `releaseDeed()` is callable by Ballet only when
+   not defaulted; the creditor may release after a default (no liquidation).
+4. **Liquidation is a flag.** `liquidateDeed()` records the event; no function
    moves the ERC-6551 account or the NFT. Enforcement is legal, not on-chain.
+   Because `_security()` requires Ballet to own 636/640, moving the NFT into
+   escrow would freeze the facility.
 
 ## 6. Selectors (keccak-256, checked against the empty-string and
 `transfer(address,uint256)` vectors)
@@ -103,6 +108,9 @@ re-run of `master-wrapper-build`)
 | `verifyRight(uint256,bytes32[])` | `0x58e63509` |
 | `deedAccepted()` | `0xdacb154d` |
 | `rightsRoot()` | `0xdce1a5c1` |
+| `liveDebt()` | `0x48cc837c` |
+| `releaseAllowed()` | `0x8c019761` |
+| `outstanding()` | `0xe50d33e3` |
 | `approveDelegation(address,uint256)` | `0xc04a8a10` |
 | `supply(address,uint256,address,uint16)` | `0x617ba037` |
 | `borrow(address,uint256,uint256,uint16,address)` | `0xa415bcad` |
