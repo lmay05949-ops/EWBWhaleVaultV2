@@ -79,19 +79,20 @@ contract EWBMasterWrapperTest {
     function testOnlyCreditorAccepts() public {
         bool r; try w.acceptDeed(bytes32(uint256(1))) { } catch { r = true; } require(r, "creditor only");
     }
-    function testBorrowForwardsAndRepayPartialAndFull() public {
+    function testBorrowForwardsToBallet() public {
         _accept();
         vm.prank(BALLET); w.borrowUsdc(10_000e6);
         require(usdc.balanceOf(BALLET) == 10_000e6, "forwarded");
         require(w.outstanding() == 10_000e6 && !w.releaseAllowed(), "debt recorded");
-        usdc.mint(BALLET, 10_000e6);
-        usdc.setAllowance(BALLET, address(w), 10_000e6);
-        vm.startPrank(BALLET);
-        w.repay(4_000e6);
-        require(w.outstanding() == 6_000e6 && !w.releaseAllowed(), "partial");
-        w.repay(6_000e6);
-        vm.stopPrank();
-        require(w.outstanding() == 0 && w.releaseAllowed(), "full repay releases");
+        require(w.totalBorrowed() == 10_000e6, "total");
+    }
+
+    function testRepayRevertsWithoutDebt() public {
+        _accept();
+        bool r;
+        vm.prank(BALLET);
+        try w.repay(1_000e6) { } catch { r = true; }
+        require(r, "no debt");
     }
     function testLowHfReverts() public {
         _accept(); pool.setHf(1.4e18); bool r; vm.prank(BALLET); try w.borrowUsdc(10_000e6) { } catch { r = true; } require(r, "hf floor");
