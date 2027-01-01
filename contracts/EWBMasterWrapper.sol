@@ -45,10 +45,10 @@ interface IEWBMasterNft {
 contract EWBMasterWrapper {
     address public constant BALLET = 0xc82A59594560A3010F336ebe2e9CC4794DCD46cf;
     address public constant USDC = 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48;
-    address public constant L1T_A = 0x5871f0c7890473004227906827f3d40e5bb8732c;
-    address public constant L1T_B = 0xbe56b4f4a9b25ab07bd4f7eb9bbe77ec7f357e38;
+    address public constant L1T_A = 0x5871F0C7890473004227906827F3D40e5Bb8732C;
+    address public constant L1T_B = 0xbe56B4f4A9B25aB07bD4F7EB9bBE77ec7f357e38;
     address public constant L2T = 0x2D680db489086a45b2958CaE5BA19E4CF1d93042;
-    address public constant L3T = 0x779fbf05fe5cdef3f8e8edca320d218b17e08c3d;
+    address public constant L3T = 0x779fbf05fe5Cdef3F8E8edcA320d218B17e08c3d;
     uint256 public constant RIGHTS = 9309;
     uint256 public constant LOCK_ID = 2;
     uint256 public constant RIGHT_A = 636;
