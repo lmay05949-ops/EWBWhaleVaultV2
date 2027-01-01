@@ -1,3 +1,3 @@
 c50c78b9b9e5a490d1d97438088f293b828a2a8aba454e7b57fa9c89a4fcd8da  wrapper-creation.hex
 8f8f3d3db4bf814734efbb2053a7cba28e1251a0852c2ad9a2f2f54d2f445a4b  wrapper-runtime-template.hex
-e81d366727fc2f3ebf62f2732252fb4d669badbe4889f2898b7c3b44d8177841  standard-json-input.json
+2f96942870406c0db4606c09df7a8d3631ed6e5993dc0315a324f9f0ea53c61c  standard-json-input.json
