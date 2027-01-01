@@ -173,7 +173,8 @@ contract EWBMasterWrapper {
         view
         returns (bool ready, uint256 hf, uint256 floorETH, uint256 ethUsd, uint256 owed, bytes32 deed)
     {
-        (uint256 collateral, , uint256 available, , , uint256 hf) = IEWBMasterPool(pool).getUserAccountData(address(this));
+        (uint256 collateral, , uint256 available, , , uint256 hfNow) = IEWBMasterPool(pool).getUserAccountData(address(this));
+        hf = hfNow;
         floorETH = IEWBMasterOracle(oracle).getFloorPriceETH();
         ethUsd = IEWBMasterOracle(oracle).getETHUSDPrice();
         owed = IEWBMasterErc20(usdcDebt).balanceOf(address(this));
