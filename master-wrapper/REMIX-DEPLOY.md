@@ -14,10 +14,10 @@ into Remix as one file.
 
 The output must match `master-wrapper/build/creation.hex`; its hash is in
 `master-wrapper/build/sha256.txt` (published by `master-wrapper-build`).
-Current build (source at `ad29cb4`, artifacts at `937e97c`): creation
-`d1d4bc53c4a90441626fc29baf98028549267a355373e3513021576fc0dade2d`, runtime-template
-`ec2d9484fe594c77f38ef7f2b2793cd1a599486c6b07c9341257861ebdcb3073`, standard-json-input
-`6d83c8e6778e8c2388fe1aa42a455ad417adadfbde7586baad4ac4b8f3cae230`.
+Current build (source at `4c189d4`, artifacts at `6aa2b5d`): creation
+`cb058c46fe5268a2f3550995e68f3be2adc3820b6dcf138f88b10d4e77319b75`, runtime-template
+`6b0d7739376e5383fe8a30e40c62b5c7e4bb713ea5aea7ff37e8aaf285d2cf50`, standard-json-input
+`a91da12f75a117c491600a24d1dc6f1cfa152ac90e7b4bc391f5f3b927b575ee`.
 Etherscan's verification uses `master-wrapper/build/standard-json-input.json`,
 contract name `contracts/EWBMasterWrapper.sol:EWBMasterWrapper`.
 
