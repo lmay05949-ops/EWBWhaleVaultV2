@@ -35,7 +35,7 @@ what is on chain.
 3. Ballet supplies real WETH/USDC **to its own Aave account** — the wrapper has no
    Aave position: `Pool.supply(WETH, amount, 0xc82A…46cf, 0)` (`0x617ba037`).
    Ballet holds 0 WETH today. Only then do `borrowUsdc` / `borrowWeth` pass the
-   HF 1.5 and capacity checks.
+   HF 2.0 and capacity checks.
 4. Ballet approves delegation **to the deployed wrapper address**:
    `approveDelegation(<wrapper>, amount)` on the USDC variable debt token
    `0x72E95b8931767C79bA4EeE721354d6E99a61D004` (`0xc04a8a10`). The existing

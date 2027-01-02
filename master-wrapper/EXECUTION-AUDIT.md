@@ -42,7 +42,7 @@ Ballet for `_security()` to pass.
 | --- | --- | --- |
 | Delegated borrow needs `borrowAllowance(Ballet, wrapper) >= amount` and spends exactly that | `VariableDebtToken.mint` calls `_decreaseBorrowAllowance(onBehalfOf, user, amount)` when `user != onBehalfOf` | **holds**: the `DelegationMissing` pre-check (line 249) and the post-borrow assertion `allowance_after <= allowance - amount` (line 264) are both correct |
 | `Pool.borrow(asset, amount, 2, 0, BALLET)` puts the debt on Ballet and sends the asset to the caller | `BorrowLogic.executeBorrow`: debt minted to `onBehalfOf`, `transferUnderlyingTo(params.user = msg.sender)` | **holds** |
-| Aave itself enforces collateral and LTV | `ValidationLogic.validateBorrow`: collateral ≠ 0, HF > 1, `collateralNeeded <= userCollateral` | **holds**; the wrapper's HF ≥ 1.5 gate is strictly stronger |
+| Aave itself enforces collateral and LTV | `ValidationLogic.validateBorrow`: collateral ≠ 0, HF > 1, `collateralNeeded <= userCollateral` | **holds**; the wrapper's HF ≥ 2.0 gate is strictly stronger and matches `EWBDeedCreditHandshake` |
 | Reserve flags: bit 56 active, 57 frozen, 58 borrowing, 60 paused | `ReserveConfiguration` layout | **holds** |
 | USDC 6-dec → 8-dec base: `amount * 100`; ETH/USD 18-dec: `amount * price / 1e28` | USDC 6 decimals, Aave base 8; `EWBFloorOracleFresh.getETHUSDPrice()` is 18-dec (Chainlink scaled) and the live oracle is that source | **holds** |
 | `getConfiguration` returns a struct | `DataTypes.ReserveConfigurationMap { uint256 data }` — one word | **holds** |
@@ -63,9 +63,9 @@ exist, `borrowUsdc` executes.
 | 7 | Draw | Ballet | `borrowUsdc(amount)` selector `0x631a20ba` | reverts today: no deed accepted, no collateral, no delegation to a wrapper, stale floor |
 
 Collateral sizing: the wrapper requires `collateral × liquidationThreshold ≥
-1.5 × (debt + draw)` and `availableBorrowsBase ≥ draw`. For example, at a
-liquidation threshold of 83% a $10,000 USDC draw needs ≥ $18,072 of collateral
-(≈ 11.2 WETH at $1,614/ETH) — read the real threshold from
+2.0 × (debt + draw)` and `availableBorrowsBase ≥ draw`. For example, at a
+liquidation threshold of 83% a $10,000 USDC draw needs ≥ $24,096 of collateral
+(≈ 14.9 WETH at $1,614/ETH) — read the real threshold from
 `getUserAccountData(Ballet)` and confirm with `readiness()` after supplying.
 
 Non-negotiable caveat: the collateral is supplied **to Ballet's Aave account**,

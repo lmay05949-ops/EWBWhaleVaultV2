@@ -59,7 +59,7 @@ contract EWBMasterWrapper {
     uint256 public constant RIGHT_A = 636;
     uint256 public constant RIGHT_B = 640;
     uint256 public constant FACE = 630 ether;
-    uint256 public constant MIN_HF = 1.5e18;
+    uint256 public constant MIN_HF = 2e18;
     uint256 public constant MAX_USDC_DRAW = 10_000e6;
 
     address public immutable pool;
@@ -289,7 +289,7 @@ contract EWBMasterWrapper {
         if (hfBefore < MIN_HF) revert HealthFactorTooLow();
         if (collateral == 0 || threshold == 0 || threshold > 10_000) revert InsufficientCapacity();
         if (available < drawBase) revert InsufficientCapacity();
-        if (collateral * threshold < (debt + drawBase) * 15_000) revert InsufficientCapacity();
+        if (collateral * threshold < (debt + drawBase) * 20_000) revert InsufficientCapacity();
         uint256 cfg = IEWBMasterPool(pool).getConfiguration(asset);
         if (((cfg >> 56) & 1) == 0 || ((cfg >> 57) & 1) == 1 || ((cfg >> 58) & 1) == 0 || ((cfg >> 60) & 1) == 1) {
             revert InsufficientCapacity();
